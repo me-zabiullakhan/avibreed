@@ -1,0 +1,776 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.model.UiState
+import com.example.data.repository.AviaryCoreRepository
+import com.example.data.repository.FirestoreProvider
+import com.example.data.repository.toUserFriendlyMessage
+import com.example.ui.auth.AuthResult
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.CredentialAuthManager
+import com.example.ui.auth.EmailVerificationGateScreen
+import com.example.ui.auth.ModeSelectionScreen
+import com.example.ui.birds.AnimalsScreen
+import com.example.ui.birds.BirdDetailScreen
+import com.example.ui.birds.BirdsScreen
+import com.example.ui.breeding.BreedingScreen
+import com.example.ui.breeding.ChicksScreen
+import com.example.ui.calendar.CalendarScreen
+import com.example.ui.calendar.NotificationsScreen
+import com.example.ui.dashboard.DashboardScreen
+import com.example.ui.more.CagesScreen
+import com.example.ui.more.CustomersAndSalesScreen
+import com.example.ui.more.FinanceScreen
+import com.example.ui.more.HealthScreen
+import com.example.ui.more.InventoryScreen
+import com.example.ui.more.MoreHubScreen
+import com.example.ui.more.ProfileAndSettingsScreen
+import com.example.ui.more.ReportsScreen
+import com.example.ui.more.ShowcaseScreen
+import com.example.ui.more.TeamAndAviaryScreen
+import com.example.ui.species.SpeciesScreen
+import com.example.ui.theme.AvibreedTheme
+import com.example.ui.theme.HeroIndigoStart
+import com.example.ui.theme.HeroPlumEnd
+import com.example.ui.theme.LocalResolvedVisualTheme
+import com.example.ui.theme.ResolvedVisualTheme
+import com.example.ui.theme.SunsetHeroEnd
+import com.example.ui.theme.SunsetHeroStart
+import com.example.util.NotificationHelper
+import com.example.util.configureAppCheck
+import com.example.viewmodel.AviaryWorkspaceData
+import com.example.viewmodel.AvibreedViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.EmailAuthProvider
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
+
+sealed interface AppDestination {
+    data object Dashboard : AppDestination
+    data object Birds : AppDestination
+    data class BirdDetail(val birdId: String) : AppDestination
+    data object Breeding : AppDestination
+    data object Chicks : AppDestination
+    data object Calendar : AppDestination
+    data object Notifications : AppDestination
+    data object Showcase : AppDestination
+    data object Animals : AppDestination
+    data object Profile : AppDestination
+    data object More : AppDestination
+    data object Species : AppDestination
+    data object Cages : AppDestination
+    data object Inventory : AppDestination
+    data object Health : AppDestination
+    data object CustomersSales : AppDestination
+    data object Finance : AppDestination
+    data object Reports : AppDestination
+    data object Team : AppDestination
+    data object Settings : AppDestination
+}
+
+private data class TopTab(
+    val dest: AppDestination,
+    val label: String,
+    val icon: ImageVector,
+    val tag: String,
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
+        enableEdgeToEdge()
+        NotificationHelper.ensureChannel(this)
+        setContent {
+            AvibreedRoot()
+        }
+    }
+}
+
+@Composable
+fun AvibreedRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    var authChecked by remember { mutableStateOf(false) }
+    var signInLoading by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    var aviaryProvisionedUid by remember { mutableStateOf<String?>(null) }
+    var provisioningError by remember { mutableStateOf<String?>(null) }
+    var activeThemeMode by remember { mutableStateOf("White") }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+            if (auth.currentUser == null) {
+                aviaryProvisionedUid = null
+                activeThemeMode = "White"
+            }
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (currentUser == null) {
+            currentUser = CredentialAuthManager.attemptAutoSignIn(context)
+        }
+        authChecked = true
+    }
+
+    LaunchedEffect(currentUser?.uid, currentUser?.isEmailVerified) {
+        val user = currentUser
+        val needsEmailVerif = user != null &&
+            !user.isEmailVerified &&
+            user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } &&
+            !user.email.isNullOrBlank()
+        if (user != null && !needsEmailVerif && aviaryProvisionedUid != user.uid) {
+            provisioningError = null
+            val db = FirestoreProvider.getDatabase(context)
+            val coreRepo = AviaryCoreRepository(db)
+            coreRepo.ensureUserAndDefaultAviary(user)
+                .onSuccess { aviaryProvisionedUid = user.uid }
+                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+        }
+    }
+
+    AvibreedTheme(themeMode = activeThemeMode) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.background
+        ) {
+            val user = currentUser
+            val needsEmailVerification = user != null &&
+                !user.isEmailVerified &&
+                user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } &&
+                !user.email.isNullOrBlank()
+            when {
+                !authChecked -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                user == null -> {
+                    AuthScreen(
+                        isLoading = signInLoading,
+                        errorMessage = authError,
+                        onGoogleSignIn = {
+                            scope.launch {
+                                signInLoading = true
+                                authError = null
+                                when (val res = CredentialAuthManager.onGoogleSignInClicked(context)) {
+                                    is AuthResult.Success -> currentUser = res.user
+                                    AuthResult.Cancelled -> Unit
+                                    is AuthResult.Error -> authError = res.message
+                                }
+                                signInLoading = false
+                            }
+                        },
+                        onFirebaseUserSignedIn = { signedUser ->
+                            currentUser = signedUser
+                            authError = null
+                        }
+                    )
+                }
+                needsEmailVerification -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmailVerificationGateScreen(
+                            email = user.email.orEmpty(),
+                            onVerified = { refreshed ->
+                                currentUser = refreshed
+                            },
+                            onSignOut = {
+                                scope.launch {
+                                    CredentialAuthManager.signOut(context)
+                                    currentUser = null
+                                    aviaryProvisionedUid = null
+                                    activeThemeMode = "White"
+                                }
+                            }
+                        )
+                    }
+                }
+                provisioningError != null -> {
+                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Unable to initialize aviary", style = MaterialTheme.typography.titleLarge)
+                            Spacer(Modifier.height(8.dp))
+                            Text(provisioningError.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick = {
+                                scope.launch {
+                                    provisioningError = null
+                                    val db = FirestoreProvider.getDatabase(context)
+                                    AviaryCoreRepository(db).ensureUserAndDefaultAviary(user)
+                                        .onSuccess { aviaryProvisionedUid = user.uid }
+                                        .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                }
+                            }) {
+                                Text("Retry")
+                            }
+                        }
+                    }
+                }
+                aviaryProvisionedUid != user.uid -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            CircularProgressIndicator()
+                            Spacer(Modifier.height(12.dp))
+                            Text("Preparing your AVIBREED workspace...", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                else -> {
+                    key(user.uid) {
+                        val vm: AvibreedViewModel = viewModel(factory = AvibreedViewModel.factory(context, user.uid))
+                        AvibreedWorkspaceShell(
+                            vm = vm,
+                            onThemeResolved = { mode -> activeThemeMode = mode },
+                            onSignOut = {
+                                scope.launch {
+                                    CredentialAuthManager.signOut(context)
+                                    currentUser = null
+                                    aviaryProvisionedUid = null
+                                    activeThemeMode = "White"
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvibreedWorkspaceShell(
+    vm: AvibreedViewModel,
+    onThemeResolved: (String) -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val uiState by vm.uiState.collectAsStateWithLifecycle()
+    val aiChecklistLoading by vm.aiChecklistLoading.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val resolvedData = (uiState as? UiState.Success<AviaryWorkspaceData>)?.data
+    val resolvedThemeMode = resolvedData?.userProfile?.themeMode ?: "White"
+    val needsModeSelection = resolvedData?.userProfile != null && !resolvedData.userProfile.modeSelected
+    val isSimpleMode = resolvedData?.userProfile?.experienceMode == "Simple"
+
+    LaunchedEffect(resolvedThemeMode) {
+        onThemeResolved(resolvedThemeMode)
+    }
+
+    LaunchedEffect(vm) {
+        vm.events.collect { message ->
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    var breedingInitialTab by remember { mutableIntStateOf(0) }
+    var breedingTabSeq by remember { mutableIntStateOf(0) }
+
+    val backstack = remember { mutableStateListOf<AppDestination>(AppDestination.Dashboard) }
+    val currentDest = backstack.lastOrNull() ?: if (isSimpleMode) AppDestination.Birds else AppDestination.Dashboard
+
+    fun navigateTo(dest: AppDestination) {
+        if (backstack.lastOrNull() != dest) {
+            backstack.add(dest)
+        }
+    }
+
+    fun switchTab(dest: AppDestination) {
+        backstack.clear()
+        backstack.add(dest)
+    }
+
+    fun openBreedingOverview() {
+        breedingInitialTab = 0
+        breedingTabSeq++
+        switchTab(AppDestination.Breeding)
+    }
+
+    fun openPairs() {
+        breedingInitialTab = 1
+        breedingTabSeq++
+        switchTab(AppDestination.Breeding)
+    }
+
+    fun navigateBack() {
+        val homeTab = if (isSimpleMode) AppDestination.Birds else AppDestination.Dashboard
+        if (backstack.size > 1) {
+            backstack.removeAt(backstack.lastIndex)
+        } else if (currentDest != homeTab) {
+            switchTab(homeTab)
+        }
+    }
+
+    LaunchedEffect(isSimpleMode, currentDest) {
+        if (isSimpleMode && currentDest !in listOf(
+                AppDestination.Birds,
+                AppDestination.Breeding,
+                AppDestination.Chicks,
+                AppDestination.Showcase,
+                AppDestination.Notifications,
+                AppDestination.Profile,
+                AppDestination.Settings,
+                AppDestination.Team
+            ) && currentDest !is AppDestination.BirdDetail
+        ) {
+            switchTab(AppDestination.Birds)
+        }
+    }
+
+    val homeRootDest = if (isSimpleMode) AppDestination.Birds else AppDestination.Dashboard
+    BackHandler(enabled = !needsModeSelection && (backstack.size > 1 || currentDest != homeRootDest)) {
+        navigateBack()
+    }
+
+    val tabs = if (isSimpleMode) {
+        listOf(
+            TopTab(AppDestination.Birds, "Birds", Icons.Rounded.Pets, "nav_birds"),
+            TopTab(AppDestination.Breeding, "Pairs", Icons.Rounded.Favorite, "nav_breeding"),
+            TopTab(AppDestination.Chicks, "Chicks", Icons.Rounded.Eco, "nav_chicks"),
+        )
+    } else {
+        listOf(
+            TopTab(AppDestination.Dashboard, "Home", Icons.Rounded.Home, "nav_dashboard"),
+            TopTab(AppDestination.Birds, "Birds", Icons.Rounded.Pets, "nav_birds"),
+            TopTab(AppDestination.Breeding, "Pairs", Icons.Rounded.Favorite, "nav_breeding"),
+            TopTab(AppDestination.Chicks, "Chicks", Icons.Rounded.Eco, "nav_chicks"),
+            TopTab(AppDestination.More, "More", Icons.Rounded.GridView, "nav_more"),
+        )
+    }
+    val isTopTab = !needsModeSelection && tabs.any { it.dest == currentDest }
+    val useRail = LocalConfiguration.current.screenWidthDp >= 700
+
+    Scaffold(
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = if (isTopTab && !useRail) {
+                    Modifier.padding(bottom = 84.dp)
+                } else {
+                    Modifier
+                }
+            )
+        },
+        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (isTopTab && useRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        tabs.forEach { tab ->
+                            NavigationRailItem(
+                                selected = currentDest == tab.dest,
+                                onClick = {
+                                    if (tab.dest == AppDestination.Breeding) openPairs()
+                                    else switchTab(tab.dest)
+                                },
+                                icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                label = { Text(tab.label) },
+                                modifier = Modifier.testTag(tab.tag)
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (val state = uiState) {
+                        UiState.Loading -> {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                        is UiState.Error -> {
+                            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("Could not load aviary data", style = MaterialTheme.typography.titleMedium)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(state.message, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        is UiState.Success<AviaryWorkspaceData> -> {
+                            val data = state.data
+                            if (data.userProfile != null && !data.userProfile.modeSelected) {
+                                ModeSelectionScreen(
+                                    userName = data.userProfile.displayName,
+                                    onSelectMode = { mode ->
+                                        vm.updateExperienceMode(mode)
+                                        switchTab(if (mode == "Simple") AppDestination.Birds else AppDestination.Dashboard)
+                                    }
+                                )
+                            } else when (currentDest) {
+                                AppDestination.Dashboard -> DashboardScreen(
+                                    data = data,
+                                    onSwitchAviary = vm::switchAviary,
+                                    onSelectThemeMode = vm::updateThemeMode,
+                                    onUpdateWidgets = { widgets ->
+                                        vm.updatePreferences(data.currencyCode, data.useMetricUnits, widgets = widgets)
+                                    },
+                                    onOpenBirds = { switchTab(AppDestination.Birds) },
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onOpenBreeding = { openBreedingOverview() },
+                                    onOpenPairs = { openPairs() },
+                                    onOpenCalendar = { navigateTo(AppDestination.Calendar) },
+                                    onOpenNotifications = { navigateTo(AppDestination.Notifications) },
+                                    onOpenProfile = { navigateTo(AppDestination.Profile) },
+                                    onOpenShowcase = { navigateTo(AppDestination.Showcase) },
+                                    onOpenAnimals = { navigateTo(AppDestination.Animals) },
+                                    onOpenSpecies = { navigateTo(AppDestination.Species) },
+                                    onOpenFinance = { navigateTo(AppDestination.Finance) },
+                                    onOpenHealth = { navigateTo(AppDestination.Health) },
+                                    onOpenCages = { navigateTo(AppDestination.Cages) },
+                                    onOpenInventory = { navigateTo(AppDestination.Inventory) },
+                                    onOpenCustomers = { navigateTo(AppDestination.CustomersSales) },
+                                    onOpenReports = { navigateTo(AppDestination.Reports) },
+                                )
+                                AppDestination.Birds -> BirdsScreen(
+                                    data = data,
+                                    onOpenProfile = if (isSimpleMode) ({ navigateTo(AppDestination.Profile) }) else null,
+                                    onOpenShowcase = if (isSimpleMode) ({ navigateTo(AppDestination.Showcase) }) else null,
+                                    onOpenNotifications = if (isSimpleMode) ({ navigateTo(AppDestination.Notifications) }) else null,
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onSaveBird = vm::saveBird,
+                                    onBulkSaveBirds = vm::bulkSaveBirds,
+                                    onDeleteBird = vm::deleteBird,
+                                )
+                                is AppDestination.BirdDetail -> BirdDetailScreen(
+                                    birdId = currentDest.birdId,
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveBird = vm::saveBird,
+                                    onDeleteBird = vm::deleteBird,
+                                    onTransferCage = vm::transferBirdCage,
+                                    onTransferAviary = vm::transferBirdToAviary,
+                                    onTransferByCode = vm::requestBirdTransferByCode,
+                                    onCompleteSale = { sale, bird -> vm.completeSale(sale, bird = bird) },
+                                    onSelectBird = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onOpenShowcase = { navigateTo(AppDestination.Showcase) },
+                                    onSavePair = vm::savePair,
+                                    onSaveShowcase = vm::saveShowcase,
+                                )
+                                AppDestination.Breeding -> BreedingScreen(
+                                    data = data,
+                                    initialTab = breedingInitialTab,
+                                    tabSelectionSeq = breedingTabSeq,
+                                    isSimpleMode = isSimpleMode,
+                                    onOpenProfile = if (isSimpleMode) ({ navigateTo(AppDestination.Profile) }) else null,
+                                    onOpenShowcase = if (isSimpleMode) ({ navigateTo(AppDestination.Showcase) }) else null,
+                                    onOpenNotifications = if (isSimpleMode) ({ navigateTo(AppDestination.Notifications) }) else null,
+                                    onOpenBirds = { switchTab(AppDestination.Birds) },
+                                    onOpenCalendar = { navigateTo(AppDestination.Calendar) },
+                                    onOpenAnimals = { navigateTo(AppDestination.Animals) },
+                                    onSavePair = vm::savePair,
+                                    onUpdatePairStatus = vm::updatePairStatus,
+                                    onSaveClutch = vm::saveClutch,
+                                    onSaveEgg = vm::saveEgg,
+                                    onAddEggToPair = vm::addEggToPair,
+                                    onHatchEggToChick = vm::hatchEggToChick,
+                                    onSaveIncubator = vm::saveIncubator,
+                                )
+                                AppDestination.Chicks -> ChicksScreen(
+                                    data = data,
+                                    onOpenProfile = if (isSimpleMode) ({ navigateTo(AppDestination.Profile) }) else null,
+                                    onOpenShowcase = if (isSimpleMode) ({ navigateTo(AppDestination.Showcase) }) else null,
+                                    onOpenNotifications = if (isSimpleMode) ({ navigateTo(AppDestination.Notifications) }) else null,
+                                    onSaveChick = vm::saveChick,
+                                    onPromoteChick = vm::promoteChick,
+                                )
+                                AppDestination.Calendar -> CalendarScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onOpenNotifications = { navigateTo(AppDestination.Notifications) },
+                                    onSaveTask = vm::saveTask,
+                                    onToggleTask = vm::toggleTask,
+                                    onLogNotification = vm::logNotification,
+                                    onMarkNotificationRead = vm::markNotificationRead,
+                                )
+                                AppDestination.Notifications -> NotificationsScreen(
+                                    data = data,
+                                    aiChecklistLoading = aiChecklistLoading,
+                                    onBack = { navigateBack() },
+                                    onGenerateAiChecklist = vm::generateAiChecklist,
+                                    onMarkRead = vm::markNotificationRead,
+                                    onMarkAllRead = vm::markAllNotificationsRead,
+                                    onConvertToTask = vm::convertNotificationToTask,
+                                    onDeleteNotification = vm::deleteNotification,
+                                    onRespondTransfer = vm::respondToBirdTransfer,
+                                )
+                                AppDestination.Showcase -> ShowcaseScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveShowcase = vm::saveShowcase,
+                                    onLookupPrivateShowcase = vm::lookupPrivateShowcase,
+                                )
+                                AppDestination.Animals -> AnimalsScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveAnimal = vm::saveAnimal,
+                                    onDeleteAnimal = vm::deleteAnimal,
+                                )
+                                AppDestination.More -> MoreHubScreen(
+                                    data = data,
+                                    onOpenNotifications = { navigateTo(AppDestination.Notifications) },
+                                    onOpenShowcase = { navigateTo(AppDestination.Showcase) },
+                                    onOpenAnimals = { navigateTo(AppDestination.Animals) },
+                                    onOpenCalendar = { navigateTo(AppDestination.Calendar) },
+                                    onOpenCages = { navigateTo(AppDestination.Cages) },
+                                    onOpenInventory = { navigateTo(AppDestination.Inventory) },
+                                    onOpenHealth = { navigateTo(AppDestination.Health) },
+                                    onOpenCustomers = { navigateTo(AppDestination.CustomersSales) },
+                                    onOpenFinance = { navigateTo(AppDestination.Finance) },
+                                    onOpenReports = { navigateTo(AppDestination.Reports) },
+                                    onOpenSpecies = { navigateTo(AppDestination.Species) },
+                                    onOpenTeam = { navigateTo(AppDestination.Team) },
+                                    onOpenSettings = { navigateTo(AppDestination.Profile) },
+                                )
+                                AppDestination.Species -> SpeciesScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveSpecies = vm::saveSpecies,
+                                    onDeleteSpecies = vm::deleteSpecies,
+                                    onSyncCatalog = vm::syncSpeciesCatalog,
+                                )
+                                AppDestination.Cages -> CagesScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveCage = vm::saveCage,
+                                )
+                                AppDestination.Inventory -> InventoryScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveItem = vm::saveInventoryItem,
+                                    onSaveSupplier = vm::saveSupplier,
+                                )
+                                AppDestination.Health -> HealthScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveHealthRecord = vm::saveHealthRecord,
+                                )
+                                AppDestination.CustomersSales -> CustomersAndSalesScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveCustomer = vm::saveCustomer,
+                                    onCompleteSale = { sale, bird -> vm.completeSale(sale, bird = bird) },
+                                    onAddPayment = vm::addSalePayment,
+                                )
+                                AppDestination.Finance -> FinanceScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveExpense = vm::saveExpense,
+                                    onSaveIncome = vm::saveIncome,
+                                )
+                                AppDestination.Reports -> ReportsScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                )
+                                AppDestination.Team -> TeamAndAviaryScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSwitchAviary = vm::switchAviary,
+                                    onCreateAviary = vm::createNewAviary,
+                                    onUpdateAviary = vm::updateActiveAviary,
+                                    onSaveMember = vm::saveTeamMember,
+                                )
+                                AppDestination.Profile,
+                                AppDestination.Settings -> ProfileAndSettingsScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSelectThemeMode = vm::updateThemeMode,
+                                    onSelectExperienceMode = { mode ->
+                                        vm.updateExperienceMode(mode)
+                                        if (mode == "Simple") {
+                                            switchTab(AppDestination.Birds)
+                                        }
+                                    },
+                                    onUpdatePreferences = { cur, metric, notif ->
+                                        vm.updatePreferences(cur, metric, notificationsEnabled = notif)
+                                    },
+                                    onUpdateProfileDetails = vm::updateUserProfileDetails,
+                                    onSwitchAviary = vm::switchAviary,
+                                    onOpenTeam = { navigateTo(AppDestination.Team) },
+                                    onSaveAlarm = vm::saveAlarm,
+                                    onToggleAlarm = vm::toggleAlarm,
+                                    onDeleteAlarm = vm::deleteAlarm,
+                                    onExportBackup = vm::exportBackup,
+                                    onRestoreBackup = vm::restoreBackup,
+                                    onDeleteAccount = vm::deleteUserAccount,
+                                    onSignOut = onSignOut,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isTopTab && !useRail) {
+                FloatingPillBottomBar(
+                    tabs = tabs,
+                    currentDest = currentDest,
+                    onSelect = { dest ->
+                        if (dest == AppDestination.Breeding) openPairs()
+                        else switchTab(dest)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingPillBottomBar(
+    tabs: List<TopTab>,
+    currentDest: AppDestination,
+    onSelect: (AppDestination) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val resolvedTheme = LocalResolvedVisualTheme.current
+    val activeGradient = remember(resolvedTheme) {
+        if (resolvedTheme == ResolvedVisualTheme.SUNSET) {
+            Brush.horizontalGradient(listOf(SunsetHeroStart, SunsetHeroEnd))
+        } else {
+            Brush.horizontalGradient(listOf(HeroIndigoStart, HeroPlumEnd))
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shadowElevation = 10.dp,
+        modifier = modifier.widthIn(max = 520.dp).fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEach { tab ->
+                val selected = currentDest == tab.dest
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .then(
+                            if (selected) Modifier.background(activeGradient)
+                            else Modifier
+                        )
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null
+                        ) { onSelect(tab.dest) }
+                        .testTag(tab.tag)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tab.label,
+                            fontSize = 11.sp,
+                            lineHeight = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

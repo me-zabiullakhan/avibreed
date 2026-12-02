@@ -1,0 +1,1441 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HELPERS ====================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidMemberUids(val) {
+      return val is list && val.size() >= 1 && val.size() <= 50 && val[0] is string && request.auth.uid in val;
+    }
+
+    function aviaryDocPath(aviaryId) {
+      return /databases/$(database)/documents/aviaries/$(aviaryId);
+    }
+
+    function memberDocPath(aviaryId, uid) {
+      return /databases/$(database)/documents/aviaries/$(aviaryId)/members/$(uid);
+    }
+
+    function isAviaryOwner(aviaryId) {
+      return exists(aviaryDocPath(aviaryId)) &&
+             get(aviaryDocPath(aviaryId)).data.ownerId == request.auth.uid;
+    }
+
+    function isAviaryMember(aviaryId) {
+      return exists(aviaryDocPath(aviaryId)) &&
+             request.auth.uid in get(aviaryDocPath(aviaryId)).data.memberUids;
+    }
+
+    function canManageTeam(aviaryId) {
+      return isAviaryOwner(aviaryId) ||
+             (exists(memberDocPath(aviaryId, request.auth.uid)) &&
+              get(memberDocPath(aviaryId, request.auth.uid)).data.role in ['Owner', 'Admin']);
+    }
+
+    function canManageBreedingAndCommerce(aviaryId) {
+      return isAviaryOwner(aviaryId) ||
+             (exists(memberDocPath(aviaryId, request.auth.uid)) &&
+              get(memberDocPath(aviaryId, request.auth.uid)).data.role in ['Owner', 'Admin', 'Manager']);
+    }
+
+    function canWriteOperations(aviaryId) {
+      return isAviaryOwner(aviaryId) ||
+             (exists(memberDocPath(aviaryId, request.auth.uid)) &&
+              get(memberDocPath(aviaryId, request.auth.uid)).data.role in ['Owner', 'Admin', 'Manager', 'Staff']);
+    }
+
+    // ==================== ENTITY VALIDATORS ====================
+
+    function isValidUserProfile(data) {
+      return isValidId(data.userId) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.preferredCurrency is string && data.preferredCurrency.size() >= 1 && data.preferredCurrency.size() <= 8 &&
+             data.useMetricUnits is bool &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('activeAviaryId' in data) || (data.activeAviaryId is string && data.activeAviaryId.size() <= 128)) &&
+             (!('dashboardWidgets' in data) || (data.dashboardWidgets is list && data.dashboardWidgets.size() <= 20)) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+             (!('themeMode' in data) || data.themeMode in ['White', 'Black', 'Sunset', 'Auto']) &&
+             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
+             (!('memberSince' in data) || (data.memberSince is string && data.memberSince.size() <= 32)) &&
+             (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 32)) &&
+             (!('emailVerified' in data) || data.emailVerified is bool) &&
+             (!('experienceMode' in data) || data.experienceMode in ['Simple', 'Advanced']) &&
+             (!('modeSelected' in data) || data.modeSelected is bool);
+    }
+
+    function isValidAviary(data) {
+      return isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.ownerId in data.memberUids &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.currencyCode is string && data.currencyCode.size() >= 1 && data.currencyCode.size() <= 8 &&
+             data.useMetricUnits is bool &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+             (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 40)) &&
+             (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 120)) &&
+             (!('logoPath' in data) || (data.logoPath is string && data.logoPath.size() <= 300)) &&
+             (!('aviaryCode' in data) || (data.aviaryCode is string && data.aviaryCode.matches('^[A-Z0-9\\-]{4,20}$')));
+    }
+
+    function isValidAviaryMember(data) {
+      return isValidId(data.aviaryId) &&
+             isValidId(data.userId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['Owner', 'Admin', 'Manager', 'Staff', 'Viewer'] &&
+             isValidId(data.createdBy) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+             (!('canManageBirds' in data) || data.canManageBirds is bool) &&
+             (!('canManageBreeding' in data) || data.canManageBreeding is bool) &&
+             (!('canManageHealth' in data) || data.canManageHealth is bool) &&
+             (!('canManageFinance' in data) || data.canManageFinance is bool) &&
+             (!('canManageTeam' in data) || data.canManageTeam is bool);
+    }
+
+    function isValidSpecies(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.incubationDays is int && data.incubationDays >= 5 && data.incubationDays <= 120 &&
+             data.typicalClutchMin is int && data.typicalClutchMin >= 1 && data.typicalClutchMin <= 30 &&
+             data.typicalClutchMax is int && data.typicalClutchMax >= data.typicalClutchMin && data.typicalClutchMax <= 40 &&
+             isValidId(data.createdBy) &&
+             (!('scientificName' in data) || (data.scientificName is string && data.scientificName.size() <= 100)) &&
+             (!('breedingMaturityMonths' in data) || (data.breedingMaturityMonths is int && data.breedingMaturityMonths >= 0 && data.breedingMaturityMonths <= 240)) &&
+             (!('mutations' in data) || (data.mutations is list && data.mutations.size() <= 50)) &&
+             (!('varieties' in data) || (data.varieties is list && data.varieties.size() <= 50)) &&
+             (!('nestingRequirements' in data) || (data.nestingRequirements is string && data.nestingRequirements.size() <= 500)) &&
+             (!('dietRequirements' in data) || (data.dietRequirements is string && data.dietRequirements.size() <= 500)) &&
+             (!('breedingSeason' in data) || (data.breedingSeason is string && data.breedingSeason.size() <= 120)) &&
+             (!('eggChickDevelopmentNotes' in data) || (data.eggChickDevelopmentNotes is string && data.eggChickDevelopmentNotes.size() <= 1000)) &&
+             (!('careNotes' in data) || (data.careNotes is string && data.careNotes.size() <= 1000)) &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 60)) &&
+             (!('animalClass' in data) || data.animalClass in ['Bird', 'Animal']) &&
+             (!('predefined' in data) || data.predefined is bool);
+    }
+
+    function isValidBird(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.birdCode is string && data.birdCode.size() >= 1 && data.birdCode.size() <= 40 &&
+             isValidId(data.speciesId) &&
+             data.speciesName is string && data.speciesName.size() >= 1 && data.speciesName.size() <= 80 &&
+             data.gender in ['Male', 'Female', 'Unknown'] &&
+             data.availabilityStatus in ['Available', 'Reserved', 'Paired', 'Sold', 'Deceased', 'Retired'] &&
+             isValidId(data.createdBy) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 80)) &&
+             (!('ringNumber' in data) || (data.ringNumber is string && data.ringNumber.size() <= 40)) &&
+             (!('variety' in data) || (data.variety is string && data.variety.size() <= 80)) &&
+             (!('mutation' in data) || (data.mutation is string && data.mutation.size() <= 80)) &&
+             (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 32)) &&
+             (!('estimatedAgeMonths' in data) || (data.estimatedAgeMonths is int && data.estimatedAgeMonths >= 0 && data.estimatedAgeMonths <= 1200)) &&
+             (!('purchaseDate' in data) || (data.purchaseDate is string && data.purchaseDate.size() <= 32)) &&
+             (!('purchasePrice' in data) || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
+             (!('purchaseSource' in data) || (data.purchaseSource is string && data.purchaseSource.size() <= 120)) &&
+             (!('marketValue' in data) || (data.marketValue is number && data.marketValue >= 0)) &&
+             (!('sellingPrice' in data) || (data.sellingPrice is number && data.sellingPrice >= 0)) &&
+             (!('photoPaths' in data) || (data.photoPaths is list && data.photoPaths.size() <= 20)) &&
+             (!('photoTimeline' in data) || (data.photoTimeline is list && data.photoTimeline.size() <= 50)) &&
+             (!('fatherId' in data) || (data.fatherId is string && data.fatherId.size() <= 128)) &&
+             (!('motherId' in data) || (data.motherId is string && data.motherId.size() <= 128)) &&
+             (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 80)) &&
+             (!('motherName' in data) || (data.motherName is string && data.motherName.size() <= 80)) &&
+             (!('healthStatus' in data) || (data.healthStatus is string && data.healthStatus.size() <= 60)) &&
+             (!('vaccinationSummary' in data) || (data.vaccinationSummary is string && data.vaccinationSummary.size() <= 300)) &&
+             (!('cageId' in data) || (data.cageId is string && data.cageId.size() <= 128)) &&
+             (!('cageLabel' in data) || (data.cageLabel is string && data.cageLabel.size() <= 80)) &&
+             (!('breedingStatus' in data) || (data.breedingStatus is string && data.breedingStatus.size() <= 60)) &&
+             (!('transferHistory' in data) || (data.transferHistory is list && data.transferHistory.size() <= 100)) &&
+             (!('customFields' in data) || (data.customFields is map && data.customFields.size() <= 20)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+             (!('archived' in data) || data.archived is bool);
+    }
+
+    function isValidBreedingPair(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.pairCode is string && data.pairCode.size() >= 1 && data.pairCode.size() <= 40 &&
+             isValidId(data.maleBirdId) &&
+             isValidId(data.femaleBirdId) &&
+             data.maleBirdId != data.femaleBirdId &&
+             isValidId(data.speciesId) &&
+             data.status in ['Not Paired', 'Not Breeding', 'Newly Paired', 'Bonding', 'Breeding', 'Resting', 'Separated', 'Retired'] &&
+             isValidId(data.createdBy) &&
+             (!('maleLabel' in data) || (data.maleLabel is string && data.maleLabel.size() <= 100)) &&
+             (!('femaleLabel' in data) || (data.femaleLabel is string && data.femaleLabel.size() <= 100)) &&
+             (!('speciesName' in data) || (data.speciesName is string && data.speciesName.size() <= 80)) &&
+             (!('pairingDate' in data) || (data.pairingDate is string && data.pairingDate.size() <= 32)) &&
+             (!('breedingStartDate' in data) || (data.breedingStartDate is string && data.breedingStartDate.size() <= 32)) &&
+             (!('restUntilDate' in data) || (data.restUntilDate is string && data.restUntilDate.size() <= 32)) &&
+             (!('photoPath' in data) || (data.photoPath is string && data.photoPath.size() <= 300)) &&
+             (!('cageId' in data) || (data.cageId is string && data.cageId.size() <= 128)) &&
+             (!('cageLabel' in data) || (data.cageLabel is string && data.cageLabel.size() <= 80)) &&
+             (!('nestBoxCode' in data) || (data.nestBoxCode is string && data.nestBoxCode.size() <= 40)) &&
+             (!('compatibilityScore' in data) || (data.compatibilityScore is int && data.compatibilityScore >= 0 && data.compatibilityScore <= 100)) &&
+             (!('compatibilityNotes' in data) || (data.compatibilityNotes is string && data.compatibilityNotes.size() <= 500)) &&
+             (!('seasonLabel' in data) || (data.seasonLabel is string && data.seasonLabel.size() <= 40)) &&
+             (!('clutchesCount' in data) || (data.clutchesCount is int && data.clutchesCount >= 0)) &&
+             (!('eggsLaidCount' in data) || (data.eggsLaidCount is int && data.eggsLaidCount >= 0)) &&
+             (!('fertileEggsCount' in data) || (data.fertileEggsCount is int && data.fertileEggsCount >= 0)) &&
+             (!('hatchedCount' in data) || (data.hatchedCount is int && data.hatchedCount >= 0)) &&
+             (!('survivingChicksCount' in data) || (data.survivingChicksCount is int && data.survivingChicksCount >= 0)) &&
+             (!('chicksSoldCount' in data) || (data.chicksSoldCount is int && data.chicksSoldCount >= 0)) &&
+             (!('pairingHistory' in data) || (data.pairingHistory is list && data.pairingHistory.size() <= 100)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000));
+    }
+
+    function isValidClutch(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.clutchCode is string && data.clutchCode.size() >= 1 && data.clutchCode.size() <= 40 &&
+             isValidId(data.pairId) &&
+             isValidId(data.speciesId) &&
+             data.layingStartDate is string && data.layingStartDate.size() >= 1 && data.layingStartDate.size() <= 32 &&
+             data.incubationMode in ['Natural', 'Incubator'] &&
+             isValidId(data.createdBy) &&
+             (!('speciesName' in data) || (data.speciesName is string && data.speciesName.size() <= 80)) &&
+             (!('incubatorId' in data) || (data.incubatorId is string && data.incubatorId.size() <= 128)) &&
+             (!('seasonLabel' in data) || (data.seasonLabel is string && data.seasonLabel.size() <= 40)) &&
+             (!('totalEggs' in data) || (data.totalEggs is int && data.totalEggs >= 0)) &&
+             (!('fertileEggs' in data) || (data.fertileEggs is int && data.fertileEggs >= 0)) &&
+             (!('infertileEggs' in data) || (data.infertileEggs is int && data.infertileEggs >= 0)) &&
+             (!('hatchedEggs' in data) || (data.hatchedEggs is int && data.hatchedEggs >= 0)) &&
+             (!('failedEggs' in data) || (data.failedEggs is int && data.failedEggs >= 0)) &&
+             (!('survivingChicks' in data) || (data.survivingChicks is int && data.survivingChicks >= 0)) &&
+             (!('status' in data) || (data.status is string && data.status.size() <= 40)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidEgg(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.eggNumber is string && data.eggNumber.size() >= 1 && data.eggNumber.size() <= 40 &&
+             isValidId(data.clutchId) &&
+             isValidId(data.pairId) &&
+             isValidId(data.speciesId) &&
+             data.layingDate is string && data.layingDate.size() >= 1 && data.layingDate.size() <= 32 &&
+             data.status in ['Newly Laid', 'Under Observation', 'Fertile', 'Infertile', 'Incubating', 'Hatched', 'Failed to Hatch', 'Broken', 'Removed'] &&
+             isValidId(data.createdBy) &&
+             (!('weightGrams' in data) || (data.weightGrams is number && data.weightGrams >= 0)) &&
+             (!('condition' in data) || (data.condition is string && data.condition.size() <= 80)) &&
+             (!('photoPath' in data) || (data.photoPath is string && data.photoPath.size() <= 300)) &&
+             (!('incubationMode' in data) || data.incubationMode in ['Natural', 'Incubator']) &&
+             (!('incubatorId' in data) || (data.incubatorId is string && data.incubatorId.size() <= 128)) &&
+             (!('candlingDate' in data) || (data.candlingDate is string && data.candlingDate.size() <= 32)) &&
+             (!('candlingResult' in data) || data.candlingResult in ['Pending', 'Fertile', 'Infertile', 'Uncertain']) &&
+             (!('candlingPhotoPath' in data) || (data.candlingPhotoPath is string && data.candlingPhotoPath.size() <= 300)) &&
+             (!('turningLogs' in data) || (data.turningLogs is list && data.turningLogs.size() <= 200)) &&
+             (!('expectedHatchDate' in data) || (data.expectedHatchDate is string && data.expectedHatchDate.size() <= 32)) &&
+             (!('actualHatchDate' in data) || (data.actualHatchDate is string && data.actualHatchDate.size() <= 32)) &&
+             (!('chickId' in data) || (data.chickId is string && data.chickId.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidIncubator(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.incubatorCode is string && data.incubatorCode.size() >= 1 && data.incubatorCode.size() <= 40 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 5000 &&
+             data.targetTempC is number && data.targetTempC >= 20 && data.targetTempC <= 50 &&
+             data.targetHumidityPct is number && data.targetHumidityPct >= 10 && data.targetHumidityPct <= 100 &&
+             isValidId(data.createdBy) &&
+             (!('turningScheduleHours' in data) || (data.turningScheduleHours is int && data.turningScheduleHours >= 0 && data.turningScheduleHours <= 48)) &&
+             (!('envLogs' in data) || (data.envLogs is list && data.envLogs.size() <= 200)) &&
+             (!('maintenanceLogs' in data) || (data.maintenanceLogs is list && data.maintenanceLogs.size() <= 100)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidChick(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.chickCode is string && data.chickCode.size() >= 1 && data.chickCode.size() <= 40 &&
+             isValidId(data.speciesId) &&
+             data.speciesName is string && data.speciesName.size() >= 1 && data.speciesName.size() <= 80 &&
+             data.hatchDate is string && data.hatchDate.size() >= 1 && data.hatchDate.size() <= 32 &&
+             data.status in ['Newly Hatched', 'Hand Feeding', 'Parent Raised', 'Growing', 'Weaning', 'Juvenile', 'Adult', 'Sold', 'Deceased'] &&
+             isValidId(data.createdBy) &&
+             (!('eggId' in data) || (data.eggId is string && data.eggId.size() <= 128)) &&
+             (!('clutchId' in data) || (data.clutchId is string && data.clutchId.size() <= 128)) &&
+             (!('pairId' in data) || (data.pairId is string && data.pairId.size() <= 128)) &&
+             (!('fatherId' in data) || (data.fatherId is string && data.fatherId.size() <= 128)) &&
+             (!('motherId' in data) || (data.motherId is string && data.motherId.size() <= 128)) &&
+             (!('gender' in data) || data.gender in ['Male', 'Female', 'Unknown']) &&
+             (!('ringNumber' in data) || (data.ringNumber is string && data.ringNumber.size() <= 40)) &&
+             (!('birthWeightGrams' in data) || (data.birthWeightGrams is number && data.birthWeightGrams >= 0)) &&
+             (!('currentWeightGrams' in data) || (data.currentWeightGrams is number && data.currentWeightGrams >= 0)) &&
+             (!('growthLogs' in data) || (data.growthLogs is list && data.growthLogs.size() <= 300)) &&
+             (!('feedingSchedule' in data) || (data.feedingSchedule is string && data.feedingSchedule.size() <= 300)) &&
+             (!('weaningDate' in data) || (data.weaningDate is string && data.weaningDate.size() <= 32)) &&
+             (!('healthStatus' in data) || (data.healthStatus is string && data.healthStatus.size() <= 80)) &&
+             (!('mortalityReason' in data) || (data.mortalityReason is string && data.mortalityReason.size() <= 300)) &&
+             (!('mortalityDate' in data) || (data.mortalityDate is string && data.mortalityDate.size() <= 32)) &&
+             (!('photoPaths' in data) || (data.photoPaths is list && data.photoPaths.size() <= 20)) &&
+             (!('adultBirdId' in data) || (data.adultBirdId is string && data.adultBirdId.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1500));
+    }
+
+    function isValidCage(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.cageNumber is string && data.cageNumber.size() >= 1 && data.cageNumber.size() <= 40 &&
+             data.sectionName is string && data.sectionName.size() >= 1 && data.sectionName.size() <= 80 &&
+             data.cageType is string && data.cageType.size() >= 1 && data.cageType.size() <= 60 &&
+             data.capacity is int && data.capacity >= 1 && data.capacity <= 1000 &&
+             isValidId(data.createdBy) &&
+             (!('dimensionsCm' in data) || (data.dimensionsCm is string && data.dimensionsCm.size() <= 60)) &&
+             (!('nestBoxCount' in data) || (data.nestBoxCount is int && data.nestBoxCount >= 0 && data.nestBoxCount <= 100)) &&
+             (!('quarantineZone' in data) || data.quarantineZone is bool) &&
+             (!('photoPath' in data) || (data.photoPath is string && data.photoPath.size() <= 300)) &&
+             (!('cleaningLogs' in data) || (data.cleaningLogs is list && data.cleaningLogs.size() <= 200)) &&
+             (!('maintenanceLogs' in data) || (data.maintenanceLogs is list && data.maintenanceLogs.size() <= 200)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidInventoryItem(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100 &&
+             data.quantity is number && data.quantity >= 0 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30 &&
+             data.unitPrice is number && data.unitPrice >= 0 &&
+             data.minStockLevel is number && data.minStockLevel >= 0 &&
+             isValidId(data.createdBy) &&
+             (!('supplierId' in data) || (data.supplierId is string && data.supplierId.size() <= 128)) &&
+             (!('supplierName' in data) || (data.supplierName is string && data.supplierName.size() <= 100)) &&
+             (!('purchaseDate' in data) || (data.purchaseDate is string && data.purchaseDate.size() <= 32)) &&
+             (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 32)) &&
+             (!('consumptionLogs' in data) || (data.consumptionLogs is list && data.consumptionLogs.size() <= 300)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidSupplier(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             isValidId(data.createdBy) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 150)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidHealthRecord(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             isValidId(data.subjectId) &&
+             data.subjectType in ['Bird', 'Chick', 'Animal'] &&
+             data.recordDate is string && data.recordDate.size() >= 1 && data.recordDate.size() <= 32 &&
+             data.recoveryStatus is string && data.recoveryStatus.size() >= 1 && data.recoveryStatus.size() <= 60 &&
+             isValidId(data.createdBy) &&
+             (!('subjectLabel' in data) || (data.subjectLabel is string && data.subjectLabel.size() <= 100)) &&
+             (!('symptoms' in data) || (data.symptoms is string && data.symptoms.size() <= 500)) &&
+             (!('diagnosis' in data) || (data.diagnosis is string && data.diagnosis.size() <= 500)) &&
+             (!('vetName' in data) || (data.vetName is string && data.vetName.size() <= 100)) &&
+             (!('medication' in data) || (data.medication is string && data.medication.size() <= 200)) &&
+             (!('dosageInstructions' in data) || (data.dosageInstructions is string && data.dosageInstructions.size() <= 300)) &&
+             (!('vaccination' in data) || (data.vaccination is string && data.vaccination.size() <= 200)) &&
+             (!('treatmentStartDate' in data) || (data.treatmentStartDate is string && data.treatmentStartDate.size() <= 32)) &&
+             (!('treatmentEndDate' in data) || (data.treatmentEndDate is string && data.treatmentEndDate.size() <= 32)) &&
+             (!('followUpDate' in data) || (data.followUpDate is string && data.followUpDate.size() <= 32)) &&
+             (!('weightGrams' in data) || (data.weightGrams is number && data.weightGrams >= 0)) &&
+             (!('quarantined' in data) || data.quarantined is bool) &&
+             (!('isolationCageId' in data) || (data.isolationCageId is string && data.isolationCageId.size() <= 128)) &&
+             (!('medicalExpense' in data) || (data.medicalExpense is number && data.medicalExpense >= 0)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1500));
+    }
+
+    function isValidCustomer(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             isValidId(data.createdBy) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 150)) &&
+             (!('enquiries' in data) || (data.enquiries is list && data.enquiries.size() <= 100)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidSale(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.invoiceNumber is string && data.invoiceNumber.size() >= 1 && data.invoiceNumber.size() <= 40 &&
+             isValidId(data.subjectId) &&
+             data.subjectType in ['Bird', 'Chick', 'Pair', 'Egg', 'Animal'] &&
+             isValidId(data.customerId) &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+             data.sellingPrice is number && data.sellingPrice >= 0 &&
+             data.saleDate is string && data.saleDate.size() >= 1 && data.saleDate.size() <= 32 &&
+             data.paymentStatus in ['Paid', 'Partially Paid', 'Pending'] &&
+             isValidId(data.createdBy) &&
+             (!('speciesId' in data) || (data.speciesId is string && data.speciesId.size() <= 128)) &&
+             (!('speciesName' in data) || (data.speciesName is string && data.speciesName.size() <= 80)) &&
+             (!('ringNumber' in data) || (data.ringNumber is string && data.ringNumber.size() <= 40)) &&
+             (!('photoPath' in data) || (data.photoPath is string && data.photoPath.size() <= 300)) &&
+             (!('amountPaid' in data) || (data.amountPaid is number && data.amountPaid >= 0)) &&
+             (!('purchaseCost' in data) || (data.purchaseCost is number && data.purchaseCost >= 0)) &&
+             (!('profit' in data) || data.profit is number) &&
+             (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod.size() <= 60)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidLedgerEntry(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.amount is number && data.amount >= 0 &&
+             data.date is string && data.date.size() >= 1 && data.date.size() <= 32 &&
+             isValidId(data.createdBy) &&
+             (!('saleId' in data) || (data.saleId is string && data.saleId.size() <= 128)) &&
+             (!('speciesId' in data) || (data.speciesId is string && data.speciesId.size() <= 128)) &&
+             (!('pairId' in data) || (data.pairId is string && data.pairId.size() <= 128)) &&
+             (!('birdId' in data) || (data.birdId is string && data.birdId.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidTask(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.dueDate is string && data.dueDate.size() >= 1 && data.dueDate.size() <= 32 &&
+             data.priority in ['Low', 'Medium', 'High', 'Urgent'] &&
+             data.completed is bool &&
+             isValidId(data.createdBy) &&
+             (!('recurrence' in data) || data.recurrence in ['None', 'Daily', 'Weekly', 'Monthly']) &&
+             (!('assignedToUid' in data) || (data.assignedToUid is string && data.assignedToUid.size() <= 128)) &&
+             (!('linkedEntityId' in data) || (data.linkedEntityId is string && data.linkedEntityId.size() <= 128)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000));
+    }
+
+    function isValidNotificationItem(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.read is bool &&
+             isValidId(data.createdBy);
+    }
+
+    function isValidActivityLog(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             isValidId(data.actorUid) &&
+             data.actorUid == request.auth.uid &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 40 &&
+             data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+             isValidId(data.createdBy) &&
+             (!('entityId' in data) || (data.entityId is string && data.entityId.size() <= 128));
+    }
+
+    function isValidPetAnimal(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.animalCode is string && data.animalCode.size() >= 1 && data.animalCode.size() <= 40 &&
+             data.speciesName is string && data.speciesName.size() >= 1 && data.speciesName.size() <= 80 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.gender in ['Male', 'Female', 'Unknown'] &&
+             data.availabilityStatus in ['Available', 'Reserved', 'Paired', 'Sold', 'Deceased', 'Retired'] &&
+             isValidId(data.createdBy) &&
+             (!('name' in data) || (data.name is string && data.name.size() <= 80)) &&
+             (!('tagOrMicrochip' in data) || (data.tagOrMicrochip is string && data.tagOrMicrochip.size() <= 40)) &&
+             (!('speciesId' in data) || (data.speciesId is string && data.speciesId.size() <= 128)) &&
+             (!('breedOrMorph' in data) || (data.breedOrMorph is string && data.breedOrMorph.size() <= 80)) &&
+             (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 32)) &&
+             (!('purchaseDate' in data) || (data.purchaseDate is string && data.purchaseDate.size() <= 32)) &&
+             (!('purchasePrice' in data) || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
+             (!('purchaseSource' in data) || (data.purchaseSource is string && data.purchaseSource.size() <= 120)) &&
+             (!('marketValue' in data) || (data.marketValue is number && data.marketValue >= 0)) &&
+             (!('sellingPrice' in data) || (data.sellingPrice is number && data.sellingPrice >= 0)) &&
+             (!('photoPaths' in data) || (data.photoPaths is list && data.photoPaths.size() <= 20)) &&
+             (!('fatherId' in data) || (data.fatherId is string && data.fatherId.size() <= 128)) &&
+             (!('motherId' in data) || (data.motherId is string && data.motherId.size() <= 128)) &&
+             (!('healthStatus' in data) || (data.healthStatus is string && data.healthStatus.size() <= 60)) &&
+             (!('vaccinationSummary' in data) || (data.vaccinationSummary is string && data.vaccinationSummary.size() <= 300)) &&
+             (!('enclosureLabel' in data) || (data.enclosureLabel is string && data.enclosureLabel.size() <= 80)) &&
+             (!('dietNotes' in data) || (data.dietNotes is string && data.dietNotes.size() <= 400)) &&
+             (!('breedingStatus' in data) || (data.breedingStatus is string && data.breedingStatus.size() <= 60)) &&
+             (!('transferHistory' in data) || (data.transferHistory is list && data.transferHistory.size() <= 100)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
+             (!('archived' in data) || data.archived is bool);
+    }
+
+    function isValidAviaryAlarm(data) {
+      return isValidId(data.aviaryId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.hour is int && data.hour >= 0 && data.hour <= 23 &&
+             data.minute is int && data.minute >= 0 && data.minute <= 59 &&
+             data.repeatDays is list && data.repeatDays.size() <= 7 &&
+             data.enabled is bool &&
+             data.soundEnabled is bool &&
+             data.vibrateEnabled is bool &&
+             isValidId(data.createdBy) &&
+             (!('linkedEntityLabel' in data) || (data.linkedEntityLabel is string && data.linkedEntityLabel.size() <= 120)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500));
+    }
+
+    function isValidAviaryShowcase(data) {
+      return isValidId(data.aviaryId) &&
+             isValidId(data.ownerId) &&
+             data.aviaryName is string && data.aviaryName.size() >= 1 && data.aviaryName.size() <= 80 &&
+             data.visibility in ['Off', 'Private', 'Public'] &&
+             data.items is list && data.items.size() <= 50 &&
+             isValidId(data.createdBy) &&
+             (!('ownerDisplayName' in data) || (data.ownerDisplayName is string && data.ownerDisplayName.size() <= 80)) &&
+             (!('aviaryCode' in data) || (data.aviaryCode is string && data.aviaryCode.size() <= 20)) &&
+             (!('privateAccessCode' in data) || (data.privateAccessCode is string && data.privateAccessCode.size() <= 24)) &&
+             (!('allowedAviaryIds' in data) || (data.allowedAviaryIds is list && data.allowedAviaryIds.size() <= 50)) &&
+             (!('allowedAviaryCodes' in data) || (data.allowedAviaryCodes is list && data.allowedAviaryCodes.size() <= 50)) &&
+             (!('allowedMemberUids' in data) || (data.allowedMemberUids is list && data.allowedMemberUids.size() <= 200)) &&
+             (!('contactName' in data) || (data.contactName is string && data.contactName.size() <= 80)) &&
+             (!('contactPhone' in data) || (data.contactPhone is string && data.contactPhone.size() <= 40)) &&
+             (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 120)) &&
+             (!('cityLocation' in data) || (data.cityLocation is string && data.cityLocation.size() <= 120)) &&
+             (!('headline' in data) || (data.headline is string && data.headline.size() <= 140)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 500));
+    }
+
+    function isValidAviaryDirectoryEntry(data) {
+      return data.aviaryCode is string &&
+             data.aviaryCode.matches('^[A-Z0-9\\-]{4,20}$') &&
+             isValidId(data.aviaryId) &&
+             data.aviaryName is string && data.aviaryName.size() >= 1 && data.aviaryName.size() <= 80 &&
+             isValidId(data.ownerId) &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 50 &&
+             data.ownerId in data.memberUids &&
+             (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 80));
+    }
+
+    function isValidBirdTransfer(data) {
+      return isValidId(data.sourceAviaryId) &&
+             data.sourceAviaryName is string && data.sourceAviaryName.size() >= 1 && data.sourceAviaryName.size() <= 80 &&
+             data.sourceMemberUids is list && data.sourceMemberUids.size() >= 1 && data.sourceMemberUids.size() <= 50 &&
+             isValidId(data.fromUid) &&
+             isValidId(data.targetAviaryId) &&
+             data.sourceAviaryId != data.targetAviaryId &&
+             data.targetAviaryCode is string && data.targetAviaryCode.size() >= 4 && data.targetAviaryCode.size() <= 20 &&
+             data.targetAviaryName is string && data.targetAviaryName.size() >= 1 && data.targetAviaryName.size() <= 80 &&
+             data.targetMemberUids is list && data.targetMemberUids.size() >= 1 && data.targetMemberUids.size() <= 50 &&
+             isValidId(data.birdId) &&
+             data.birdTitle is string && data.birdTitle.size() >= 1 && data.birdTitle.size() <= 120 &&
+             data.gender in ['Male', 'Female', 'Unknown'] &&
+             data.birdSnapshot is map &&
+             data.status in ['Pending', 'Accepted', 'Declined', 'Cancelled'] &&
+             data.sourceSynced is bool &&
+             (!('sourceAviaryCode' in data) || (data.sourceAviaryCode is string && data.sourceAviaryCode.size() <= 20)) &&
+             (!('fromName' in data) || (data.fromName is string && data.fromName.size() <= 80)) &&
+             (!('speciesName' in data) || (data.speciesName is string && data.speciesName.size() <= 80)) &&
+             (!('ringNumber' in data) || (data.ringNumber is string && data.ringNumber.size() <= 40)) &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 300)) &&
+             (!('respondedBy' in data) || (data.respondedBy is string && data.respondedBy.size() <= 128)) &&
+             (!('acceptedBirdId' in data) || (data.acceptedBirdId is string && data.acceptedBirdId.size() <= 128));
+    }
+
+    // ==================== USERS ====================
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredCurrency', 'useMetricUnits', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ==================== AVIARY DIRECTORY ====================
+
+    match /aviary_directory/{aviaryCode} {
+      allow get: if isSignedIn() && aviaryCode is string && aviaryCode.size() >= 4 && aviaryCode.size() <= 20;
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       aviaryCode is string &&
+                       aviaryCode.matches('^[A-Z0-9\\-]{4,20}$') &&
+                       isValidAviaryDirectoryEntry(incoming()) &&
+                       incoming().aviaryCode == aviaryCode &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       isAviaryOwner(incoming().aviaryId) &&
+                       incoming().keys().hasAll(['aviaryCode', 'aviaryId', 'aviaryName', 'ownerId', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['aviaryCode', 'aviaryId', 'aviaryName', 'ownerId', 'ownerName', 'memberUids', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       aviaryCode is string &&
+                       isValidAviaryDirectoryEntry(incoming()) &&
+                       incoming().aviaryCode == existing().aviaryCode &&
+                       incoming().aviaryId == existing().aviaryId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (isAviaryOwner(existing().aviaryId) || canManageTeam(existing().aviaryId)) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['aviaryName', 'ownerName', 'memberUids', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isAviaryOwner(existing().aviaryId);
+    }
+
+    // ==================== CROSS-AVIARY BIRD TRANSFERS ====================
+
+    match /bird_transfers/{transferId} {
+      allow get, list: if isSignedIn() &&
+                          (request.auth.uid == existing().fromUid ||
+                           request.auth.uid in existing().sourceMemberUids ||
+                           request.auth.uid in existing().targetMemberUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(transferId) &&
+                       isValidBirdTransfer(incoming()) &&
+                       incoming().fromUid == request.auth.uid &&
+                       request.auth.uid in incoming().sourceMemberUids &&
+                       isAviaryMember(incoming().sourceAviaryId) &&
+                       canManageBreedingAndCommerce(incoming().sourceAviaryId) &&
+                       incoming().status == 'Pending' &&
+                       incoming().sourceSynced == false &&
+                       incoming().keys().hasAll(['sourceAviaryId', 'sourceAviaryName', 'sourceMemberUids', 'fromUid', 'targetAviaryId', 'targetAviaryCode', 'targetAviaryName', 'targetMemberUids', 'birdId', 'birdTitle', 'gender', 'birdSnapshot', 'status', 'sourceSynced', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['sourceAviaryId', 'sourceAviaryCode', 'sourceAviaryName', 'sourceMemberUids', 'fromUid', 'fromName', 'targetAviaryId', 'targetAviaryCode', 'targetAviaryName', 'targetMemberUids', 'birdId', 'birdTitle', 'speciesName', 'ringNumber', 'gender', 'birdSnapshot', 'note', 'status', 'respondedBy', 'acceptedBirdId', 'sourceSynced', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(transferId) &&
+                       isValidBirdTransfer(incoming()) &&
+                       incoming().sourceAviaryId == existing().sourceAviaryId &&
+                       incoming().targetAviaryId == existing().targetAviaryId &&
+                       incoming().fromUid == existing().fromUid &&
+                       incoming().birdId == existing().birdId &&
+                       incoming().sourceMemberUids == existing().sourceMemberUids &&
+                       incoming().targetMemberUids == existing().targetMemberUids &&
+                       incoming().birdSnapshot == existing().birdSnapshot &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (existing().status == 'Pending' &&
+                          incoming().status in ['Accepted', 'Declined'] &&
+                          incoming().respondedBy == request.auth.uid &&
+                          request.auth.uid in existing().targetMemberUids &&
+                          isAviaryMember(existing().targetAviaryId) &&
+                          canManageBreedingAndCommerce(existing().targetAviaryId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedBy', 'acceptedBirdId', 'updatedAt'])) ||
+                         (existing().status == 'Pending' &&
+                          incoming().status == 'Cancelled' &&
+                          (request.auth.uid == existing().fromUid || canManageBreedingAndCommerce(existing().sourceAviaryId)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sourceSynced', 'updatedAt'])) ||
+                         (existing().status in ['Accepted', 'Declined'] &&
+                          existing().sourceSynced == false &&
+                          incoming().sourceSynced == true &&
+                          (request.auth.uid == existing().fromUid || (isAviaryMember(existing().sourceAviaryId) && canManageBreedingAndCommerce(existing().sourceAviaryId))) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['sourceSynced', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+
+    // ==================== SHOWCASES ====================
+
+    match /showcases/{showcaseId} {
+      allow get: if isSignedIn() &&
+                    isValidId(showcaseId) &&
+                    (existing().ownerId == request.auth.uid ||
+                     existing().visibility == 'Public' ||
+                     (existing().visibility == 'Private' &&
+                      (!('allowedMemberUids' in existing()) ||
+                       existing().allowedMemberUids.size() == 0 ||
+                       request.auth.uid in existing().allowedMemberUids)));
+      allow list: if isSignedIn() &&
+                     (existing().ownerId == request.auth.uid ||
+                      existing().visibility == 'Public' ||
+                      (existing().visibility == 'Private' &&
+                       'allowedMemberUids' in existing() &&
+                       request.auth.uid in existing().allowedMemberUids));
+
+      allow create: if isSignedIn() &&
+                       isValidId(showcaseId) &&
+                       isValidAviaryShowcase(incoming()) &&
+                       incoming().aviaryId == showcaseId &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().createdBy == request.auth.uid &&
+                       isAviaryOwner(showcaseId) &&
+                       incoming().keys().hasAll(['aviaryId', 'ownerId', 'aviaryName', 'visibility', 'items', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['aviaryId', 'ownerId', 'aviaryCode', 'aviaryName', 'ownerDisplayName', 'visibility', 'privateAccessCode', 'allowedAviaryIds', 'allowedAviaryCodes', 'allowedMemberUids', 'contactName', 'contactPhone', 'contactEmail', 'cityLocation', 'headline', 'bio', 'items', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(showcaseId) &&
+                       isValidAviaryShowcase(incoming()) &&
+                       existing().ownerId == request.auth.uid &&
+                       incoming().aviaryId == existing().aviaryId &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['aviaryCode', 'aviaryName', 'ownerDisplayName', 'visibility', 'privateAccessCode', 'allowedAviaryIds', 'allowedAviaryCodes', 'allowedMemberUids', 'contactName', 'contactPhone', 'contactEmail', 'cityLocation', 'headline', 'bio', 'items', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(showcaseId) && existing().ownerId == request.auth.uid;
+    }
+
+    // ==================== AVIARIES & SUBCOLLECTIONS ====================
+
+    match /aviaries/{aviaryId} {
+      allow get: if isSignedIn() && isValidId(aviaryId) && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(aviaryId) &&
+                       isValidAviary(incoming()) &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll(['ownerId', 'memberUids', 'name', 'currencyCode', 'useMetricUnits', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'memberUids', 'name', 'address', 'contactPhone', 'contactEmail', 'logoPath', 'currencyCode', 'useMetricUnits', 'aviaryCode', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(aviaryId) &&
+                       isValidAviary(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (!('aviaryCode' in existing()) || existing().aviaryCode == '' || incoming().aviaryCode == existing().aviaryCode) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       canManageTeam(aviaryId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'name', 'address', 'contactPhone', 'contactEmail', 'logoPath', 'currencyCode', 'useMetricUnits', 'aviaryCode', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(aviaryId) && existing().ownerId == request.auth.uid;
+
+      // 1. Members
+      match /members/{memberId} {
+        allow get: if isSignedIn() && isValidId(memberId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(memberId) &&
+                         isValidAviaryMember(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().userId == memberId &&
+                         incoming().createdBy == request.auth.uid &&
+                         request.auth.uid in incoming().memberUids &&
+                         incoming().keys().hasAll(['aviaryId', 'userId', 'memberUids', 'displayName', 'role', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'userId', 'memberUids', 'displayName', 'email', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         canManageTeam(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(memberId) &&
+                         isValidAviaryMember(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         canManageTeam(aviaryId) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'displayName', 'email', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(memberId) && canManageTeam(aviaryId) && memberId != get(aviaryDocPath(aviaryId)).data.ownerId;
+      }
+
+      // 2. Species
+      match /species/{speciesId} {
+        allow get: if isSignedIn() && isValidId(speciesId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(speciesId) &&
+                         isValidSpecies(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'name', 'incubationDays', 'typicalClutchMin', 'typicalClutchMax', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'name', 'scientificName', 'incubationDays', 'typicalClutchMin', 'typicalClutchMax', 'breedingMaturityMonths', 'mutations', 'varieties', 'nestingRequirements', 'dietRequirements', 'breedingSeason', 'eggChickDevelopmentNotes', 'careNotes', 'category', 'animalClass', 'predefined', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(speciesId) &&
+                         isValidSpecies(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['name', 'scientificName', 'incubationDays', 'typicalClutchMin', 'typicalClutchMax', 'breedingMaturityMonths', 'mutations', 'varieties', 'nestingRequirements', 'dietRequirements', 'breedingSeason', 'eggChickDevelopmentNotes', 'careNotes', 'category', 'animalClass', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(speciesId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 3. Birds
+      match /birds/{birdId} {
+        allow get: if isSignedIn() && isValidId(birdId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(birdId) &&
+                         isValidBird(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'birdCode', 'speciesId', 'speciesName', 'gender', 'availabilityStatus', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'birdCode', 'name', 'ringNumber', 'speciesId', 'speciesName', 'variety', 'mutation', 'gender', 'birthDate', 'estimatedAgeMonths', 'purchaseDate', 'purchasePrice', 'purchaseSource', 'marketValue', 'sellingPrice', 'photoPaths', 'photoTimeline', 'fatherId', 'motherId', 'fatherName', 'motherName', 'healthStatus', 'vaccinationSummary', 'cageId', 'cageLabel', 'breedingStatus', 'availabilityStatus', 'transferHistory', 'customFields', 'notes', 'archived', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(birdId) &&
+                         isValidBird(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['birdCode', 'name', 'ringNumber', 'speciesId', 'speciesName', 'variety', 'mutation', 'gender', 'birthDate', 'estimatedAgeMonths', 'purchaseDate', 'purchasePrice', 'purchaseSource', 'marketValue', 'sellingPrice', 'photoPaths', 'photoTimeline', 'fatherId', 'motherId', 'fatherName', 'motherName', 'healthStatus', 'vaccinationSummary', 'cageId', 'cageLabel', 'breedingStatus', 'availabilityStatus', 'transferHistory', 'customFields', 'notes', 'archived', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['healthStatus', 'vaccinationSummary', 'cageId', 'cageLabel', 'breedingStatus', 'transferHistory', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(birdId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 4. Breeding Pairs
+      match /breeding_pairs/{pairId} {
+        allow get: if isSignedIn() && isValidId(pairId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(pairId) &&
+                         isValidBreedingPair(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'pairCode', 'maleBirdId', 'femaleBirdId', 'speciesId', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'pairCode', 'maleBirdId', 'femaleBirdId', 'maleLabel', 'femaleLabel', 'speciesId', 'speciesName', 'pairingDate', 'breedingStartDate', 'restUntilDate', 'photoPath', 'cageId', 'cageLabel', 'nestBoxCode', 'status', 'compatibilityScore', 'compatibilityNotes', 'seasonLabel', 'clutchesCount', 'eggsLaidCount', 'fertileEggsCount', 'hatchedCount', 'survivingChicksCount', 'chicksSoldCount', 'pairingHistory', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(pairId) &&
+                         isValidBreedingPair(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['pairCode', 'maleBirdId', 'femaleBirdId', 'maleLabel', 'femaleLabel', 'speciesId', 'speciesName', 'pairingDate', 'breedingStartDate', 'restUntilDate', 'photoPath', 'cageId', 'cageLabel', 'nestBoxCode', 'status', 'compatibilityScore', 'compatibilityNotes', 'seasonLabel', 'clutchesCount', 'eggsLaidCount', 'fertileEggsCount', 'hatchedCount', 'survivingChicksCount', 'chicksSoldCount', 'pairingHistory', 'notes', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'eggsLaidCount', 'fertileEggsCount', 'hatchedCount', 'survivingChicksCount', 'clutchesCount', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(pairId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 5. Clutches
+      match /clutches/{clutchId} {
+        allow get: if isSignedIn() && isValidId(clutchId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(clutchId) &&
+                         isValidClutch(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'clutchCode', 'pairId', 'speciesId', 'layingStartDate', 'incubationMode', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'clutchCode', 'pairId', 'speciesId', 'speciesName', 'layingStartDate', 'incubationMode', 'incubatorId', 'seasonLabel', 'totalEggs', 'fertileEggs', 'infertileEggs', 'hatchedEggs', 'failedEggs', 'survivingChicks', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(clutchId) &&
+                         isValidClutch(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['clutchCode', 'layingStartDate', 'incubationMode', 'incubatorId', 'seasonLabel', 'totalEggs', 'fertileEggs', 'infertileEggs', 'hatchedEggs', 'failedEggs', 'survivingChicks', 'status', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(clutchId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 6. Eggs
+      match /eggs/{eggId} {
+        allow get: if isSignedIn() && isValidId(eggId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(eggId) &&
+                         isValidEgg(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'eggNumber', 'clutchId', 'pairId', 'speciesId', 'layingDate', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'eggNumber', 'clutchId', 'pairId', 'speciesId', 'layingDate', 'weightGrams', 'condition', 'photoPath', 'incubationMode', 'incubatorId', 'candlingDate', 'candlingResult', 'candlingPhotoPath', 'turningLogs', 'expectedHatchDate', 'actualHatchDate', 'status', 'chickId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(eggId) &&
+                         isValidEgg(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['eggNumber', 'layingDate', 'weightGrams', 'condition', 'photoPath', 'incubationMode', 'incubatorId', 'candlingDate', 'candlingResult', 'candlingPhotoPath', 'turningLogs', 'expectedHatchDate', 'actualHatchDate', 'status', 'chickId', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(eggId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 7. Incubators
+      match /incubators/{incubatorId} {
+        allow get: if isSignedIn() && isValidId(incubatorId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(incubatorId) &&
+                         isValidIncubator(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'incubatorCode', 'name', 'capacity', 'targetTempC', 'targetHumidityPct', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'incubatorCode', 'name', 'capacity', 'targetTempC', 'targetHumidityPct', 'turningScheduleHours', 'envLogs', 'maintenanceLogs', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(incubatorId) &&
+                         isValidIncubator(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['incubatorCode', 'name', 'capacity', 'targetTempC', 'targetHumidityPct', 'turningScheduleHours', 'envLogs', 'maintenanceLogs', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(incubatorId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 8. Chicks
+      match /chicks/{chickId} {
+        allow get: if isSignedIn() && isValidId(chickId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(chickId) &&
+                         isValidChick(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'chickCode', 'speciesId', 'speciesName', 'hatchDate', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'chickCode', 'eggId', 'clutchId', 'pairId', 'fatherId', 'motherId', 'speciesId', 'speciesName', 'hatchDate', 'gender', 'ringNumber', 'birthWeightGrams', 'currentWeightGrams', 'growthLogs', 'feedingSchedule', 'weaningDate', 'healthStatus', 'mortalityReason', 'mortalityDate', 'photoPaths', 'status', 'adultBirdId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(chickId) &&
+                         isValidChick(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['chickCode', 'gender', 'ringNumber', 'birthWeightGrams', 'currentWeightGrams', 'growthLogs', 'feedingSchedule', 'weaningDate', 'healthStatus', 'mortalityReason', 'mortalityDate', 'photoPaths', 'status', 'adultBirdId', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(chickId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 9. Cages
+      match /cages/{cageId} {
+        allow get: if isSignedIn() && isValidId(cageId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(cageId) &&
+                         isValidCage(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'cageNumber', 'sectionName', 'cageType', 'capacity', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'cageNumber', 'sectionName', 'cageType', 'dimensionsCm', 'capacity', 'nestBoxCount', 'quarantineZone', 'photoPath', 'cleaningLogs', 'maintenanceLogs', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(cageId) &&
+                         isValidCage(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['cageNumber', 'sectionName', 'cageType', 'dimensionsCm', 'capacity', 'nestBoxCount', 'quarantineZone', 'photoPath', 'cleaningLogs', 'maintenanceLogs', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(cageId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 10. Inventory
+      match /inventory/{itemId} {
+        allow get: if isSignedIn() && isValidId(itemId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(itemId) &&
+                         isValidInventoryItem(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'category', 'productName', 'quantity', 'unit', 'unitPrice', 'minStockLevel', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'category', 'productName', 'quantity', 'unit', 'unitPrice', 'supplierId', 'supplierName', 'purchaseDate', 'expiryDate', 'minStockLevel', 'consumptionLogs', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(itemId) &&
+                         isValidInventoryItem(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['category', 'productName', 'quantity', 'unit', 'unitPrice', 'supplierId', 'supplierName', 'purchaseDate', 'expiryDate', 'minStockLevel', 'consumptionLogs', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(itemId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 11. Suppliers
+      match /suppliers/{supplierId} {
+        allow get: if isSignedIn() && isValidId(supplierId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(supplierId) &&
+                         isValidSupplier(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'name', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'name', 'phone', 'location', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(supplierId) &&
+                         isValidSupplier(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'location', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(supplierId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 12. Health Records
+      match /health_records/{recordId} {
+        allow get: if isSignedIn() && isValidId(recordId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(recordId) &&
+                         isValidHealthRecord(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'subjectId', 'subjectType', 'recordDate', 'recoveryStatus', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'subjectId', 'subjectType', 'subjectLabel', 'recordDate', 'symptoms', 'diagnosis', 'vetName', 'medication', 'dosageInstructions', 'vaccination', 'treatmentStartDate', 'treatmentEndDate', 'followUpDate', 'weightGrams', 'quarantined', 'isolationCageId', 'recoveryStatus', 'medicalExpense', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(recordId) &&
+                         isValidHealthRecord(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['subjectLabel', 'recordDate', 'symptoms', 'diagnosis', 'vetName', 'medication', 'dosageInstructions', 'vaccination', 'treatmentStartDate', 'treatmentEndDate', 'followUpDate', 'weightGrams', 'quarantined', 'isolationCageId', 'recoveryStatus', 'medicalExpense', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(recordId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 13. Customers
+      match /customers/{customerId} {
+        allow get: if isSignedIn() && isValidId(customerId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(customerId) &&
+                         isValidCustomer(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'name', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'name', 'phone', 'location', 'enquiries', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(customerId) &&
+                         isValidCustomer(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'location', 'enquiries', 'notes', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(customerId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 14. Sales
+      match /sales/{saleId} {
+        allow get: if isSignedIn() && isValidId(saleId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(saleId) &&
+                         isValidSale(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'invoiceNumber', 'subjectId', 'subjectType', 'customerId', 'customerName', 'sellingPrice', 'saleDate', 'paymentStatus', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'invoiceNumber', 'subjectId', 'subjectType', 'speciesId', 'speciesName', 'ringNumber', 'photoPath', 'customerId', 'customerName', 'sellingPrice', 'amountPaid', 'purchaseCost', 'profit', 'saleDate', 'paymentStatus', 'paymentMethod', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(saleId) &&
+                         isValidSale(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().subjectId == existing().subjectId &&
+                         incoming().customerId == existing().customerId &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['sellingPrice', 'amountPaid', 'purchaseCost', 'profit', 'paymentStatus', 'paymentMethod', 'notes', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(saleId) && canManageTeam(aviaryId);
+      }
+
+      // 15. Expenses
+      match /expenses/{expenseId} {
+        allow get: if isSignedIn() && isValidId(expenseId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(expenseId) &&
+                         isValidLedgerEntry(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'category', 'title', 'amount', 'date', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'category', 'title', 'amount', 'date', 'saleId', 'speciesId', 'pairId', 'birdId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(expenseId) &&
+                         isValidLedgerEntry(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'amount', 'date', 'speciesId', 'pairId', 'birdId', 'notes', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(expenseId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 16. Income
+      match /income/{incomeId} {
+        allow get: if isSignedIn() && isValidId(incomeId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(incomeId) &&
+                         isValidLedgerEntry(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'category', 'title', 'amount', 'date', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'category', 'title', 'amount', 'date', 'saleId', 'speciesId', 'pairId', 'birdId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(incomeId) &&
+                         isValidLedgerEntry(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['category', 'title', 'amount', 'date', 'saleId', 'speciesId', 'pairId', 'notes', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(incomeId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 17. Tasks
+      match /tasks/{taskId} {
+        allow get: if isSignedIn() && isValidId(taskId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(taskId) &&
+                         isValidTask(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'title', 'category', 'dueDate', 'priority', 'completed', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'title', 'category', 'dueDate', 'priority', 'recurrence', 'completed', 'assignedToUid', 'linkedEntityId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(taskId) &&
+                         isValidTask(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'dueDate', 'priority', 'recurrence', 'completed', 'assignedToUid', 'linkedEntityId', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(taskId) && canWriteOperations(aviaryId);
+      }
+
+      // 18. Notifications
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(notificationId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(notificationId) &&
+                         isValidNotificationItem(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'title', 'message', 'category', 'read', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'title', 'message', 'category', 'read', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(notificationId) &&
+                         isValidNotificationItem(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(notificationId) && canWriteOperations(aviaryId);
+      }
+
+      // 19. Activity Logs (Append-only Audit Trail)
+      match /activity_logs/{logId} {
+        allow get: if isSignedIn() && isValidId(logId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(logId) &&
+                         isValidActivityLog(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'actorUid', 'actorName', 'action', 'entityType', 'summary', 'createdBy', 'createdAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'actorUid', 'actorName', 'action', 'entityType', 'entityId', 'summary', 'createdBy', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update, delete: if false;
+      }
+
+      // 20. Pet & Companion Animals
+      match /animals/{animalId} {
+        allow get: if isSignedIn() && isValidId(animalId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(animalId) &&
+                         isValidPetAnimal(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'animalCode', 'speciesName', 'category', 'gender', 'availabilityStatus', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'animalCode', 'name', 'tagOrMicrochip', 'speciesId', 'speciesName', 'breedOrMorph', 'category', 'gender', 'birthDate', 'purchaseDate', 'purchasePrice', 'purchaseSource', 'marketValue', 'sellingPrice', 'photoPaths', 'fatherId', 'motherId', 'healthStatus', 'vaccinationSummary', 'enclosureLabel', 'dietNotes', 'breedingStatus', 'availabilityStatus', 'transferHistory', 'notes', 'archived', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canManageBreedingAndCommerce(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(animalId) &&
+                         isValidPetAnimal(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['animalCode', 'name', 'tagOrMicrochip', 'speciesId', 'speciesName', 'breedOrMorph', 'category', 'gender', 'birthDate', 'purchaseDate', 'purchasePrice', 'purchaseSource', 'marketValue', 'sellingPrice', 'photoPaths', 'fatherId', 'motherId', 'healthStatus', 'vaccinationSummary', 'enclosureLabel', 'dietNotes', 'breedingStatus', 'availabilityStatus', 'transferHistory', 'notes', 'archived', 'updatedAt']) && canManageBreedingAndCommerce(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['healthStatus', 'vaccinationSummary', 'enclosureLabel', 'transferHistory', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(animalId) && canManageBreedingAndCommerce(aviaryId);
+      }
+
+      // 21. Custom Scheduled Alarms
+      match /alarms/{alarmId} {
+        allow get: if isSignedIn() && isValidId(alarmId) && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidId(alarmId) &&
+                         isValidAviaryAlarm(incoming()) &&
+                         incoming().aviaryId == aviaryId &&
+                         incoming().createdBy == request.auth.uid &&
+                         isValidMemberUids(incoming().memberUids) &&
+                         incoming().keys().hasAll(['aviaryId', 'memberUids', 'title', 'category', 'hour', 'minute', 'repeatDays', 'enabled', 'soundEnabled', 'vibrateEnabled', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'title', 'category', 'hour', 'minute', 'repeatDays', 'enabled', 'soundEnabled', 'vibrateEnabled', 'linkedEntityLabel', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isAviaryMember(aviaryId) &&
+                         canWriteOperations(aviaryId);
+
+        allow update: if isSignedIn() &&
+                         isValidId(alarmId) &&
+                         isValidAviaryAlarm(incoming()) &&
+                         incoming().aviaryId == existing().aviaryId &&
+                         incoming().createdBy == existing().createdBy &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'hour', 'minute', 'repeatDays', 'enabled', 'soundEnabled', 'vibrateEnabled', 'linkedEntityLabel', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(alarmId) && canWriteOperations(aviaryId);
+      }
+    }
+  }
+}

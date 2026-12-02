@@ -1,0 +1,697 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_owner";
+const BOB_UID = "bob_outsider";
+const STAFF_UID = "sam_staff";
+const VIEWER_UID = "vera_viewer";
+const AVIARY_ID = "aviary_main";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function pastTime(msOffset = 5000) {
+  return new Date(Date.now() - msOffset);
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+async function seedAviaryWithMembers(members = [ALICE_UID]) {
+  const ts = pastTime(10000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("aviaries").doc(AVIARY_ID).set({
+      ownerId: ALICE_UID,
+      memberUids: members,
+      name: "Emerald Canopy Aviary",
+      currencyCode: "USD",
+      useMetricUnits: true,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("aviaries").doc(AVIARY_ID).collection("members").doc(ALICE_UID).set({
+      aviaryId: AVIARY_ID,
+      userId: ALICE_UID,
+      memberUids: members,
+      displayName: "Alice",
+      role: "Owner",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+}
+
+test("Unauthenticated user: denied across all collections", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("aviaries").get());
+  await assertFails(unauthDb.collection("aviaries").doc(AVIARY_ID).collection("birds").get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      createdAt: pastTime(),
+      updatedAt: pastTime(),
+    })
+  );
+});
+
+test("User profile: owner create, partial update, cross-user isolation, and ghost-field rejection", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = pastTime(8000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Partial update succeeds including themeMode and experienceMode
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      preferredCurrency: "EUR",
+      themeMode: "Auto",
+      experienceMode: "Simple",
+      modeSelected: true,
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Invalid experienceMode fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      experienceMode: "ExpertOnly",
+      updatedAt: pastTime(900),
+    })
+  );
+
+  // Invalid themeMode fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      themeMode: "NeonInvalid",
+      updatedAt: pastTime(800),
+    })
+  );
+
+  // Shadow update with ghost field fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      isAdmin: true,
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Cross-user read/write fails
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ displayName: "Hacked", updatedAt: pastTime(500) }));
+});
+
+test("Aviary & Species & Birds: Kotlin-aligned create, partial update, query alignment, and cross-user denial", async () => {
+  await seedAviaryWithMembers([ALICE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const ts = pastTime(8000);
+
+  // Create species
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("species").doc("sp_cockatiel").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      name: "Cockatiel",
+      incubationDays: 19,
+      typicalClutchMin: 4,
+      typicalClutchMax: 6,
+      predefined: true,
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Create bird (no @DocumentId `id` field, optional fields omitted)
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      birdCode: "AVB-001",
+      name: "Sunny",
+      ringNumber: "2026-CK-01",
+      speciesId: "sp_cockatiel",
+      speciesName: "Cockatiel",
+      gender: "Male",
+      availabilityStatus: "Available",
+      purchasePrice: 85.0,
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Reject @DocumentId `id` field in create payload
+  await assertFails(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_bad_id").set({
+      id: "bird_bad_id",
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      birdCode: "AVB-002",
+      speciesId: "sp_cockatiel",
+      speciesName: "Cockatiel",
+      gender: "Female",
+      availabilityStatus: "Available",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Partial update on bird succeeds
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_1").update({
+      availabilityStatus: "Reserved",
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Reject immutable createdAt modification
+  await assertFails(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_1").update({
+      createdAt: pastTime(500),
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Reject future timestamp
+  await assertFails(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_future").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      birdCode: "AVB-003",
+      speciesId: "sp_cockatiel",
+      speciesName: "Cockatiel",
+      gender: "Male",
+      availabilityStatus: "Available",
+      createdBy: ALICE_UID,
+      createdAt: new Date(Date.now() + 60000),
+      updatedAt: new Date(Date.now() + 60000),
+    })
+  );
+
+  // Query alignment: array-contains succeeds; unfiltered fails
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds")
+      .where("memberUids", "array-contains", ALICE_UID).get()
+  );
+  await assertFails(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").get()
+  );
+
+  // Outsider Bob denied
+  await assertFails(
+    bobDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_1").get()
+  );
+  await assertFails(
+    bobDb.collection("aviaries").doc(AVIARY_ID).collection("birds")
+      .where("memberUids", "array-contains", ALICE_UID).get()
+  );
+});
+
+test("RBAC Enforcement: Viewer read-only, Staff operational only, ActivityLog immutable", async () => {
+  await seedAviaryWithMembers([ALICE_UID, STAFF_UID, VIEWER_UID]);
+  const ts = pastTime(10000);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("aviaries").doc(AVIARY_ID).collection("members").doc(STAFF_UID).set({
+      aviaryId: AVIARY_ID,
+      userId: STAFF_UID,
+      memberUids: [ALICE_UID, STAFF_UID, VIEWER_UID],
+      displayName: "Sam",
+      role: "Staff",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("aviaries").doc(AVIARY_ID).collection("members").doc(VIEWER_UID).set({
+      aviaryId: AVIARY_ID,
+      userId: VIEWER_UID,
+      memberUids: [ALICE_UID, STAFF_UID, VIEWER_UID],
+      displayName: "Vera",
+      role: "Viewer",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  const staffDb = testEnv.authenticatedContext(STAFF_UID).firestore();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  // Staff can create operational tasks
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("tasks").doc("task_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID, STAFF_UID, VIEWER_UID],
+      title: "Clean Cage A1",
+      category: "Cage Cleaning",
+      dueDate: "2026-12-03",
+      priority: "High",
+      completed: false,
+      createdBy: STAFF_UID,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+
+  // Staff cannot create sales (reserved for Owner/Admin/Manager)
+  await assertFails(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("sales").doc("sale_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID, STAFF_UID, VIEWER_UID],
+      invoiceNumber: "INV-001",
+      subjectId: "bird_1",
+      subjectType: "Bird",
+      customerId: "cust_1",
+      customerName: "John",
+      sellingPrice: 120.0,
+      saleDate: "2026-12-02",
+      paymentStatus: "Paid",
+      createdBy: STAFF_UID,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+
+  // Viewer can read tasks via scoped query, but cannot create or update
+  await assertSucceeds(
+    viewerDb.collection("aviaries").doc(AVIARY_ID).collection("tasks")
+      .where("memberUids", "array-contains", VIEWER_UID).get()
+  );
+  await assertFails(
+    viewerDb.collection("aviaries").doc(AVIARY_ID).collection("tasks").doc("task_1").update({
+      completed: true,
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Activity log is append-only
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("activity_logs").doc("log_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID, STAFF_UID, VIEWER_UID],
+      actorUid: ALICE_UID,
+      actorName: "Alice",
+      action: "CREATE",
+      entityType: "Bird",
+      summary: "Registered Sunny (AVB-001)",
+      createdBy: ALICE_UID,
+      createdAt: pastTime(1000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("activity_logs").doc("log_1").update({
+      summary: "Tampered",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("activity_logs").doc("log_1").delete()
+  );
+});
+
+test("PetAnimals, AviaryAlarms, and AviaryShowcases: visibility controls and aviary isolation", async () => {
+  await seedAviaryWithMembers([ALICE_UID, STAFF_UID]);
+  const ts = pastTime(8000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("aviaries").doc(AVIARY_ID).collection("members").doc(STAFF_UID).set({
+      aviaryId: AVIARY_ID,
+      userId: STAFF_UID,
+      memberUids: [ALICE_UID, STAFF_UID],
+      displayName: "Sam",
+      role: "Staff",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const staffDb = testEnv.authenticatedContext(STAFF_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Species with category & animalClass
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("species").doc("sp_rabbit").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID, STAFF_UID],
+      name: "Holland Lop Rabbit",
+      incubationDays: 31,
+      typicalClutchMin: 3,
+      typicalClutchMax: 8,
+      category: "Small Mammals",
+      animalClass: "Animal",
+      predefined: true,
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // PetAnimal create/list/isolation
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("animals").doc("animal_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID, STAFF_UID],
+      animalCode: "ANM-001",
+      name: "Mochi",
+      speciesId: "sp_rabbit",
+      speciesName: "Holland Lop Rabbit",
+      category: "Small Mammals",
+      gender: "Female",
+      availabilityStatus: "Available",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("animals")
+      .where("memberUids", "array-contains", STAFF_UID).get()
+  );
+  await assertFails(
+    bobDb.collection("aviaries").doc(AVIARY_ID).collection("animals").doc("animal_1").get()
+  );
+
+  // AviaryAlarm create/toggle
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("alarms").doc("alarm_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID, STAFF_UID],
+      title: "Morning handfeeding",
+      category: "Feeding",
+      hour: 7,
+      minute: 30,
+      repeatDays: [1, 2, 3, 4, 5, 6, 7],
+      enabled: true,
+      soundEnabled: true,
+      vibrateEnabled: true,
+      createdBy: STAFF_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("alarms").doc("alarm_1").update({
+      enabled: false,
+      updatedAt: pastTime(500),
+    })
+  );
+  await assertFails(
+    bobDb.collection("aviaries").doc(AVIARY_ID).collection("alarms").doc("alarm_1").get()
+  );
+
+  // AviaryShowcase: Public -> list/get by Bob, Private -> get by Bob (no list), Off -> denied to Bob
+  await assertSucceeds(
+    aliceDb.collection("showcases").doc(AVIARY_ID).set({
+      aviaryId: AVIARY_ID,
+      ownerId: ALICE_UID,
+      aviaryName: "Emerald Canopy Aviary",
+      visibility: "Public",
+      contactPhone: "+919876543210",
+      items: [{ id: "bird_1", type: "Bird", title: "Sunny", tag: "For Sale", note: "Tame" }],
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("showcases").where("visibility", "==", "Public").get()
+  );
+  await assertFails(
+    bobDb.collection("showcases").doc(AVIARY_ID).update({ aviaryName: "Stolen", updatedAt: pastTime(400) })
+  );
+
+  // Switch to Private -> Bob can get by ID, cannot list Private
+  await assertSucceeds(
+    aliceDb.collection("showcases").doc(AVIARY_ID).update({
+      visibility: "Private",
+      privateAccessCode: "AVI999",
+      updatedAt: pastTime(300),
+    })
+  );
+  await assertSucceeds(bobDb.collection("showcases").doc(AVIARY_ID).get());
+  await assertFails(bobDb.collection("showcases").where("visibility", "==", "Private").get());
+
+  // Switch to Off -> Bob cannot even get by ID, Alice still can
+  await assertSucceeds(
+    aliceDb.collection("showcases").doc(AVIARY_ID).update({
+      visibility: "Off",
+      updatedAt: pastTime(200),
+    })
+  );
+  await assertFails(bobDb.collection("showcases").doc(AVIARY_ID).get());
+  await assertSucceeds(aliceDb.collection("showcases").doc(AVIARY_ID).get());
+});
+
+test("BreedingPair Not Breeding & Staff operational breedingStatus update", async () => {
+  await seedAviaryWithMembers([ALICE_UID, STAFF_UID]);
+  const ts = pastTime(8000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("aviaries").doc(AVIARY_ID).collection("members").doc(STAFF_UID).set({
+      aviaryId: AVIARY_ID,
+      userId: STAFF_UID,
+      memberUids: [ALICE_UID, STAFF_UID],
+      displayName: "Sam",
+      role: "Staff",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("m1").set({
+      aviaryId: AVIARY_ID, memberUids: [ALICE_UID, STAFF_UID], birdCode: "M-1",
+      speciesId: "sp_1", speciesName: "Zebra Finch", gender: "Male",
+      availabilityStatus: "Paired", breedingStatus: "Breeding",
+      createdBy: ALICE_UID, createdAt: ts, updatedAt: ts,
+    });
+    await db.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("f1").set({
+      aviaryId: AVIARY_ID, memberUids: [ALICE_UID, STAFF_UID], birdCode: "F-1",
+      speciesId: "sp_1", speciesName: "Zebra Finch", gender: "Female",
+      availabilityStatus: "Paired", breedingStatus: "Breeding",
+      createdBy: ALICE_UID, createdAt: ts, updatedAt: ts,
+    });
+    await db.collection("aviaries").doc(AVIARY_ID).collection("breeding_pairs").doc("p1").set({
+      aviaryId: AVIARY_ID, memberUids: [ALICE_UID, STAFF_UID], pairCode: "PAIR-1",
+      maleBirdId: "m1", femaleBirdId: "f1", speciesId: "sp_1",
+      status: "Breeding", createdBy: ALICE_UID, createdAt: ts, updatedAt: ts,
+    });
+  });
+
+  const staffDb = testEnv.authenticatedContext(STAFF_UID).firestore();
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("breeding_pairs").doc("p1").update({
+      status: "Not Breeding",
+      hatchedCount: 2,
+      updatedAt: pastTime(500),
+    })
+  );
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("m1").update({
+      breedingStatus: "Not Breeding",
+      updatedAt: pastTime(500),
+    })
+  );
+});
+
+test("AviaryDirectory, Selected-Aviary Showcase, and Cross-Aviary Bird Transfers", async () => {
+  await seedAviaryWithMembers([ALICE_UID]);
+  const ts = pastTime(10000);
+  const BOB_AVIARY = "aviary_bob";
+  const CAROL_UID = "carol_outsider";
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("aviaries").doc(BOB_AVIARY).set({
+      ownerId: BOB_UID,
+      memberUids: [BOB_UID],
+      name: "Bob Crest Aviary",
+      currencyCode: "USD",
+      useMetricUnits: true,
+      aviaryCode: "AV-BOB999",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("aviary_directory").doc("AV-BOB999").set({
+      aviaryCode: "AV-BOB999",
+      aviaryId: BOB_AVIARY,
+      aviaryName: "Bob Crest Aviary",
+      ownerId: BOB_UID,
+      ownerName: "Bob",
+      memberUids: [BOB_UID],
+      createdAt: ts,
+      updatedAt: ts,
+    });
+    await db.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("b_transfer").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      birdCode: "TR-01",
+      name: "Sky",
+      speciesId: "sp_zebra",
+      speciesName: "Zebra Finch",
+      gender: "Female",
+      fatherName: "Storm",
+      motherName: "Pearl",
+      availabilityStatus: "Available",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const carolDb = testEnv.authenticatedContext(CAROL_UID).firestore();
+
+  // Aviary directory: owner can create for own aviary; Bob can get by exact code; list is denied; Bob cannot overwrite Alice's code
+  await assertSucceeds(
+    aliceDb.collection("aviary_directory").doc("AV-ALICE1").set({
+      aviaryCode: "AV-ALICE1",
+      aviaryId: AVIARY_ID,
+      aviaryName: "Emerald Canopy Aviary",
+      ownerId: ALICE_UID,
+      ownerName: "Alice",
+      memberUids: [ALICE_UID],
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertSucceeds(bobDb.collection("aviary_directory").doc("AV-ALICE1").get());
+  await assertFails(bobDb.collection("aviary_directory").get());
+  await assertFails(
+    bobDb.collection("aviary_directory").doc("AV-ALICE1").update({
+      aviaryName: "Hijacked",
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Selected-aviary showcase: Bob (allowedMemberUids) can get and list Shared With Me; Carol cannot get or list
+  await assertSucceeds(
+    aliceDb.collection("showcases").doc(AVIARY_ID).set({
+      aviaryId: AVIARY_ID,
+      ownerId: ALICE_UID,
+      aviaryCode: "AV-ALICE1",
+      aviaryName: "Emerald Canopy Aviary",
+      visibility: "Private",
+      allowedAviaryIds: [BOB_AVIARY],
+      allowedAviaryCodes: ["AV-BOB999"],
+      allowedMemberUids: [BOB_UID],
+      items: [{ id: "b_transfer", type: "Bird", title: "Sky", tag: "Showcase", note: "Female" }],
+      createdBy: ALICE_UID,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertSucceeds(bobDb.collection("showcases").doc(AVIARY_ID).get());
+  await assertSucceeds(
+    bobDb.collection("showcases")
+      .where("visibility", "==", "Private")
+      .where("allowedMemberUids", "array-contains", BOB_UID)
+      .get()
+  );
+  await assertFails(carolDb.collection("showcases").doc(AVIARY_ID).get());
+  await assertFails(
+    carolDb.collection("showcases")
+      .where("visibility", "==", "Private")
+      .where("allowedMemberUids", "array-contains", BOB_UID)
+      .get()
+  );
+
+  // Cross-aviary transfer: Alice requests transfer to Bob's aviary; Carol cannot read; Bob accepts; Alice reconciles sourceSynced
+  await assertSucceeds(
+    aliceDb.collection("bird_transfers").doc("tr_1").set({
+      sourceAviaryId: AVIARY_ID,
+      sourceAviaryCode: "AV-ALICE1",
+      sourceAviaryName: "Emerald Canopy Aviary",
+      sourceMemberUids: [ALICE_UID],
+      fromUid: ALICE_UID,
+      fromName: "Alice",
+      targetAviaryId: BOB_AVIARY,
+      targetAviaryCode: "AV-BOB999",
+      targetAviaryName: "Bob Crest Aviary",
+      targetMemberUids: [BOB_UID],
+      birdId: "b_transfer",
+      birdTitle: "Sky",
+      speciesName: "Zebra Finch",
+      gender: "Female",
+      birdSnapshot: { birdCode: "TR-01", name: "Sky", speciesId: "sp_zebra", speciesName: "Zebra Finch", gender: "Female" },
+      note: "Breeding swap",
+      status: "Pending",
+      sourceSynced: false,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertFails(carolDb.collection("bird_transfers").doc("tr_1").get());
+  await assertFails(
+    carolDb.collection("bird_transfers").doc("tr_1").update({
+      status: "Accepted",
+      respondedBy: CAROL_UID,
+      acceptedBirdId: "fake",
+      updatedAt: pastTime(1000),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("bird_transfers").doc("tr_1").update({
+      status: "Accepted",
+      respondedBy: BOB_UID,
+      acceptedBirdId: "bob_bird_new",
+      updatedAt: pastTime(1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("bird_transfers").doc("tr_1").update({
+      sourceSynced: true,
+      updatedAt: pastTime(500),
+    })
+  );
+});
+
+

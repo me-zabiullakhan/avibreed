@@ -1,0 +1,487 @@
+package com.example.ui.birds
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowOutward
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.model.Bird
+import com.example.domain.BreedingAnalytics
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.HeaderCircleButton
+import com.example.ui.components.MinimalScreenHeader
+import com.example.ui.components.PhotoThumbnail
+import com.example.ui.components.SearchWithTuneBar
+import com.example.ui.components.StatusPill
+import com.example.ui.components.toneForStatus
+import com.example.ui.theme.MutedInk
+import com.example.ui.theme.PinkFemaleRose
+import com.example.ui.theme.SkyMaleBlue
+import com.example.util.ReportExporter
+import com.example.viewmodel.AviaryWorkspaceData
+
+@Composable
+fun BirdsScreen(
+    data: AviaryWorkspaceData,
+    onOpenProfile: (() -> Unit)? = null,
+    onOpenShowcase: (() -> Unit)? = null,
+    onOpenNotifications: (() -> Unit)? = null,
+    onOpenBirdDetail: (String) -> Unit,
+    onSaveBird: (Bird) -> Unit,
+    onBulkSaveBirds: (List<Bird>) -> Unit,
+    onDeleteBird: (Bird) -> Unit,
+) {
+    val context = LocalContext.current
+    val alertBadgeCount = remember(data.notifications, data.incomingTransfers) {
+        data.notifications.count { !it.read } + data.incomingTransfers.count { it.status == "Pending" }
+    }
+    var search by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("All") }
+    var genderFilter by remember { mutableStateOf("All") }
+    var ageFilter by remember { mutableStateOf("All") }
+    var speciesFilter by remember { mutableStateOf("All") }
+    var sortBy by remember { mutableStateOf("Latest First") }
+    var showFilters by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showToolsMenu by remember { mutableStateOf(false) }
+
+    var editingBird by remember { mutableStateOf<Bird?>(null) }
+    var showCreateDialog by remember { mutableStateOf(false) }
+    var showBulkDialog by remember { mutableStateOf(false) }
+    var showCsvImportDialog by remember { mutableStateOf(false) }
+
+    val filtered = remember(data.birds, search, statusFilter, genderFilter, ageFilter, speciesFilter, sortBy) {
+        val q = search.trim().lowercase()
+        val list = data.birds.filter { b ->
+            val matchQ = q.isBlank() ||
+                b.displayTitle().lowercase().contains(q) ||
+                b.speciesName.lowercase().contains(q) ||
+                b.mutation.lowercase().contains(q) ||
+                b.variety.lowercase().contains(q) ||
+                b.ringNumber.lowercase().contains(q) ||
+                b.birdCode.lowercase().contains(q)
+            val matchStatus = statusFilter == "All" || b.availabilityStatus == statusFilter
+            val matchGender = genderFilter == "All" || b.gender == genderFilter
+            val matchSpecies = speciesFilter == "All" || b.speciesName == speciesFilter
+            val matchAge = when (ageFilter) {
+                "Juvenile" -> BreedingAnalytics.isBirdJuvenile(b)
+                "Adult" -> !BreedingAnalytics.isBirdJuvenile(b)
+                else -> true
+            }
+            matchQ && matchStatus && matchGender && matchSpecies && matchAge
+        }
+        when (sortBy) {
+            "Name" -> list.sortedBy { it.displayTitle() }
+            "Ring" -> list.sortedBy { it.ringNumber }
+            "Price" -> list.sortedByDescending { it.sellingPrice }
+            else -> list.sortedByDescending { it.createdAt?.seconds ?: 0L }
+        }
+    }
+
+    val hasActiveFilter = statusFilter != "All" || genderFilter != "All" || ageFilter != "All" || speciesFilter != "All"
+
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 820.dp)
+                .fillMaxSize()
+        ) {
+            MinimalScreenHeader(
+                title = "Birds",
+                leftAction = if (onOpenProfile != null) {
+                    {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.Person,
+                            contentDescription = "Profile & Mode Settings",
+                            onClick = onOpenProfile,
+                            testTag = "simple_mode_profile_btn"
+                        )
+                    }
+                } else null,
+                rightActions = {
+                    if (onOpenShowcase != null) {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.Storefront,
+                            contentDescription = "Aviary Showcase",
+                            onClick = onOpenShowcase,
+                            testTag = "simple_mode_showcase_btn"
+                        )
+                    }
+                    if (onOpenNotifications != null) {
+                        Box {
+                            HeaderCircleButton(
+                                icon = Icons.Rounded.Notifications,
+                                contentDescription = "Notifications & Bird Transfers",
+                                onClick = onOpenNotifications,
+                                testTag = "simple_mode_notifications_btn"
+                            )
+                            if (alertBadgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error)
+                                )
+                            }
+                        }
+                    }
+                    Box {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.History,
+                            contentDescription = "Bulk & Export Tools",
+                            onClick = { showToolsMenu = true },
+                            testTag = "birds_tools_btn"
+                        )
+                        DropdownMenu(expanded = showToolsMenu, onDismissRequest = { showToolsMenu = false }) {
+                            if (data.canManageBirds) {
+                                DropdownMenuItem(
+                                    text = { Text("Bulk Register Birds") },
+                                    leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, contentDescription = null) },
+                                    onClick = { showToolsMenu = false; showBulkDialog = true }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Import CSV") },
+                                    leadingIcon = { Icon(Icons.Rounded.Upload, contentDescription = null) },
+                                    onClick = { showToolsMenu = false; showCsvImportDialog = true }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("Export Birds CSV") },
+                                leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                                onClick = {
+                                    showToolsMenu = false
+                                    val headers = listOf("Bird Code", "Name", "Ring", "Species", "Mutation", "Gender", "DOB", "Cage", "Status", "Price")
+                                    val rows = filtered.map {
+                                        listOf(it.birdCode, it.name, it.ringNumber, it.speciesName, it.mutation, it.gender, it.birthDate, it.cageLabel, it.availabilityStatus, it.sellingPrice.toString())
+                                    }
+                                    ReportExporter.exportCsv(context, "birds_export.csv", headers, rows)
+                                }
+                            )
+                        }
+                    }
+                    if (data.canManageBirds) {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = "Add Bird",
+                            onClick = { showCreateDialog = true },
+                            testTag = "add_bird_fab"
+                        )
+                    }
+                }
+            )
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    SearchWithTuneBar(
+                        query = search,
+                        onQueryChange = { search = it },
+                        placeholder = "Search birds...",
+                        tuneActive = showFilters || hasActiveFilter,
+                        onTuneClick = { showFilters = !showFilters }
+                    )
+                }
+
+                item {
+                    AnimatedVisibility(visible = showFilters) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("All", "Available", "Reserved", "Paired", "Sold", "Deceased", "Retired").forEach { st ->
+                                    FilterChip(selected = statusFilter == st, onClick = { statusFilter = st }, label = { Text(st) })
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("All", "Male", "Female", "Unknown").forEach { g ->
+                                    FilterChip(selected = genderFilter == g, onClick = { genderFilter = g }, label = { Text(if (g == "All") "All Sex" else g) })
+                                }
+                                listOf("All", "Adult", "Juvenile").forEach { a ->
+                                    FilterChip(selected = ageFilter == a, onClick = { ageFilter = a }, label = { Text(if (a == "All") "All Ages" else a) })
+                                }
+                            }
+                            if (data.species.isNotEmpty()) {
+                                Row(
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    FilterChip(selected = speciesFilter == "All", onClick = { speciesFilter = "All" }, label = { Text("All Species") })
+                                    data.species.forEach { sp ->
+                                        FilterChip(selected = speciesFilter == sp.name, onClick = { speciesFilter = sp.name }, label = { Text(sp.name) })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        Column {
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(3.5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text("${filtered.size} birds", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        }
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.clickable { showSortMenu = true }.padding(4.dp)
+                            ) {
+                                Text(sortBy, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            }
+                            DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
+                                listOf("Latest First", "Name", "Ring", "Price").forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option) },
+                                        onClick = { sortBy = option; showSortMenu = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (filtered.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            title = "No Birds Registered Yet",
+                            subtitle = "Add your first individual bird with ring number, mutation, photos, and cage location.",
+                            buttonLabel = if (data.canManageBirds) "Register Bird" else null,
+                            onButtonClick = if (data.canManageBirds) ({ showCreateDialog = true }) else null
+                        )
+                    }
+                } else {
+                    items(filtered, key = { it.id }) { bird ->
+                        BirdDirectoryCard(
+                            bird = bird,
+                            onClick = { onOpenBirdDetail(bird.id) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreateDialog || editingBird != null) {
+        BirdFormDialog(
+            initial = editingBird,
+            data = data,
+            onDismiss = {
+                showCreateDialog = false
+                editingBird = null
+            },
+            onSave = { bird ->
+                onSaveBird(bird)
+                showCreateDialog = false
+                editingBird = null
+            }
+        )
+    }
+
+    if (showBulkDialog) {
+        BulkBirdRegistrationDialog(
+            data = data,
+            onDismiss = { showBulkDialog = false },
+            onBulkSave = { birds ->
+                onBulkSaveBirds(birds)
+                showBulkDialog = false
+            }
+        )
+    }
+
+    if (showCsvImportDialog) {
+        BulkCsvImportDialog(
+            data = data,
+            onDismiss = { showCsvImportDialog = false },
+            onImport = { birds ->
+                onBulkSaveBirds(birds)
+                showCsvImportDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun BirdDirectoryCard(
+    bird: Bird,
+    onClick: () -> Unit,
+) {
+    val (sexGlyph, sexColor) = when (bird.gender) {
+        "Male" -> "♂" to SkyMaleBlue
+        "Female" -> "♀" to PinkFemaleRose
+        else -> "?" to MutedInk
+    }
+    val ageMonths = remember(bird.birthDate, bird.estimatedAgeMonths) {
+        val days = BreedingAnalytics.daysBetween(bird.birthDate, BreedingAnalytics.todayIso())
+        if (days != null && days >= 0L) (days / 30L).toInt() else bird.estimatedAgeMonths.toInt()
+    }
+    val subtitleLine = listOf(bird.speciesName, bird.mutation, bird.variety)
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+    val titleText = bird.name.ifBlank { bird.birdCode }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .testTag("bird_card_${bird.id}")
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PhotoThumbnail(
+                path = bird.photoPaths.firstOrNull().orEmpty(),
+                contentDescription = bird.displayTitle(),
+                size = 58.dp,
+                circle = true,
+                borderColor = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = sexGlyph,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = sexColor
+                    )
+                }
+                Text(
+                    text = subtitleLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "# ${bird.ringNumber.ifBlank { "No ring" }}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text("|", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = "${ageMonths}m",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                StatusPill(bird.availabilityStatus, toneForStatus(bird.availabilityStatus))
+                Icon(
+                    Icons.Rounded.ArrowOutward,
+                    contentDescription = "Open Bird Details",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
