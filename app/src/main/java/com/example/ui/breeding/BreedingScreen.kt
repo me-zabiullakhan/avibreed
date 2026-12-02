@@ -55,6 +55,7 @@ fun BreedingScreen(
     onOpenBirds: () -> Unit,
     onOpenCalendar: () -> Unit,
     onOpenAnimals: () -> Unit,
+    onOpenPairDetail: (String) -> Unit = {},
     onSavePair: (BreedingPair) -> Unit,
     onUpdatePairStatus: (BreedingPair, String, String, String) -> Unit,
     onAddEggToPair: (BreedingPair, Egg) -> Unit = { _, _ -> },
@@ -195,6 +196,7 @@ fun BreedingScreen(
                             showCompareExternal = showComparePairs,
                             onToggleCompareExternal = { showComparePairs = !showComparePairs },
                             onOpenClutchesTab = { simpleShowClutches = true },
+                            onOpenPairDetail = onOpenPairDetail,
                             onSavePair = onSavePair,
                             onUpdatePairStatus = onUpdatePairStatus,
                             onAddEggToPair = onAddEggToPair
@@ -217,6 +219,7 @@ fun BreedingScreen(
                             showCompareExternal = showComparePairs,
                             onToggleCompareExternal = { showComparePairs = !showComparePairs },
                             onOpenClutchesTab = { selectedTab = 2 },
+                            onOpenPairDetail = onOpenPairDetail,
                             onSavePair = onSavePair,
                             onUpdatePairStatus = onUpdatePairStatus,
                             onAddEggToPair = onAddEggToPair

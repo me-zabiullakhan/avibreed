@@ -1,26 +1,29 @@
 package com.example.ui.birds
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Egg
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Female
 import androidx.compose.material.icons.rounded.Male
 import androidx.compose.material.icons.rounded.NoteAlt
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
@@ -28,7 +31,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +46,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,10 +65,13 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
-import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
+import com.example.util.PhotoStorageHelper
 import com.example.viewmodel.AviaryWorkspaceData
+
+internal const val KEY_FATHER_PHOTO = "Father Photo"
+internal const val KEY_MOTHER_PHOTO = "Mother Photo"
 
 @Composable
 fun ParentsPickerDialog(
@@ -80,10 +90,12 @@ fun ParentsPickerDialog(
     var motherId by remember { mutableStateOf(bird.motherId) }
     var fatherName by remember { mutableStateOf(bird.fatherName) }
     var motherName by remember { mutableStateOf(bird.motherName) }
+    var fatherPhotoPath by remember { mutableStateOf(bird.customFields[KEY_FATHER_PHOTO].orEmpty()) }
+    var motherPhotoPath by remember { mutableStateOf(bird.customFields[KEY_MOTHER_PHOTO].orEmpty()) }
 
     FormDialog(
         title = "Parents (Father & Mother)",
-        subtitle = "Link aviary parents or enter external names",
+        subtitle = "Link aviary parents or enter external names & photos",
         onDismiss = onDismiss,
         onSave = {
             val resolvedFather = fatherName.trim().ifBlank {
@@ -92,12 +104,24 @@ fun ParentsPickerDialog(
             val resolvedMother = motherName.trim().ifBlank {
                 females.firstOrNull { it.id == motherId }?.displayTitle().orEmpty()
             }
+            val updatedFields = bird.customFields.toMutableMap()
+            if (fatherPhotoPath.isNotBlank()) {
+                updatedFields[KEY_FATHER_PHOTO] = fatherPhotoPath.take(200)
+            } else {
+                updatedFields.remove(KEY_FATHER_PHOTO)
+            }
+            if (motherPhotoPath.isNotBlank()) {
+                updatedFields[KEY_MOTHER_PHOTO] = motherPhotoPath.take(200)
+            } else {
+                updatedFields.remove(KEY_MOTHER_PHOTO)
+            }
             onSave(
                 bird.copy(
                     fatherId = fatherId,
                     motherId = motherId,
                     fatherName = resolvedFather,
-                    motherName = resolvedMother
+                    motherName = resolvedMother,
+                    customFields = updatedFields
                 )
             )
         }
@@ -116,7 +140,11 @@ fun ParentsPickerDialog(
                     onSelect = { sel ->
                         val picked = males.firstOrNull { it.displayTitle() == sel }
                         fatherId = picked?.id.orEmpty()
-                        fatherName = picked?.displayTitle().orEmpty()
+                        if (picked != null) {
+                            fatherName = picked.displayTitle()
+                        } else if (sel == "None (or type below)") {
+                            fatherName = ""
+                        }
                     }
                 )
             }
@@ -129,6 +157,16 @@ fun ParentsPickerDialog(
                 colors = avibreedFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("parents_father_input")
             )
+            if (fatherId.isBlank() || fatherPhotoPath.isNotBlank()) {
+                ParentManualPhotoPicker(
+                    label = "Father photo (external)",
+                    photoPath = fatherPhotoPath,
+                    accentColor = SkyMaleBlue,
+                    testTag = "parents_father_photo_btn",
+                    onPhotoPicked = { fatherPhotoPath = it },
+                    onRemovePhoto = { fatherPhotoPath = "" }
+                )
+            }
         }
 
         FormSectionCard(
@@ -143,11 +181,13 @@ fun ParentsPickerDialog(
                     selectedValue = selected,
                     options = listOf("None (or type below)") + females.map { it.displayTitle() },
                     onSelect = { sel ->
-                        val picked = females.firstOrNull { it.id == motherId }?.displayTitle()
                         val match = females.firstOrNull { it.displayTitle() == sel }
                         motherId = match?.id.orEmpty()
-                        motherName = match?.displayTitle().orEmpty()
-                        @Suppress("UNUSED_VARIABLE") val unused = selected to picked
+                        if (match != null) {
+                            motherName = match.displayTitle()
+                        } else if (sel == "None (or type below)") {
+                            motherName = ""
+                        }
                     }
                 )
             }
@@ -160,6 +200,63 @@ fun ParentsPickerDialog(
                 colors = avibreedFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("parents_mother_input")
             )
+            if (motherId.isBlank() || motherPhotoPath.isNotBlank()) {
+                ParentManualPhotoPicker(
+                    label = "Mother photo (external)",
+                    photoPath = motherPhotoPath,
+                    accentColor = PinkFemaleRose,
+                    testTag = "parents_mother_photo_btn",
+                    onPhotoPicked = { motherPhotoPath = it },
+                    onRemovePhoto = { motherPhotoPath = "" }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ParentManualPhotoPicker(
+    label: String,
+    photoPath: String,
+    accentColor: Color,
+    testTag: String,
+    onPhotoPicked: (String) -> Unit,
+    onRemovePhoto: () -> Unit,
+) {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            PhotoStorageHelper.savePickedPhoto(context, uri)?.let(onPhotoPicked)
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        PhotoThumbnail(
+            path = photoPath,
+            contentDescription = label,
+            size = 44.dp,
+            circle = true,
+            borderColor = if (photoPath.isNotBlank()) accentColor else null
+        )
+        OutlinedButton(
+            onClick = {
+                launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.weight(1f).testTag(testTag)
+        ) {
+            Icon(Icons.Rounded.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(if (photoPath.isBlank()) label else "Change photo", maxLines = 1)
+        }
+        if (photoPath.isNotBlank()) {
+            IconButton(onClick = onRemovePhoto, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Delete, contentDescription = "Remove $label", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -285,135 +382,7 @@ fun CreatePairForBirdDialog(
     }
 }
 
-@Composable
-fun PossibleChicksCalculatorDialog(
-    bird: Bird,
-    defaultMate: Bird?,
-    data: AviaryWorkspaceData,
-    onDismiss: () -> Unit,
-) {
-    val candidates = remember(data.birds, bird.id, bird.gender) {
-        data.birds.filter {
-            it.id != bird.id &&
-                it.availabilityStatus !in listOf("Deceased") &&
-                (bird.gender == "Unknown" || it.gender != bird.gender)
-        }
-    }
-    var selectedMateId by remember {
-        mutableStateOf(defaultMate?.id ?: candidates.firstOrNull { it.speciesId == bird.speciesId }?.id ?: candidates.firstOrNull()?.id.orEmpty())
-    }
-    val mate = candidates.firstOrNull { it.id == selectedMateId } ?: defaultMate
-    val species = data.species.firstOrNull { it.id == bird.speciesId || it.name.equals(bird.speciesName, ignoreCase = true) }
 
-    val maleForRisk = if (bird.gender == "Female") mate else bird
-    val femaleForRisk = if (bird.gender == "Female") bird else mate
-    val inbreeding = remember(maleForRisk, femaleForRisk, data.birds) {
-        PedigreeAnalyzer.checkPairingRisk(maleForRisk, femaleForRisk, data.birds)
-    }
-
-    val m1 = bird.mutation.ifBlank { bird.variety.ifBlank { "Normal" } }
-    val s1 = bird.customFields["Split for"].orEmpty()
-    val m2 = mate?.mutation?.ifBlank { mate.variety.ifBlank { "Normal" } } ?: "Normal"
-    val s2 = mate?.customFields?.get("Split for").orEmpty()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text("Possible Chicks")
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (candidates.isNotEmpty()) {
-                    DropdownSelector(
-                        label = "Compare with Mate",
-                        selectedValue = mate?.displayTitle() ?: "Select mate",
-                        options = candidates.map { it.displayTitle() },
-                        onSelect = { sel -> selectedMateId = candidates.firstOrNull { it.displayTitle() == sel }?.id.orEmpty() }
-                    )
-                }
-                if (mate == null) {
-                    Text(
-                        "Add an opposite-sex bird to preview expected chick genetics and clutch size.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Parents", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            Text("• ${bird.displayTitle()}: $m1" + if (s1.isNotBlank()) " / split $s1" else "", style = MaterialTheme.typography.bodySmall)
-                            Text("• ${mate.displayTitle()}: $m2" + if (s2.isNotBlank()) " / split $s2" else "", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-
-                    val sameSpecies = bird.speciesName.equals(mate.speciesName, ignoreCase = true)
-                    val sameVisual = m1.equals(m2, ignoreCase = true) && !m1.equals("Normal", ignoreCase = true)
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Expected Offspring Outcomes", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                            if (!sameSpecies) {
-                                Text("• Cross-species note: ${bird.speciesName} × ${mate.speciesName} (hybrid/infertile risk).", style = MaterialTheme.typography.bodySmall)
-                            } else {
-                                if (sameVisual) {
-                                    Text("• Visual $m1 chicks if both carry the same dominant/recessive locus.", style = MaterialTheme.typography.bodySmall)
-                                } else {
-                                    Text("• Visual $m1 or $m2 (when dominant) and Normal split to recessive traits.", style = MaterialTheme.typography.bodySmall)
-                                }
-                                val splits = listOfNotNull(
-                                    m1.takeIf { !it.equals("Normal", true) },
-                                    m2.takeIf { !it.equals("Normal", true) },
-                                    s1.takeIf { it.isNotBlank() },
-                                    s2.takeIf { it.isNotBlank() }
-                                ).distinct()
-                                if (splits.isNotEmpty()) {
-                                    Text("• Possible splits carried: ${splits.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                            if (species != null) {
-                                Text(
-                                    "• Typical clutch: ${species.typicalClutchMin}–${species.typicalClutchMax} eggs • Incubation: ${species.incubationDays} days",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    if (inbreeding != null) {
-                        Surface(color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f), shape = RoundedCornerShape(12.dp)) {
-                            Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                                Spacer(Modifier.width(8.dp))
-                                Text("${inbreeding.title}: ${inbreeding.detail}", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    } else {
-                        Surface(color = EmeraldSuccess.copy(alpha = 0.14f), shape = RoundedCornerShape(12.dp)) {
-                            Text(
-                                "Pedigree Check: No shared direct parent or grandparent conflict detected.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = EmeraldSuccess,
-                                modifier = Modifier.fillMaxWidth().padding(10.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) { Text("Done") }
-        }
-    )
-}
 
 @Composable
 fun SplitAndWeightDialog(

@@ -81,6 +81,7 @@ import com.example.ui.birds.BirdDetailScreen
 import com.example.ui.birds.BirdsScreen
 import com.example.ui.breeding.BreedingScreen
 import com.example.ui.breeding.ChicksScreen
+import com.example.ui.breeding.PairDetailScreen
 import com.example.ui.calendar.CalendarScreen
 import com.example.ui.calendar.NotificationsScreen
 import com.example.ui.dashboard.DashboardScreen
@@ -118,6 +119,7 @@ sealed interface AppDestination {
     data object Birds : AppDestination
     data class BirdDetail(val birdId: String) : AppDestination
     data object Breeding : AppDestination
+    data class PairDetail(val pairId: String) : AppDestination
     data object Chicks : AppDestination
     data object Calendar : AppDestination
     data object Notifications : AppDestination
@@ -383,7 +385,7 @@ private fun AvibreedWorkspaceShell(
                 AppDestination.Profile,
                 AppDestination.Settings,
                 AppDestination.Team
-            ) && currentDest !is AppDestination.BirdDetail
+            ) && currentDest !is AppDestination.BirdDetail && currentDest !is AppDestination.PairDetail
         ) {
             switchTab(AppDestination.Birds)
         }
@@ -523,6 +525,7 @@ private fun AvibreedWorkspaceShell(
                                     onCompleteSale = { sale, bird -> vm.completeSale(sale, bird = bird) },
                                     onSelectBird = { id -> navigateTo(AppDestination.BirdDetail(id)) },
                                     onOpenShowcase = { navigateTo(AppDestination.Showcase) },
+                                    onOpenPairDetail = { id -> navigateTo(AppDestination.PairDetail(id)) },
                                     onSavePair = vm::savePair,
                                     onSaveShowcase = vm::saveShowcase,
                                 )
@@ -537,6 +540,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenBirds = { switchTab(AppDestination.Birds) },
                                     onOpenCalendar = { navigateTo(AppDestination.Calendar) },
                                     onOpenAnimals = { navigateTo(AppDestination.Animals) },
+                                    onOpenPairDetail = { id -> navigateTo(AppDestination.PairDetail(id)) },
                                     onSavePair = vm::savePair,
                                     onUpdatePairStatus = vm::updatePairStatus,
                                     onSaveClutch = vm::saveClutch,
@@ -544,6 +548,21 @@ private fun AvibreedWorkspaceShell(
                                     onAddEggToPair = vm::addEggToPair,
                                     onHatchEggToChick = vm::hatchEggToChick,
                                     onSaveIncubator = vm::saveIncubator,
+                                )
+                                is AppDestination.PairDetail -> PairDetailScreen(
+                                    pairId = currentDest.pairId,
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onSavePair = vm::savePair,
+                                    onUpdatePairStatus = vm::updatePairStatus,
+                                    onDeletePair = vm::deletePair,
+                                    onSaveClutch = vm::saveClutch,
+                                    onSaveEgg = vm::saveEgg,
+                                    onAddEggToPair = vm::addEggToPair,
+                                    onHatchEggToChick = vm::hatchEggToChick,
+                                    onSaveIncome = vm::saveIncome,
+                                    onSaveExpense = vm::saveExpense,
                                 )
                                 AppDestination.Chicks -> ChicksScreen(
                                     data = data,

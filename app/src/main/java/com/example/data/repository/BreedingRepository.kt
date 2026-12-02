@@ -129,6 +129,33 @@ class BreedingRepository(
         }
     }
 
+    suspend fun deletePair(aviary: Aviary, pair: BreedingPair): Result<Unit> {
+        val path = "aviaries/${aviary.id}/breeding_pairs/${pair.id}"
+        return try {
+            requireUserId()
+            db.document(path).delete().await()
+            val birdsCol = db.collection("aviaries").document(aviary.id).collection("birds")
+            listOf(pair.maleBirdId, pair.femaleBirdId).filter { it.isNotBlank() }.forEach { bId ->
+                runCatching {
+                    birdsCol.document(bId).update(
+                        mapOf(
+                            "availabilityStatus" to "Available",
+                            "breedingStatus" to "Not Breeding",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            coreRepo.appendActivityLog(aviary, "DELETE", "BreedingPair", pair.id, "Deleted pair ${pair.pairCode}")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveClutch(aviary: Aviary, clutch: Clutch): Result<String> {
         val col = db.collection("aviaries").document(aviary.id).collection("clutches")
         val docRef = if (clutch.id.isBlank()) col.document() else col.document(clutch.id)

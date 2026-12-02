@@ -143,6 +143,7 @@ fun BirdDetailScreen(
     onCompleteSale: (Sale, Bird) -> Unit,
     onSelectBird: (String) -> Unit,
     onOpenShowcase: (() -> Unit)? = null,
+    onOpenPairDetail: (String) -> Unit = {},
     onSavePair: (BreedingPair) -> Unit = {},
     onSaveShowcase: (AviaryShowcase) -> Unit = {},
 ) {
@@ -159,7 +160,6 @@ fun BirdDetailScreen(
     var showQuickSell by remember { mutableStateOf(false) }
     var showParentsDialog by remember { mutableStateOf(false) }
     var showCreatePairDialog by remember { mutableStateOf(false) }
-    var showPossibleChicksDialog by remember { mutableStateOf(false) }
     var showSplitWeightDialog by remember { mutableStateOf(false) }
     var showNotesDialog by remember { mutableStateOf(false) }
     var showPhotoGalleryDialog by remember { mutableStateOf(false) }
@@ -305,7 +305,10 @@ fun BirdDetailScreen(
         val outlineBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         val extraCustomAttributes = remember(bird.customFields) {
             bird.customFields.entries.filter { (k, _) ->
-                k != KEY_DNA_REPORT && !k.startsWith(DOC_KEY_PREFIX)
+                k != KEY_DNA_REPORT &&
+                    k != KEY_FATHER_PHOTO &&
+                    k != KEY_MOTHER_PHOTO &&
+                    !k.startsWith(DOC_KEY_PREFIX)
             }
         }
         val dnaEntry = bird.customFields[KEY_DNA_REPORT].orEmpty()
@@ -486,6 +489,7 @@ fun BirdDetailScreen(
                                         emptyAction = "Add father",
                                         parentBird = pedigree.father,
                                         fallbackName = bird.fatherName,
+                                        manualPhotoPath = bird.customFields[KEY_FATHER_PHOTO].orEmpty(),
                                         accent = SkyMaleBlue,
                                         modifier = Modifier.weight(1f),
                                         onClick = {
@@ -498,6 +502,7 @@ fun BirdDetailScreen(
                                         emptyAction = "Add mother",
                                         parentBird = pedigree.mother,
                                         fallbackName = bird.motherName,
+                                        manualPhotoPath = bird.customFields[KEY_MOTHER_PHOTO].orEmpty(),
                                         accent = PinkFemaleRose,
                                         modifier = Modifier.weight(1f),
                                         onClick = {
@@ -625,32 +630,47 @@ fun BirdDetailScreen(
 
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.3f else 0.55f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 46.dp)
-                                    .clickable { showPossibleChicksDialog = true }
-                                    .testTag("calculate_chicks_button")
+                                    .testTag("possible_chicks_coming_soon")
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                                    horizontalArrangement = Arrangement.Center,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        Icons.Rounded.Shuffle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        "Calculate possible chicks",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Shuffle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            "Possible chicks",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.secondaryContainer
+                                    ) {
+                                        Text(
+                                            "Coming soon",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -728,7 +748,7 @@ fun BirdDetailScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
-                                            .clickable { selectedPairDetail = p to pPartnerTitle }
+                                            .clickable { onOpenPairDetail(p.id) }
                                             .padding(vertical = 6.dp, horizontal = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1221,18 +1241,7 @@ fun BirdDetailScreen(
         )
     }
 
-    if (showPossibleChicksDialog && bird != null) {
-        val partnerId = data.pairs.firstOrNull { it.maleBirdId == bird.id || it.femaleBirdId == bird.id }?.let { p ->
-            if (p.maleBirdId == bird.id) p.femaleBirdId else p.maleBirdId
-        }
-        val partner = data.birds.firstOrNull { it.id == partnerId }
-        PossibleChicksCalculatorDialog(
-            bird = bird,
-            defaultMate = partner,
-            data = data,
-            onDismiss = { showPossibleChicksDialog = false }
-        )
-    }
+
 
     if (showSplitWeightDialog && bird != null) {
         SplitAndWeightDialog(
@@ -1658,12 +1667,14 @@ private fun PedigreeParentSlot(
     emptyAction: String,
     parentBird: Bird?,
     fallbackName: String,
+    manualPhotoPath: String = "",
     accent: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val labelText = parentBird?.displayTitle() ?: fallbackName.ifBlank { emptyAction }
-    val hasParent = parentBird != null || fallbackName.isNotBlank()
+    val resolvedPhoto = parentBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { manualPhotoPath }
+    val hasParent = parentBird != null || fallbackName.isNotBlank() || manualPhotoPath.isNotBlank()
     val strokeColor = MaterialTheme.colorScheme.outline
     Column(
         modifier = modifier
@@ -1672,9 +1683,9 @@ private fun PedigreeParentSlot(
             .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (parentBird != null) {
+        if (resolvedPhoto.isNotBlank() || parentBird != null) {
             PhotoThumbnail(
-                path = parentBird.photoPaths.firstOrNull().orEmpty(),
+                path = resolvedPhoto,
                 contentDescription = labelText,
                 size = 46.dp,
                 circle = true,
@@ -1850,6 +1861,8 @@ fun BirdFormDialog(
     var motherId by remember { mutableStateOf(initial?.motherId.orEmpty()) }
     var fatherName by remember { mutableStateOf(initial?.fatherName.orEmpty()) }
     var motherName by remember { mutableStateOf(initial?.motherName.orEmpty()) }
+    var fatherPhotoPath by remember { mutableStateOf(initial?.customFields?.get(KEY_FATHER_PHOTO).orEmpty()) }
+    var motherPhotoPath by remember { mutableStateOf(initial?.customFields?.get(KEY_MOTHER_PHOTO).orEmpty()) }
     var photoPaths by remember { mutableStateOf(initial?.photoPaths.orEmpty()) }
     var customKey by remember { mutableStateOf("") }
     var customVal by remember { mutableStateOf("") }
@@ -1871,7 +1884,13 @@ fun BirdFormDialog(
         onSave = {
             val sp = selectedSpecies ?: return@FormDialog
             val cage = data.cages.firstOrNull { it.cageNumber == cageLabel }
-            val updatedFields = if (customKey.isNotBlank() && customVal.isNotBlank()) customFields + (customKey.trim() to customVal.trim()) else customFields
+            val updatedFields = customFields.toMutableMap().apply {
+                if (customKey.isNotBlank() && customVal.isNotBlank()) {
+                    put(customKey.trim().take(40), customVal.trim().take(200))
+                }
+                if (fatherPhotoPath.isNotBlank()) put(KEY_FATHER_PHOTO, fatherPhotoPath.take(200)) else remove(KEY_FATHER_PHOTO)
+                if (motherPhotoPath.isNotBlank()) put(KEY_MOTHER_PHOTO, motherPhotoPath.take(200)) else remove(KEY_MOTHER_PHOTO)
+            }
             val resolvedFatherName = fatherName.trim().ifBlank {
                 maleCandidates.firstOrNull { it.id == fatherId }?.displayTitle().orEmpty()
             }
@@ -2046,6 +2065,16 @@ fun BirdFormDialog(
                 colors = avibreedFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("bird_father_name_input")
             )
+            if (fatherId.isBlank() || fatherPhotoPath.isNotBlank()) {
+                ParentManualPhotoPicker(
+                    label = "Upload Father Photo",
+                    photoPath = fatherPhotoPath,
+                    accentColor = SkyMaleBlue,
+                    testTag = "bird_father_photo_btn",
+                    onPhotoPicked = { fatherPhotoPath = it },
+                    onRemovePhoto = { fatherPhotoPath = "" }
+                )
+            }
             if (femaleCandidates.isNotEmpty()) {
                 val motherLabel = femaleCandidates.firstOrNull { it.id == motherId }?.displayTitle() ?: "None (or enter below)"
                 DropdownSelector("Mother (Dam) from Aviary", motherLabel, listOf("None (or enter below)") + femaleCandidates.map { it.displayTitle() }, onSelect = { sel ->
@@ -2065,6 +2094,16 @@ fun BirdFormDialog(
                 colors = avibreedFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("bird_mother_name_input")
             )
+            if (motherId.isBlank() || motherPhotoPath.isNotBlank()) {
+                ParentManualPhotoPicker(
+                    label = "Upload Mother Photo",
+                    photoPath = motherPhotoPath,
+                    accentColor = PinkFemaleRose,
+                    testTag = "bird_mother_photo_btn",
+                    onPhotoPicked = { motherPhotoPath = it },
+                    onRemovePhoto = { motherPhotoPath = "" }
+                )
+            }
         }
 
         FormSectionCard(

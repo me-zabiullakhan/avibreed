@@ -96,6 +96,7 @@ fun PairsAndComparisonTab(
     showCompareExternal: Boolean = false,
     onToggleCompareExternal: () -> Unit = {},
     onOpenClutchesTab: () -> Unit = {},
+    onOpenPairDetail: (String) -> Unit = {},
     onSavePair: (BreedingPair) -> Unit,
     onUpdatePairStatus: (BreedingPair, String, String, String) -> Unit,
     onAddEggToPair: (BreedingPair, Egg) -> Unit = { _, _ -> },
@@ -249,7 +250,7 @@ fun PairsAndComparisonTab(
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { selectedPairDetail = pair }
+                            .clickable { onOpenPairDetail(pair.id) }
                             .testTag("pair_card_${pair.id}")
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -405,12 +406,12 @@ fun PairsAndComparisonTab(
                                         Text("Add Egg", maxLines = 1, softWrap = false)
                                     }
                                     OutlinedButton(
-                                        onClick = { selectedPairDetail = pair },
+                                        onClick = { onOpenPairDetail(pair.id) },
                                         shape = RoundedCornerShape(14.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Text("Clutches & Actions", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("Open Details", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -593,7 +594,7 @@ fun PairsAndComparisonTab(
 }
 
 @Composable
-private fun AddEggForPairDialog(
+internal fun AddEggForPairDialog(
     pair: BreedingPair,
     data: AviaryWorkspaceData,
     onDismiss: () -> Unit,
@@ -696,7 +697,7 @@ private fun PairMetricCell(value: String, label: String, valueColor: Color, modi
 }
 
 @Composable
-private fun PairFormDialog(
+internal fun PairFormDialog(
     initial: BreedingPair?,
     data: AviaryWorkspaceData,
     onDismiss: () -> Unit,

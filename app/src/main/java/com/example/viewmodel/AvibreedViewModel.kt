@@ -520,6 +520,12 @@ class AvibreedViewModel(
         }
     }
 
+    fun deletePair(pair: BreedingPair) {
+        runAction("Deleted pair ${pair.pairCode}") { aviary, _ ->
+            breedingRepo.deletePair(aviary, pair)
+        }
+    }
+
     fun saveClutch(clutch: Clutch) {
         runAction("Saved clutch ${clutch.clutchCode}") { aviary, _ -> breedingRepo.saveClutch(aviary, clutch) }
     }
