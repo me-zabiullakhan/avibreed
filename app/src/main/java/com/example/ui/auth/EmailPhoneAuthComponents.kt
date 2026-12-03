@@ -3,6 +3,7 @@ package com.example.ui.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.util.Patterns
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,8 +55,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseException
-import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
@@ -72,20 +73,36 @@ private tailrec fun Context.findHostActivity(): Activity? = when (this) {
     else -> null
 }
 
+private fun isEmailCollision(e: Exception): Boolean {
+    val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
+    val msg = e.localizedMessage.orEmpty()
+    return e is FirebaseAuthUserCollisionException ||
+        code == "ERROR_EMAIL_ALREADY_IN_USE" ||
+        msg.contains("already in use", ignoreCase = true)
+}
+
 private fun formatAuthException(e: Exception): String {
     val code = (e as? FirebaseAuthException)?.errorCode.orEmpty()
     val msg = e.localizedMessage.orEmpty()
     return when {
         code == "ERROR_OPERATION_NOT_ALLOWED" || msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ->
             "This sign-in provider is not enabled yet in Firebase Console Authentication > Sign-in method. Enable it or use Continue with Google."
+        code == "ERROR_INVALID_EMAIL" ->
+            "Please enter a valid email address."
         code == "ERROR_INVALID_CREDENTIAL" || code == "ERROR_WRONG_PASSWORD" ->
-            "Invalid email or password. Check your details or tap Forgot password."
+            "Invalid email or password. If you created your account with Google, tap Continue with Google — or tap Forgot password? to set a password."
         code == "ERROR_USER_NOT_FOUND" ->
             "No account found for that email. Switch to Register to create one."
-        code == "ERROR_EMAIL_ALREADY_IN_USE" ->
-            "An account with this email already exists. Switch to Sign In."
+        isEmailCollision(e) ->
+            "An account with this email already exists. Sign in with your password, tap Forgot password?, or use Continue with Google."
+        code == "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" ->
+            "An account with this email already exists using another sign-in method. Please use Continue with Google."
         code == "ERROR_WEAK_PASSWORD" ->
             "Please use a stronger password (at least 6 characters)."
+        code == "ERROR_TOO_MANY_REQUESTS" ->
+            "Too many attempts. Please wait a moment and try again."
+        code == "ERROR_NETWORK_REQUEST_FAILED" ->
+            "Network error. Check your internet connection and try again."
         msg.isNotBlank() -> msg
         else -> "Authentication failed. Please try again."
     }
@@ -215,8 +232,8 @@ fun EmailPasswordAuthForm(
         Button(
             onClick = {
                 val cleanEmail = email.trim()
-                if (cleanEmail.isBlank() || password.length < 6) {
-                    onStatusMessage("Enter a valid email and a password of at least 6 characters.", true)
+                if (!Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches() || password.length < 6) {
+                    onStatusMessage("Enter a valid email address and a password of at least 6 characters.", true)
                     return@Button
                 }
                 scope.launch {
@@ -224,22 +241,39 @@ fun EmailPasswordAuthForm(
                     onStatusMessage(null, false)
                     try {
                         val user = if (isRegisterMode) {
-                            val result = Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
-                            val created = result.user ?: throw IllegalStateException("Account created but user unavailable.")
-                            if (fullName.isNotBlank()) {
-                                runCatching {
-                                    created.updateProfile(
-                                        UserProfileChangeRequest.Builder()
-                                            .setDisplayName(fullName.trim())
-                                            .build()
-                                    ).await()
+                            try {
+                                val result = Firebase.auth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                                val created = result.user ?: throw IllegalStateException("Account created but user unavailable.")
+                                if (fullName.isNotBlank()) {
+                                    runCatching {
+                                        created.updateProfile(
+                                            UserProfileChangeRequest.Builder()
+                                                .setDisplayName(fullName.trim())
+                                                .build()
+                                        ).await()
+                                    }
+                                }
+                                runCatching { created.sendEmailVerification().await() }
+                                created
+                            } catch (e: Exception) {
+                                if (isEmailCollision(e)) {
+                                    try {
+                                        val signInResult = Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
+                                        signInResult.user ?: throw e
+                                    } catch (_: Exception) {
+                                        isRegisterMode = false
+                                        onStatusMessage(
+                                            "An account for $cleanEmail already exists. Switched to Sign In — enter your password, tap Forgot password?, or use Continue with Google.",
+                                            true
+                                        )
+                                        return@launch
+                                    }
+                                } else {
+                                    throw e
                                 }
                             }
-                            runCatching { created.sendEmailVerification().await() }
-                            created
                         } else {
-                            val cred = EmailAuthProvider.getCredential(cleanEmail, password)
-                            val result = Firebase.auth.signInWithCredential(cred).await()
+                            val result = Firebase.auth.signInWithEmailAndPassword(cleanEmail, password).await()
                             result.user ?: throw IllegalStateException("Sign-in failed.")
                         }
                         onSignedIn(user)

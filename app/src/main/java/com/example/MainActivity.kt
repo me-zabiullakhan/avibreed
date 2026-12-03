@@ -192,6 +192,7 @@ fun AvibreedRoot() {
 
     val scope = rememberCoroutineScope()
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    var emailVerifiedTick by remember { mutableIntStateOf(0) }
     var authChecked by remember { mutableStateOf(false) }
     var signInLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
@@ -218,7 +219,7 @@ fun AvibreedRoot() {
         authChecked = true
     }
 
-    LaunchedEffect(currentUser?.uid, currentUser?.isEmailVerified) {
+    LaunchedEffect(currentUser?.uid, currentUser?.isEmailVerified, emailVerifiedTick) {
         val user = currentUser
         val needsEmailVerif = user != null &&
             !user.isEmailVerified &&
@@ -240,10 +241,12 @@ fun AvibreedRoot() {
             color = MaterialTheme.colorScheme.background
         ) {
             val user = currentUser
-            val needsEmailVerification = user != null &&
-                !user.isEmailVerified &&
-                user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } &&
-                !user.email.isNullOrBlank()
+            val needsEmailVerification = remember(user, emailVerifiedTick) {
+                user != null &&
+                    !user.isEmailVerified &&
+                    user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } &&
+                    !user.email.isNullOrBlank()
+            }
             when {
                 !authChecked -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -278,6 +281,7 @@ fun AvibreedRoot() {
                             email = user.email.orEmpty(),
                             onVerified = { refreshed ->
                                 currentUser = refreshed
+                                emailVerifiedTick++
                             },
                             onSignOut = {
                                 scope.launch {
