@@ -51,7 +51,9 @@ jobs:
           KEYSTORE_PATH: ${{ github.workspace }}/app/release-keystore.jks
           STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease
 
       - name: Copy and rename APK
         run: |
