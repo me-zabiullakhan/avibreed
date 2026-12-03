@@ -448,6 +448,11 @@ test("PetAnimals, AviaryAlarms, and AviaryShowcases: visibility controls and avi
     bobDb.collection("aviaries").doc(AVIARY_ID).collection("alarms").doc("alarm_1").get()
   );
 
+  // AviaryShowcase: Owner and staff member can get showcases/{aviaryId} even before it exists (observeMyShowcase), outsider Bob cannot
+  await assertSucceeds(aliceDb.collection("showcases").doc(AVIARY_ID).get());
+  await assertSucceeds(staffDb.collection("showcases").doc(AVIARY_ID).get());
+  await assertFails(bobDb.collection("showcases").doc(AVIARY_ID).get());
+
   // AviaryShowcase: Public -> list/get by Bob, Private -> get by Bob (no list), Off -> denied to Bob
   await assertSucceeds(
     aliceDb.collection("showcases").doc(AVIARY_ID).set({

@@ -788,12 +788,14 @@ service cloud.firestore {
     match /showcases/{showcaseId} {
       allow get: if isSignedIn() &&
                     isValidId(showcaseId) &&
-                    (existing().ownerId == request.auth.uid ||
-                     existing().visibility == 'Public' ||
-                     (existing().visibility == 'Private' &&
-                      (!('allowedMemberUids' in existing()) ||
-                       existing().allowedMemberUids.size() == 0 ||
-                       request.auth.uid in existing().allowedMemberUids)));
+                    (isAviaryMember(showcaseId) ||
+                     (resource != null &&
+                      (existing().ownerId == request.auth.uid ||
+                       existing().visibility == 'Public' ||
+                       (existing().visibility == 'Private' &&
+                        (!('allowedMemberUids' in existing()) ||
+                         existing().allowedMemberUids.size() == 0 ||
+                         request.auth.uid in existing().allowedMemberUids)))));
       allow list: if isSignedIn() &&
                      (existing().ownerId == request.auth.uid ||
                       existing().visibility == 'Public' ||
