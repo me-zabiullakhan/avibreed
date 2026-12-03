@@ -96,6 +96,15 @@ fun BreedingScreen(
         simpleShowClutches = false
     }
 
+    val headerTitle = when {
+        isSimpleMode && simpleShowClutches -> "Clutches & Eggs"
+        isSimpleMode -> "Breeding Pairs"
+        selectedTab == 0 -> "Breeding"
+        else -> tabs[selectedTab]
+    }
+    val topSelectorTabs = if (isSimpleMode) listOf("Pairs", "Clutches & Eggs") else tabs
+    val activeTopIndex = if (isSimpleMode) (if (simpleShowClutches) 1 else 0) else selectedTab
+
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
@@ -106,124 +115,118 @@ fun BreedingScreen(
                 .fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (isSimpleMode && simpleShowClutches) {
-                MinimalScreenHeader(
-                    title = "Clutches & Eggs",
-                    onBack = { simpleShowClutches = false }
-                )
-            } else {
-                val activeTitle = when {
-                    isSimpleMode -> "Pairs"
-                    selectedTab == 0 -> "Breeding"
-                    else -> tabs[selectedTab]
-                }
-                MinimalScreenHeader(
-                    title = activeTitle,
-                    leftAction = if (isSimpleMode && onOpenProfile != null) {
-                        {
+            MinimalScreenHeader(
+                title = headerTitle,
+                onBack = if (isSimpleMode && simpleShowClutches) ({ simpleShowClutches = false }) else null,
+                leftAction = if (isSimpleMode && !simpleShowClutches && onOpenProfile != null) {
+                    {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.Person,
+                            contentDescription = "Profile & Mode Settings",
+                            onClick = onOpenProfile,
+                            testTag = "simple_mode_profile_btn"
+                        )
+                    }
+                } else null,
+                rightActions = {
+                    if (isSimpleMode && onOpenShowcase != null) {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.Storefront,
+                            contentDescription = "Aviary Showcase",
+                            onClick = onOpenShowcase,
+                            testTag = "simple_mode_showcase_btn"
+                        )
+                    }
+                    if (isSimpleMode && onOpenNotifications != null) {
+                        Box {
                             HeaderCircleButton(
-                                icon = Icons.Rounded.Person,
-                                contentDescription = "Profile & Mode Settings",
-                                onClick = onOpenProfile,
-                                testTag = "simple_mode_profile_btn"
+                                icon = Icons.Rounded.Notifications,
+                                contentDescription = "Notifications & Bird Transfers",
+                                onClick = onOpenNotifications,
+                                testTag = "simple_mode_notifications_btn"
                             )
-                        }
-                    } else null,
-                    rightActions = {
-                        if (isSimpleMode && onOpenShowcase != null) {
-                            HeaderCircleButton(
-                                icon = Icons.Rounded.Storefront,
-                                contentDescription = "Aviary Showcase",
-                                onClick = onOpenShowcase,
-                                testTag = "simple_mode_showcase_btn"
-                            )
-                        }
-                        if (isSimpleMode && onOpenNotifications != null) {
-                            Box {
-                                HeaderCircleButton(
-                                    icon = Icons.Rounded.Notifications,
-                                    contentDescription = "Notifications & Bird Transfers",
-                                    onClick = onOpenNotifications,
-                                    testTag = "simple_mode_notifications_btn"
+                            if (alertBadgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error)
                                 )
-                                if (alertBadgeCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.error)
-                                    )
-                                }
                             }
                         }
-                        if (!isSimpleMode && selectedTab == 1) {
-                            HeaderCircleButton(
-                                icon = Icons.Rounded.History,
-                                contentDescription = "Compare & Rank Pairs",
-                                onClick = { showComparePairs = !showComparePairs },
-                                testTag = "toggle_pair_comparison"
-                            )
-                        }
-                        if ((isSimpleMode || selectedTab == 1) && data.canManageBreeding) {
-                            HeaderCircleButton(
-                                icon = Icons.Rounded.Add,
-                                contentDescription = "Create Breeding Pair",
-                                onClick = { triggerCreatePair = true },
-                                testTag = "create_pair_button"
-                            )
-                        }
                     }
-                )
-            }
-
-            if (!isSimpleMode) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    tabs.forEachIndexed { idx, label ->
-                        val isSelected = selectedTab == idx
-                        val activeGradient = Brush.horizontalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.secondary
-                            )
+                    if ((!isSimpleMode && selectedTab == 1) || (isSimpleMode && !simpleShowClutches)) {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.History,
+                            contentDescription = "Compare & Rank Pairs",
+                            onClick = { showComparePairs = !showComparePairs },
+                            testTag = "toggle_pair_comparison"
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.background(activeGradient)
-                                    } else {
-                                        Modifier
-                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                            .border(
-                                                BorderStroke(
-                                                    1.dp,
-                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                                ),
-                                                RoundedCornerShape(50)
-                                            )
-                                    }
-                                )
-                                .clickable { selectedTab = idx }
-                                .padding(horizontal = 18.dp, vertical = 9.dp)
-                                .testTag("breeding_tab_$idx"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    if (((isSimpleMode && !simpleShowClutches) || (!isSimpleMode && selectedTab == 1)) && data.canManageBreeding) {
+                        HeaderCircleButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = "Create Breeding Pair",
+                            onClick = { triggerCreatePair = true },
+                            testTag = "create_pair_button"
+                        )
+                    }
+                }
+            )
+
+            // Top Selector Bar (shown in both Simple and Advanced modes)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                topSelectorTabs.forEachIndexed { idx, label ->
+                    val isSelected = activeTopIndex == idx
+                    val activeGradient = Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFF6D28D9),
+                            Color(0xFFEC4899)
+                        )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .then(
+                                if (isSelected) {
+                                    Modifier.background(activeGradient)
+                                } else {
+                                    Modifier
+                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                                        .border(
+                                            BorderStroke(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                                            ),
+                                            RoundedCornerShape(50)
+                                        )
+                                }
                             )
-                        }
+                            .clickable {
+                                if (isSimpleMode) {
+                                    simpleShowClutches = (idx == 1)
+                                } else {
+                                    selectedTab = idx
+                                }
+                            }
+                            .padding(horizontal = 18.dp, vertical = 10.dp)
+                            .testTag("breeding_tab_$idx"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -271,7 +274,7 @@ fun BreedingScreen(
                             useMetricUnits = useMetricUnits,
                             onRefreshLocationWeather = onRefreshLocationWeather,
                             onSearchWeatherCity = onSearchWeatherCity,
-                            showWeatherBanner = false,
+                            showWeatherBanner = true,
                             showCreateDialogExternal = triggerCreatePair,
                             onDismissCreateDialogExternal = { triggerCreatePair = false },
                             showCompareExternal = showComparePairs,

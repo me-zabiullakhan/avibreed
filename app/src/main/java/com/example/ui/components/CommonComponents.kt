@@ -109,7 +109,33 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
+import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.HeroIndigoStart
+import com.example.ui.theme.HeroPlumEnd
+import com.example.ui.theme.HeroVioletMid
+import com.example.ui.theme.SunsetHeroEnd
+import com.example.ui.theme.SunsetHeroMid
+import com.example.ui.theme.SunsetHeroStart
+
 enum class PillTone { PRIMARY, SUCCESS, WARNING, ALERT, NEUTRAL }
+
+private val LocalHeaderOnGradient = staticCompositionLocalOf { false }
+
+@Composable
+private fun rememberHeaderGradient(): Brush {
+    val resolved = LocalResolvedVisualTheme.current
+    return remember(resolved) {
+        if (resolved == ResolvedVisualTheme.SUNSET) {
+            Brush.horizontalGradient(listOf(SunsetHeroStart, SunsetHeroMid, SunsetHeroEnd))
+        } else {
+            Brush.horizontalGradient(listOf(Color(0xFF6D28D9), Color(0xFF9333EA), Color(0xFFEC4899)))
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,39 +145,58 @@ fun AvibreedTopBar(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    TopAppBar(
-        title = {
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
+    val headerGradient = rememberHeaderGradient()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(headerGradient)
+    ) {
+        TopAppBar(
+            title = {
+                Column {
                     Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
-        },
-        navigationIcon = {
-            if (onBack != null) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("top_bar_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            },
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("top_bar_back_button")) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White
+                        )
+                    }
                 }
-            }
-        },
-        actions = actions,
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            titleContentColor = MaterialTheme.colorScheme.onBackground
+            },
+            actions = {
+                CompositionLocalProvider(LocalHeaderOnGradient provides true) {
+                    actions()
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = Color.Transparent,
+                titleContentColor = Color.White,
+                navigationIconContentColor = Color.White,
+                actionIconContentColor = Color.White
+            )
         )
-    )
+    }
 }
 
 @Composable
@@ -161,43 +206,103 @@ fun MinimalScreenHeader(
     leftAction: (@Composable () -> Unit)? = null,
     rightActions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        when {
-            onBack != null -> {
-                HeaderCircleButton(
-                    icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = "Back",
-                    onClick = onBack,
-                    testTag = "top_bar_back_button"
-                )
-            }
-            leftAction != null -> {
-                leftAction()
-            }
-            else -> {
-                Spacer(Modifier.size(42.dp))
+    val headerGradient = rememberHeaderGradient()
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(headerGradient)
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            CompositionLocalProvider(LocalHeaderOnGradient provides true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    when {
+                        onBack != null -> {
+                            HeaderCircleButton(
+                                icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Back",
+                                onClick = onBack,
+                                testTag = "top_bar_back_button"
+                            )
+                        }
+                        leftAction != null -> {
+                            leftAction()
+                        }
+                        else -> {
+                            Spacer(Modifier.size(40.dp))
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Eco,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            text = "AVIBREED",
+                            fontSize = 15.sp,
+                            letterSpacing = 1.4.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        content = rightActions
+                    )
+                }
             }
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            content = rightActions
-        )
+
+        if (title.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(5.dp)
+                        .height(24.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(headerGradient)
+                )
+                Text(
+                    text = title,
+                    fontSize = 26.sp,
+                    lineHeight = 30.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
@@ -208,13 +313,17 @@ fun HeaderCircleButton(
     onClick: () -> Unit,
     testTag: String = "",
 ) {
+    val onGradient = LocalHeaderOnGradient.current
+    val bgColor = if (onGradient) Color.White.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface
+    val borderColor = if (onGradient) Color.White.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+    val iconTint = if (onGradient) Color.White else MaterialTheme.colorScheme.onSurface
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 1.dp,
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (onGradient) 0.dp else 1.dp,
         modifier = Modifier
-            .size(42.dp)
+            .size(40.dp)
             .clickable(onClick = onClick)
             .then(if (testTag.isNotBlank()) Modifier.testTag(testTag) else Modifier)
     ) {
@@ -222,7 +331,7 @@ fun HeaderCircleButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -423,9 +532,10 @@ fun KpiMetricCard(
             Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineSmall,
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -500,7 +610,9 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = 21.sp,
+            lineHeight = 25.sp,
+            fontWeight = FontWeight.ExtraBold,
             color = MaterialTheme.colorScheme.onBackground
         )
         if (!actionLabel.isNullOrBlank() && onAction != null) {

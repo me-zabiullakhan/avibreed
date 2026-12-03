@@ -331,12 +331,13 @@ object WeatherService {
         wCode: Int,
         aqiVal: Int,
     ): String = when {
-        aqiVal > 150 -> "Air quality is poor (AQI $aqiVal) — keep breeding nests & small chicks in filtered indoor quarters."
-        humidity >= 70 -> "High humidity — check nest ventilation and watch for mold in boxes."
+        aqiVal > 150 -> "Poor air (AQI $aqiVal) — keep breeding pairs, nests & small chicks inside filtered indoor cages."
+        humidity >= 75 -> "High humidity ($humidity%) — increase ventilation to prevent nest-box mold and damp egg shells."
+        humidity <= 30 -> "Dry air ($humidity% RH) — offer bird baths or light misting so incubating eggs stay hydrated."
         wCode in listOf(61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99) || rainPct >= 45 ->
-            "Rain is likely ($rainPct%) — check outdoor flight drainage and keep nest box entries dry."
-        tempC >= 33.0 -> "High heat (${tempC.roundToInt()}°C) — mist flights, add shaded perches, and refresh cool drinking water."
-        tempC <= 14.0 -> "Cool conditions (${tempC.roundToInt()}°C) — ensure incubating hens have warm nesting lining & shield drafts."
-        else -> "Optimal breeding weather (${tempC.roundToInt()}°C, $humidity% hum) — ideal conditions for nesting & egg laying."
+            "Rain likely ($rainPct%) — shield outdoor breeding cages from cold drafts and keep nest boxes dry."
+        tempC >= 33.0 -> "High heat (${tempC.roundToInt()}°C) — shade aviaries, refresh cool water twice daily, and pause heavy nesting if panting."
+        tempC <= 15.0 -> "Cool weather (${tempC.roundToInt()}°C) — add extra nesting fiber, block night drafts, and check brooder warmth."
+        else -> "Great breeding conditions (${tempC.roundToInt()}°C, $humidity% RH) — ideal temperature & humidity for pairing, egg laying, and incubation."
     }
 }

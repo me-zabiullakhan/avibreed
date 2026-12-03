@@ -49,6 +49,19 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.HeroIndigoStart
+import com.example.ui.theme.HeroPlumEnd
+import com.example.ui.theme.HeroVioletMid
+import com.example.ui.theme.LocalResolvedVisualTheme
+import com.example.ui.theme.ResolvedVisualTheme
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -66,28 +79,59 @@ fun ClutchesAndEggsTab(
 
     val m = data.metrics
 
+    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 6 separate egg metrics + fertility & hatchability %
+        // Colorful Egg & Clutch Telemetry card with big bold numbers
         item {
             Card(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                shape = RoundedCornerShape(22.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Egg & Clutch Telemetry", style = MaterialTheme.typography.titleMedium)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(HeroIndigoStart, HeroVioletMid, HeroPlumEnd)))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Text(
-                        "Total: ${m.totalEggs} • Incubating: ${m.incubatingEggs} • Fertile: ${m.fertileEggs} • Infertile: ${m.infertileEggs} • Hatched: ${m.hatchedEggs} • Failed: ${m.failedEggs}",
-                        style = MaterialTheme.typography.bodySmall
+                        "Egg & Clutch Telemetry",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("${m.totalEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            Text("Total", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("${m.incubatingEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFDE68A))
+                            Text("Incubating", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("${m.fertileEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF93C5FD))
+                            Text("Fertile", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                            Text("${m.hatchedEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6EE7B7))
+                            Text("Hatched", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                        }
+                    }
                     Text(
-                        "Fertility Rate: ${"%.1f".format(m.fertilityRatePct)}% • Hatchability Rate: ${"%.1f".format(m.hatchabilityRatePct)}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        "Fertility: ${"%.0f".format(m.fertilityRatePct)}% • Hatchability: ${"%.0f".format(m.hatchabilityRatePct)}% • Infertile: ${m.infertileEggs} • Failed: ${m.failedEggs}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.92f)
                     )
                 }
             }
@@ -98,11 +142,12 @@ fun ClutchesAndEggsTab(
                 Button(
                     onClick = { showCreateClutch = true },
                     enabled = data.pairs.isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().testTag("create_clutch_button")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (data.pairs.isEmpty()) "Create a Breeding Pair First" else "New Clutch")
+                    Text(if (data.pairs.isEmpty()) "Create a Breeding Pair First" else "New Clutch", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -121,9 +166,11 @@ fun ClutchesAndEggsTab(
                 val fPct = BreedingAnalytics.fertilityRatePct(clutchEggs)
                 val hPct = BreedingAnalytics.hatchabilityRatePct(clutchEggs)
                 Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isDark) Color(0xFF1D1B2B) else Color(0xFFFDF7FF)
+                    ),
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

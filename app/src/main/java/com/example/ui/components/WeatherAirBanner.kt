@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.Umbrella
 import androidx.compose.material.icons.rounded.WbCloudy
@@ -248,34 +249,42 @@ fun WeatherAirBanner(
 
                 is WeatherUiState.Ready -> {
                     val info: WeatherAirInfo = weatherState.info
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        // Top location & Air quality pill row
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Top Temperature & Breeding Suggestion badge + location picker
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Surface(
+                                color = Color.White.copy(alpha = 0.2f),
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1f, fill = false)
                                     .clickable { showCityDialog = true }
                                     .testTag("weather_city_picker")
                             ) {
-                                Icon(
-                                    Icons.Rounded.LocationOn,
-                                    contentDescription = "Change city",
-                                    tint = Color.White.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    text = info.locationName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White.copy(alpha = 0.9f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Thermostat,
+                                        contentDescription = "Temperature & location",
+                                        tint = Color(0xFFFDE68A),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(5.dp))
+                                    Text(
+                                        text = "TEMP · ${info.locationName}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                             Spacer(Modifier.width(8.dp))
                             Surface(
@@ -287,7 +296,7 @@ fun WeatherAirBanner(
                                 }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     val aqiDotColor = when {
@@ -297,14 +306,15 @@ fun WeatherAirBanner(
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .size(7.dp)
                                             .clip(CircleShape)
                                             .background(aqiDotColor)
                                     )
                                     Spacer(Modifier.width(5.dp))
                                     Text(
-                                        text = "Air · ${info.aqiLabel} (${info.aqiValue})",
+                                        text = "${info.aqiLabel} (${info.aqiValue})",
                                         style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
                                         color = Color.White,
                                         maxLines = 1
                                     )
@@ -320,61 +330,80 @@ fun WeatherAirBanner(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = formatDeg(info.temperatureC),
-                                    fontSize = 44.sp,
-                                    lineHeight = 46.sp,
+                                    text = formatDeg(info.temperatureC) + if (useMetricUnits) "C" else "F",
+                                    fontSize = 48.sp,
+                                    lineHeight = 50.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "${info.conditionLabel} · Humidity ${info.humidityPct}%",
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
                                 Text(
-                                    text = info.conditionLabel,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = "Feels like ${formatDeg(info.feelsLikeC)} · H ${formatDeg(info.highC)} · L ${formatDeg(info.lowC)}",
+                                    text = "Feels like ${formatDeg(info.feelsLikeC)} · High ${formatDeg(info.highC)} · Low ${formatDeg(info.lowC)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.8f)
+                                    color = Color.White.copy(alpha = 0.86f)
                                 )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = weatherIconForCode(info.weatherCode),
-                                    contentDescription = info.conditionLabel,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(30.dp)
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.18f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = weatherIconForCode(info.weatherCode),
+                                        contentDescription = info.conditionLabel,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "Tap city",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    modifier = Modifier.clickable { showCityDialog = true }
                                 )
                             }
                         }
 
-                        // Aviary weather & air advisory pill
+                        // Highlighted Breeding Suggestion Card
                         Surface(
-                            color = Color.White.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                            color = Color.White.copy(alpha = 0.17f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (info.aqiValue > 100) Icons.Rounded.Air else Icons.Rounded.Bolt,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.9f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (info.aqiValue > 100) Icons.Rounded.Air else Icons.Rounded.Bolt,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFDE68A),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "BREEDING SUGGESTION",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.8.sp,
+                                        color = Color(0xFFFDE68A)
+                                    )
+                                }
                                 Text(
                                     text = info.advisory,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.94f)
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White
                                 )
                             }
                         }

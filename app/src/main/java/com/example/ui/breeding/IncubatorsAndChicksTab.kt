@@ -44,6 +44,12 @@ import com.example.ui.components.FormDialog
 import com.example.ui.components.PillTone
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalResolvedVisualTheme
+import com.example.ui.theme.ResolvedVisualTheme
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -91,17 +97,25 @@ fun IncubatorsTab(
                 val hatchRate = BreedingAnalytics.incubatorHatchRatePct(inc.id, data.eggs)
                 val latestEnv = inc.envLogs.lastOrNull()
 
+                val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
                 Card(
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isDark) Color(0xFF1F1C2A) else Color(0xFFFFF8F1)
+                    ),
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column {
-                                Text("${inc.name} (${inc.incubatorCode})", style = MaterialTheme.typography.titleMedium)
-                                Text("Active Eggs: ${assignedEggs.size} / ${inc.capacity} • Hatch Rate: ${"%.0f".format(hatchRate)}%", style = MaterialTheme.typography.bodySmall)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${inc.name} (${inc.incubatorCode})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    "${assignedEggs.size} / ${inc.capacity} Eggs · ${"%.0f".format(hatchRate)}% Hatch Rate",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                             if (overdueEggs.isNotEmpty()) {
                                 StatusPill("${overdueEggs.size} Overdue", PillTone.ALERT)
@@ -109,11 +123,26 @@ fun IncubatorsTab(
                                 StatusPill("Turn q${inc.turningScheduleHours}h", PillTone.PRIMARY)
                             }
                         }
-                        Text(
-                            "Target: ${BreedingAnalytics.formatTemperature(inc.targetTempC, data.useMetricUnits)} • ${inc.targetHumidityPct}% RH",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+                            Column {
+                                Text(
+                                    BreedingAnalytics.formatTemperature(inc.targetTempC, data.useMetricUnits),
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text("Target Temp", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Column {
+                                Text(
+                                    "${inc.targetHumidityPct.toInt()}%",
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                                Text("Humidity", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         if (latestEnv != null) {
                             Text(
                                 "Last Manual Reading (${latestEnv["date"]}): ${latestEnv["tempC"]} °C • ${latestEnv["humidityPct"]}% RH",
