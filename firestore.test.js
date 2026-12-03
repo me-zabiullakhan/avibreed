@@ -734,7 +734,32 @@ test("User profile registration & mode selection: succeeds for fresh registratio
     })
   );
 
-  // 2. Fresh user registration: create default aviary, directory, owner member, species, profile, then select mode
+  // Legacy profile with blank themeMode/experienceMode repairs cleanly
+  const LEGACY_BLANK_UID = "legacy_blank_1";
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("users").doc(LEGACY_BLANK_UID).set({
+      userId: LEGACY_BLANK_UID,
+      displayName: "Blank Mode User",
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      themeMode: "",
+      experienceMode: "",
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+  const legacyBlankDb = testEnv.authenticatedContext(LEGACY_BLANK_UID).firestore();
+  await assertSucceeds(
+    legacyBlankDb.collection("users").doc(LEGACY_BLANK_UID).update({
+      themeMode: "White",
+      experienceMode: "Simple",
+      modeSelected: true,
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // 2. Fresh user registration: create default aviary, directory, owner member, 29 species in safe chunks, profile, then select mode
   const freshDb = testEnv.authenticatedContext(FRESH_UID, { email: "newowner@example.com" }).firestore();
   const FRESH_AVIARY = "av_fresh_1";
   await assertSucceeds(
@@ -775,20 +800,29 @@ test("User profile registration & mode selection: succeeds for fresh registratio
       updatedAt: pastTime(2000),
     })
   );
-  await assertSucceeds(
-    freshDb.collection("aviaries").doc(FRESH_AVIARY).collection("species").doc("sp_zebra_finch").set({
-      aviaryId: FRESH_AVIARY,
-      memberUids: [FRESH_UID],
-      name: "Zebra Finch",
-      incubationDays: 14,
-      typicalClutchMin: 4,
-      typicalClutchMax: 6,
-      predefined: true,
-      createdBy: FRESH_UID,
-      createdAt: pastTime(2000),
-      updatedAt: pastTime(2000),
-    })
-  );
+  for (let start = 0; start < 29; start += 4) {
+    const batch = freshDb.batch();
+    for (let i = start; i < Math.min(start + 4, 29); i++) {
+      batch.set(
+        freshDb.collection("aviaries").doc(FRESH_AVIARY).collection("species").doc(`sp_seed_${i}`),
+        {
+          aviaryId: FRESH_AVIARY,
+          memberUids: [FRESH_UID],
+          name: `Species ${i}`,
+          incubationDays: 14,
+          typicalClutchMin: 4,
+          typicalClutchMax: 6,
+          category: "Finches & Softbills",
+          animalClass: "Bird",
+          predefined: true,
+          createdBy: FRESH_UID,
+          createdAt: pastTime(2000),
+          updatedAt: pastTime(2000),
+        }
+      );
+    }
+    await assertSucceeds(batch.commit());
+  }
   await assertSucceeds(
     freshDb.collection("users").doc(FRESH_UID).set({
       userId: FRESH_UID,

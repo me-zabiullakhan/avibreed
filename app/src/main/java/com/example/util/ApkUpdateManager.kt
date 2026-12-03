@@ -2,10 +2,13 @@ package com.example.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -21,7 +24,15 @@ data class ApkUpdateInfo(
     val releaseUrl: String,
     val releaseNotes: String = "",
     val currentVersionName: String = "",
+    val isDebugBuild: Boolean = BuildConfig.DEBUG,
 )
+
+enum class ApkInstallCheck {
+    READY,
+    SIGNATURE_MISMATCH,
+    VERSION_DOWNGRADE,
+    INVALID_ARCHIVE,
+}
 
 object ApkUpdateManager {
     private const val LATEST_RELEASE_URL =
@@ -60,12 +71,7 @@ object ApkUpdateManager {
             val download = downloadUrl?.takeIf { it.isNotBlank() } ?: return@withContext null
 
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
-            val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                packageInfo.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                packageInfo.versionCode.toLong()
-            }
+            val currentCode = getVersionCode(packageInfo)
             val currentName = packageInfo.versionName.orEmpty().trimStart('v').ifBlank { "1.0" }
 
             val body = json.optString("body")
@@ -78,7 +84,9 @@ object ApkUpdateManager {
 
             val isNewer = when {
                 parsedBodyCode != null -> versionCode.toLong() > currentCode
-                else -> compareVersionNames(versionName, currentName) > 0 || versionCode.toLong() > currentCode
+                versionCode.toLong() > currentCode -> true
+                versionCode.toLong() == currentCode -> compareVersionNames(versionName, currentName) > 0
+                else -> false
             }
 
             if (!isNewer) null else ApkUpdateInfo(
@@ -91,7 +99,17 @@ object ApkUpdateManager {
                     .joinToString("\n")
                     .trim(),
                 currentVersionName = currentName,
+                isDebugBuild = BuildConfig.DEBUG,
             )
+        }
+    }
+
+    private fun getVersionCode(info: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            @Suppress("DEPRECATION")
+            info.versionCode.toLong()
         }
     }
 
@@ -166,6 +184,50 @@ object ApkUpdateManager {
         }
     }
 
+    /**
+     * Checks whether the downloaded APK shares the same signing certificate and
+     * a non-downgrading versionCode as the currently installed app so we can warn
+     * before Android raises "App not installed as package conflicts with an existing package".
+     */
+    fun checkApkCompatibility(context: Context, apk: File): ApkInstallCheck {
+        if (!apk.exists() || apk.length() <= 0L) return ApkInstallCheck.INVALID_ARCHIVE
+        val pm = context.packageManager
+        return runCatching {
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val archiveInfo = pm.getPackageArchiveInfo(apk.absolutePath, flags)
+                ?: return@runCatching ApkInstallCheck.INVALID_ARCHIVE
+            val installedInfo = pm.getPackageInfo(context.packageName, flags)
+
+            if (getVersionCode(archiveInfo) < getVersionCode(installedInfo)) {
+                return@runCatching ApkInstallCheck.VERSION_DOWNGRADE
+            }
+
+            val archiveSigners = extractSignerStrings(archiveInfo)
+            val installedSigners = extractSignerStrings(installedInfo)
+            if (archiveSigners.isNotEmpty() && installedSigners.isNotEmpty() && archiveSigners != installedSigners) {
+                return@runCatching ApkInstallCheck.SIGNATURE_MISMATCH
+            }
+
+            ApkInstallCheck.READY
+        }.getOrDefault(ApkInstallCheck.READY)
+    }
+
+    private fun extractSignerStrings(info: PackageInfo): Set<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return emptySet()
+            val signers = signingInfo.apkContentsSigners ?: signingInfo.signingCertificateHistory
+            signers?.map { it.toCharsString() }?.toSet().orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+        }
+    }
+
     fun canInstallPackages(context: Context): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
@@ -198,6 +260,18 @@ object ApkUpdateManager {
         }
         context.startActivity(intent)
         return true
+    }
+
+    fun openAppSettings(context: Context) {
+        runCatching {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
     }
 
     fun openReleasePage(context: Context, releaseUrl: String) {

@@ -109,6 +109,8 @@ import com.example.ui.theme.LocalResolvedVisualTheme
 import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.SunsetHeroEnd
 import com.example.ui.theme.SunsetHeroStart
+import androidx.compose.material3.OutlinedButton
+import com.example.util.ApkInstallCheck
 import com.example.util.ApkUpdateInfo
 import com.example.util.ApkUpdateManager
 import com.example.util.NotificationHelper
@@ -298,21 +300,37 @@ fun AvibreedRoot() {
                 }
                 provisioningError != null -> {
                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Unable to initialize aviary", style = MaterialTheme.typography.titleLarge)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.widthIn(max = 420.dp)
+                        ) {
+                            Text("Unable to initialize aviary", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
                             Text(provisioningError.orEmpty(), style = MaterialTheme.typography.bodyMedium)
                             Spacer(Modifier.height(16.dp))
-                            Button(onClick = {
-                                scope.launch {
-                                    provisioningError = null
-                                    val db = FirestoreProvider.getDatabase(context)
-                                    AviaryCoreRepository(db).ensureUserAndDefaultAviary(user)
-                                        .onSuccess { aviaryProvisionedUid = user.uid }
-                                        .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Button(onClick = {
+                                    scope.launch {
+                                        provisioningError = null
+                                        val db = FirestoreProvider.getDatabase(context)
+                                        AviaryCoreRepository(db).ensureUserAndDefaultAviary(user)
+                                            .onSuccess { aviaryProvisionedUid = user.uid }
+                                            .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                    }
+                                }) {
+                                    Text("Retry")
                                 }
-                            }) {
-                                Text("Retry")
+                                OutlinedButton(onClick = {
+                                    scope.launch {
+                                        CredentialAuthManager.signOut(context)
+                                        currentUser = null
+                                        provisioningError = null
+                                        aviaryProvisionedUid = null
+                                        activeThemeMode = "White"
+                                    }
+                                }) {
+                                    Text("Sign out")
+                                }
                             }
                         }
                     }
@@ -347,16 +365,19 @@ fun AvibreedRoot() {
 
             val update = startupUpdateInfo
             if (update != null && !updateDialogDismissed) {
+                var apkSignatureMismatch by remember(update.versionName) { mutableStateOf(false) }
                 StartupApkUpdateDialog(
                     update = update,
                     isDownloading = isDownloadingUpdate,
                     progressPct = downloadProgressPct,
                     errorMessage = updateDialogError,
                     hasDownloadedApk = downloadedApkFile?.exists() == true,
+                    signatureMismatch = apkSignatureMismatch,
                     onUpdateNow = {
                         if (!isDownloadingUpdate) {
                             scope.launch {
                                 updateDialogError = null
+                                apkSignatureMismatch = false
                                 val cachedApk = downloadedApkFile
                                 val apk = if (cachedApk != null && cachedApk.exists()) {
                                     cachedApk
@@ -376,14 +397,33 @@ fun AvibreedRoot() {
                                 if (apk == null) {
                                     updateDialogError = "Download failed. Check your connection or open the release page."
                                 } else {
-                                    val launched = runCatching { ApkUpdateManager.installUpdate(context, apk) }.getOrElse { false }
-                                    if (!launched) {
-                                        waitingForInstallPermission = true
-                                        updateDialogError = "Enable \"Install unknown apps\" in Settings, then return to install."
+                                    when (ApkUpdateManager.checkApkCompatibility(context, apk)) {
+                                        ApkInstallCheck.SIGNATURE_MISMATCH -> {
+                                            apkSignatureMismatch = true
+                                            updateDialogError = "This app conflicts with the currently installed build because they use different signing keys (e.g. a debug/test build vs GitHub Release). Uninstall the current app once from App Info, then install v${update.versionName} from Release — your data stays synced in the cloud and future GitHub updates will install directly."
+                                        }
+                                        ApkInstallCheck.VERSION_DOWNGRADE -> {
+                                            updateDialogError = "Installed build is already newer than or equal to v${update.versionName}."
+                                        }
+                                        ApkInstallCheck.INVALID_ARCHIVE -> {
+                                            apk.delete()
+                                            downloadedApkFile = null
+                                            updateDialogError = "Downloaded APK was incomplete. Tap Update Now to download again."
+                                        }
+                                        ApkInstallCheck.READY -> {
+                                            val launched = runCatching { ApkUpdateManager.installUpdate(context, apk) }.getOrElse { false }
+                                            if (!launched) {
+                                                waitingForInstallPermission = true
+                                                updateDialogError = "Enable \"Install unknown apps\" in Settings, then return to install."
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
+                    },
+                    onOpenAppSettings = {
+                        ApkUpdateManager.openAppSettings(context)
                     },
                     onOpenReleasePage = {
                         ApkUpdateManager.openReleasePage(context, update.releaseUrl)
@@ -406,7 +446,9 @@ private fun StartupApkUpdateDialog(
     progressPct: Int?,
     errorMessage: String?,
     hasDownloadedApk: Boolean,
+    signatureMismatch: Boolean,
     onUpdateNow: () -> Unit,
+    onOpenAppSettings: () -> Unit,
     onOpenReleasePage: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -443,6 +485,13 @@ private fun StartupApkUpdateDialog(
                     text = "A newer AVIBREED release is available. Update now to get the latest fixes and features.",
                     style = MaterialTheme.typography.bodyMedium
                 )
+                if (update.isDebugBuild && !signatureMismatch) {
+                    Text(
+                        text = "Note: If updating from a debug/test build to a GitHub Release APK, Android may ask you to uninstall the old build once.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (update.releaseNotes.isNotBlank()) {
                     Text(
                         text = update.releaseNotes,
@@ -490,18 +539,27 @@ private fun StartupApkUpdateDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = onUpdateNow,
-                enabled = !isDownloading,
-                modifier = Modifier.testTag("update_now_button")
-            ) {
-                Text(
-                    when {
-                        isDownloading -> "Downloading..."
-                        hasDownloadedApk -> "Install Update"
-                        else -> "Update Now"
-                    }
-                )
+            if (signatureMismatch) {
+                Button(
+                    onClick = onOpenAppSettings,
+                    modifier = Modifier.testTag("update_app_settings_button")
+                ) {
+                    Text("App Info (Uninstall)")
+                }
+            } else {
+                Button(
+                    onClick = onUpdateNow,
+                    enabled = !isDownloading,
+                    modifier = Modifier.testTag("update_now_button")
+                ) {
+                    Text(
+                        when {
+                            isDownloading -> "Downloading..."
+                            hasDownloadedApk -> "Install Update"
+                            else -> "Update Now"
+                        }
+                    )
+                }
             }
         },
         dismissButton = {

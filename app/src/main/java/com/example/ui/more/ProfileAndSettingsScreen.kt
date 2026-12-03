@@ -96,6 +96,7 @@ import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.TerracottaAlert
 import com.example.util.AlarmScheduler
+import com.example.util.ApkInstallCheck
 import com.example.util.ApkUpdateManager
 import com.example.util.ApkUpdateInfo
 import com.example.util.NotificationHelper
@@ -720,13 +721,28 @@ fun ProfileAndSettingsScreen(
                                             updateInfo!!.downloadUrl
                                         )
                                         if (apk != null) {
-                                            val installed = runCatching {
-                                                ApkUpdateManager.installUpdate(context, apk)
-                                            }.getOrElse { false }
-                                            updateStatus = if (installed) {
-                                                "Opening Android installer..."
-                                            } else {
-                                                "Enable 'Install unknown apps' in Settings, then tap again."
+                                            when (ApkUpdateManager.checkApkCompatibility(context, apk)) {
+                                                ApkInstallCheck.SIGNATURE_MISMATCH -> {
+                                                    updateStatus = "Conflict: installed build uses a different signing key. Uninstall it once, then install from GitHub Release."
+                                                    ApkUpdateManager.openReleasePage(context, updateInfo!!.releaseUrl)
+                                                }
+                                                ApkInstallCheck.VERSION_DOWNGRADE -> {
+                                                    updateStatus = "Installed version is already newer than v${updateInfo!!.versionName}."
+                                                }
+                                                ApkInstallCheck.INVALID_ARCHIVE -> {
+                                                    apk.delete()
+                                                    updateStatus = "Downloaded APK was incomplete. Please try again."
+                                                }
+                                                ApkInstallCheck.READY -> {
+                                                    val installed = runCatching {
+                                                        ApkUpdateManager.installUpdate(context, apk)
+                                                    }.getOrElse { false }
+                                                    updateStatus = if (installed) {
+                                                        "Opening Android installer..."
+                                                    } else {
+                                                        "Enable 'Install unknown apps' in Settings, then tap again."
+                                                    }
+                                                }
                                             }
                                         } else {
                                             updateStatus = "Download failed. Check your connection."

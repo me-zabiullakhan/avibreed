@@ -921,8 +921,8 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['aviaryId', 'memberUids', 'name', 'scientificName', 'incubationDays', 'typicalClutchMin', 'typicalClutchMax', 'breedingMaturityMonths', 'mutations', 'varieties', 'nestingRequirements', 'dietRequirements', 'breedingSeason', 'eggChickDevelopmentNotes', 'careNotes', 'category', 'animalClass', 'predefined', 'createdBy', 'createdAt', 'updatedAt']) &&
                          isValidTimestamp(incoming().createdAt) &&
                          isValidTimestamp(incoming().updatedAt) &&
-                         isAviaryMember(aviaryId) &&
-                         canManageBreedingAndCommerce(aviaryId);
+                         (isAviaryOwner(aviaryId) ||
+                          (isAviaryMember(aviaryId) && canManageBreedingAndCommerce(aviaryId)));
 
         allow update: if isSignedIn() &&
                          isValidId(speciesId) &&
