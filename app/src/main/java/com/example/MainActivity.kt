@@ -350,6 +350,7 @@ private fun AvibreedWorkspaceShell(
 ) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     val aiChecklistLoading by vm.aiChecklistLoading.collectAsStateWithLifecycle()
+    val weatherState by vm.weatherState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val resolvedData = (uiState as? UiState.Success<AviaryWorkspaceData>)?.data
@@ -564,6 +565,10 @@ private fun AvibreedWorkspaceShell(
                                     initialTab = breedingInitialTab,
                                     tabSelectionSeq = breedingTabSeq,
                                     isSimpleMode = isSimpleMode,
+                                    weatherState = weatherState,
+                                    useMetricUnits = data.useMetricUnits,
+                                    onRefreshLocationWeather = vm::refreshWeather,
+                                    onSearchWeatherCity = vm::searchCityWeather,
                                     onOpenProfile = if (isSimpleMode) ({ navigateTo(AppDestination.Profile) }) else null,
                                     onOpenShowcase = if (isSimpleMode) ({ navigateTo(AppDestination.Showcase) }) else null,
                                     onOpenNotifications = if (isSimpleMode) ({ navigateTo(AppDestination.Notifications) }) else null,

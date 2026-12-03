@@ -77,7 +77,10 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.PillTone
 import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.SectionHeader
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.unit.sp
 import com.example.ui.components.StatusPill
+import com.example.ui.components.WeatherAirBanner
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
@@ -86,11 +89,17 @@ import com.example.ui.theme.HeroPlumEnd
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
 import com.example.util.ReportExporter
+import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
 fun PairsAndComparisonTab(
     data: AviaryWorkspaceData,
+    weatherState: WeatherUiState = WeatherUiState.Idle,
+    useMetricUnits: Boolean = true,
+    onRefreshLocationWeather: () -> Unit = {},
+    onSearchWeatherCity: (String) -> Unit = {},
+    showWeatherBanner: Boolean = false,
     showCreateDialogExternal: Boolean = false,
     onDismissCreateDialogExternal: () -> Unit = {},
     showCompareExternal: Boolean = false,
@@ -139,6 +148,17 @@ fun PairsAndComparisonTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (showWeatherBanner) {
+            item {
+                WeatherAirBanner(
+                    weatherState = weatherState,
+                    useMetricUnits = useMetricUnits,
+                    onRefreshLocation = onRefreshLocationWeather,
+                    onSearchCity = onSearchWeatherCity
+                )
+            }
+        }
+
         item {
             SearchWithTuneBar(
                 query = search,
@@ -193,13 +213,19 @@ fun PairsAndComparisonTab(
                     Column {
                         Box(
                             modifier = Modifier
-                                .width(24.dp)
-                                .height(3.5.dp)
+                                .width(32.dp)
+                                .height(4.5.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
                         )
                         Spacer(Modifier.height(6.dp))
-                        Text("${filteredPairs.size} pairs", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${filteredPairs.size} pairs",
+                            fontSize = 24.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                     Box {
                         Row(
@@ -242,12 +268,15 @@ fun PairsAndComparisonTab(
                     val boxLabel = pair.nestBoxCode.ifBlank { pair.cageLabel.ifBlank { "—" } }
                     val clutchesVal = (stat?.clutches ?: pair.clutchesCount.toInt()).toString()
                     val eggsVal = (stat?.totalEggs ?: pair.eggsLaidCount.toInt()).toString()
+                    val isDarkTheme = isSystemInDarkTheme()
 
                     Card(
                         shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isDarkTheme) Color(0xFF1E1A29) else Color(0xFFFBF9FF)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpenPairDetail(pair.id) }
@@ -375,7 +404,8 @@ fun PairsAndComparisonTab(
                             // 3-Column Metrics Strip: Box | Clutches | Eggs
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                color = if (isDarkTheme) Color(0xFF282335) else Color(0xFFF1EDF8),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -383,9 +413,9 @@ fun PairsAndComparisonTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     PairMetricCell(boxLabel, "Box", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                                    Box(Modifier.width(1.dp).height(26.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    Box(Modifier.width(1.dp).height(28.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)))
                                     PairMetricCell(clutchesVal, "Clutches", AmberGold, Modifier.weight(1f))
-                                    Box(Modifier.width(1.dp).height(26.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                    Box(Modifier.width(1.dp).height(28.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)))
                                     PairMetricCell(eggsVal, "Eggs", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
                                 }
                             }
@@ -691,8 +721,21 @@ internal fun AddEggForPairDialog(
 @Composable
 private fun PairMetricCell(value: String, label: String, valueColor: Color, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = value,
+            fontSize = 20.sp,
+            lineHeight = 24.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

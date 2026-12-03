@@ -80,13 +80,12 @@ class AvibreedViewModel(
     private val reconciledTransferIds = mutableSetOf<String>()
 
     init {
-        if (WeatherService.hasLocationPermission(appContext)) {
-            refreshWeather()
-        } else {
-            _weatherState.value = WeatherUiState.Error(
-                message = "Allow approximate location or search your city to view live temperature and air quality.",
-                needsLocationPermission = true
-            )
+        viewModelScope.launch {
+            if (WeatherService.hasLocationPermission(appContext)) {
+                _weatherState.value = WeatherService.fetchCurrentLocationWeather(appContext)
+            } else {
+                _weatherState.value = WeatherService.fetchWeatherByCity("Bengaluru")
+            }
         }
     }
 

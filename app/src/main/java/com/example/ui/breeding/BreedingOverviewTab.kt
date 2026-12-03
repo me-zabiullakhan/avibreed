@@ -33,12 +33,18 @@ import com.example.ui.dashboard.EggPipelineCard
 import com.example.ui.dashboard.ThisWeekPreviewCard
 import com.example.ui.dashboard.TodayTasksPreviewCard
 import com.example.ui.dashboard.TopPairsAndFlockMixCards
+import com.example.ui.components.WeatherAirBanner
+import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
 import java.util.Calendar
 
 @Composable
 fun BreedingOverviewTab(
     data: AviaryWorkspaceData,
+    weatherState: WeatherUiState = WeatherUiState.Idle,
+    useMetricUnits: Boolean = true,
+    onRefreshLocationWeather: () -> Unit = {},
+    onSearchWeatherCity: (String) -> Unit = {},
     onOpenBirds: () -> Unit,
     onOpenPairsTab: () -> Unit,
     onOpenClutchesTab: () -> Unit,
@@ -54,6 +60,15 @@ fun BreedingOverviewTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            WeatherAirBanner(
+                weatherState = weatherState,
+                useMetricUnits = useMetricUnits,
+                onRefreshLocation = onRefreshLocationWeather,
+                onSearchCity = onSearchWeatherCity
+            )
+        }
+
         item {
             AccentSectionHeader("Breeding insights", "Season · $currentYear >", onOpenClutchesTab)
             AviaryStatisticsCard(

@@ -35,12 +35,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.data.model.Incubator
 import com.example.ui.components.HeaderCircleButton
 import com.example.ui.components.MinimalScreenHeader
+import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -49,6 +57,10 @@ fun BreedingScreen(
     initialTab: Int = 0,
     tabSelectionSeq: Int = 0,
     isSimpleMode: Boolean = false,
+    weatherState: WeatherUiState = WeatherUiState.Idle,
+    useMetricUnits: Boolean = true,
+    onRefreshLocationWeather: () -> Unit = {},
+    onSearchWeatherCity: (String) -> Unit = {},
     onOpenProfile: (() -> Unit)? = null,
     onOpenShowcase: (() -> Unit)? = null,
     onOpenNotifications: (() -> Unit)? = null,
@@ -170,16 +182,48 @@ fun BreedingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEachIndexed { idx, label ->
-                        FilterChip(
-                            selected = selectedTab == idx,
-                            onClick = { selectedTab = idx },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("breeding_tab_$idx")
+                        val isSelected = selectedTab == idx
+                        val activeGradient = Brush.horizontalGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary
+                            )
                         )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.background(activeGradient)
+                                    } else {
+                                        Modifier
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                            .border(
+                                                BorderStroke(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                                ),
+                                                RoundedCornerShape(50)
+                                            )
+                                    }
+                                )
+                                .clickable { selectedTab = idx }
+                                .padding(horizontal = 18.dp, vertical = 9.dp)
+                                .testTag("breeding_tab_$idx"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -191,6 +235,11 @@ fun BreedingScreen(
                     } else {
                         PairsAndComparisonTab(
                             data = data,
+                            weatherState = weatherState,
+                            useMetricUnits = useMetricUnits,
+                            onRefreshLocationWeather = onRefreshLocationWeather,
+                            onSearchWeatherCity = onSearchWeatherCity,
+                            showWeatherBanner = true,
                             showCreateDialogExternal = triggerCreatePair,
                             onDismissCreateDialogExternal = { triggerCreatePair = false },
                             showCompareExternal = showComparePairs,
@@ -206,6 +255,10 @@ fun BreedingScreen(
                     when (selectedTab) {
                         0 -> BreedingOverviewTab(
                             data = data,
+                            weatherState = weatherState,
+                            useMetricUnits = useMetricUnits,
+                            onRefreshLocationWeather = onRefreshLocationWeather,
+                            onSearchWeatherCity = onSearchWeatherCity,
                             onOpenBirds = onOpenBirds,
                             onOpenPairsTab = { selectedTab = 1 },
                             onOpenClutchesTab = { selectedTab = 2 },
@@ -214,6 +267,11 @@ fun BreedingScreen(
                         )
                         1 -> PairsAndComparisonTab(
                             data = data,
+                            weatherState = weatherState,
+                            useMetricUnits = useMetricUnits,
+                            onRefreshLocationWeather = onRefreshLocationWeather,
+                            onSearchWeatherCity = onSearchWeatherCity,
+                            showWeatherBanner = false,
                             showCreateDialogExternal = triggerCreatePair,
                             onDismissCreateDialogExternal = { triggerCreatePair = false },
                             showCompareExternal = showComparePairs,
