@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Straighten
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,9 +61,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,12 +94,15 @@ import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.TerracottaAlert
 import com.example.util.AlarmScheduler
+import com.example.util.ApkUpdateManager
+import com.example.util.ApkUpdateInfo
 import com.example.util.NotificationHelper
 import com.example.util.PhotoStorageHelper
 import com.example.util.WeatherService
 import com.example.viewmodel.AviaryWorkspaceData
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileAndSettingsScreen(
@@ -136,6 +142,16 @@ fun ProfileAndSettingsScreen(
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var passwordResetStatus by remember { mutableStateOf<String?>(null) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
+    var updateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
+    var updateStatus by remember { mutableStateOf<String?>(null) }
+    var isCheckingForUpdate by remember { mutableStateOf(false) }
+    val updateScope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        isCheckingForUpdate = true
+        updateInfo = ApkUpdateManager.checkForUpdate(context)
+        isCheckingForUpdate = false
+    }
 
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -688,8 +704,57 @@ fun ProfileAndSettingsScreen(
                                 color = TerracottaAlert
                             )
                         }
+                        val packageVersion = context.packageManager
+                            .getPackageInfo(context.packageName, 0)
+                            .versionName
+                        OutlinedButton(
+                            onClick = {
+                                updateScope.launch {
+                                    if (updateInfo == null) {
+                                        isCheckingForUpdate = true
+                                        updateStatus = null
+                                        updateInfo = ApkUpdateManager.checkForUpdate(context)
+                                        isCheckingForUpdate = false
+                                        if (updateInfo == null) updateStatus = "You are using the latest version"
+                                    } else {
+                                        updateStatus = "Downloading update..."
+                                        val apk = ApkUpdateManager.downloadUpdate(
+                                            context,
+                                            updateInfo!!.downloadUrl
+                                        )
+                                        if (apk != null) {
+                                            updateStatus = "Opening Android installer..."
+                                            ApkUpdateManager.installUpdate(context, apk)
+                                        } else {
+                                            updateStatus = "Download failed. Check your connection."
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !isCheckingForUpdate,
+                            modifier = Modifier.testTag("check_app_update_button")
+                        ) {
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                if (isCheckingForUpdate) "Checking..."
+                                else if (updateInfo != null) "Update to ${updateInfo!!.versionName}"
+                                else "Check for update"
+                            )
+                        }
+                        updateStatus?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            "AVIBREED Version 2.0.0",
+                            "AVIBREED Version $packageVersion",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
