@@ -22,6 +22,7 @@ import com.example.data.model.NotificationItem
 import com.example.data.model.PetAnimal
 import com.example.data.model.Sale
 import com.example.data.model.Species
+import com.example.data.model.StaffInvite
 import com.example.data.model.Supplier
 import com.example.data.model.UserProfile
 import com.example.domain.BreedingAnalytics
@@ -53,6 +54,8 @@ data class AviaryWorkspaceData(
     val aviaries: List<Aviary> = emptyList(),
     val activeAviary: Aviary? = null,
     val members: List<AviaryMember> = emptyList(),
+    val staffInvites: List<StaffInvite> = emptyList(),
+    val myPendingStaffInvites: List<StaffInvite> = emptyList(),
     val currentMember: AviaryMember? = null,
     val species: List<Species> = emptyList(),
     val birds: List<Bird> = emptyList(),

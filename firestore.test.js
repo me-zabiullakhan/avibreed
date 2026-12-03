@@ -694,4 +694,208 @@ test("AviaryDirectory, Selected-Aviary Showcase, and Cross-Aviary Bird Transfers
   );
 });
 
+test("User profile mode selection: succeeds for both fresh and legacy (no createdAt) profiles", async () => {
+  const LEGACY_UID = "legacy_user_1";
+  const ts = pastTime(10000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("users").doc(LEGACY_UID).set({
+      userId: LEGACY_UID,
+      displayName: "ZABIULLA KHAN",
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      updatedAt: ts,
+    });
+  });
+
+  const legacyDb = testEnv.authenticatedContext(LEGACY_UID).firestore();
+  await assertSucceeds(
+    legacyDb.collection("users").doc(LEGACY_UID).update({
+      experienceMode: "Simple",
+      modeSelected: true,
+      updatedAt: pastTime(500),
+    })
+  );
+
+  // Reject changing userId or unallowlisted fields on legacy profile update
+  await assertFails(
+    legacyDb.collection("users").doc(LEGACY_UID).update({
+      userId: BOB_UID,
+      updatedAt: pastTime(400),
+    })
+  );
+});
+
+test("Staff invites: owner creates/resets credentials, staff lists by email & claims aviary membership without privilege escalation", async () => {
+  await seedAviaryWithMembers([ALICE_UID]);
+  const ts = pastTime(10000);
+  const AVIARY_CODE = "AV-ALICE1";
+  const INVITE_ID = "AV-ALICE1_1234567890abcdef";
+  const SALT = "a1b2c3d4e5f60718";
+  const HASH = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("aviaries").doc(AVIARY_ID).update({
+      aviaryCode: AVIARY_CODE,
+      updatedAt: ts,
+    });
+    await db.collection("aviary_directory").doc(AVIARY_CODE).set({
+      aviaryCode: AVIARY_CODE,
+      aviaryId: AVIARY_ID,
+      aviaryName: "Emerald Canopy Aviary",
+      ownerId: ALICE_UID,
+      ownerName: "Alice",
+      memberUids: [ALICE_UID],
+      createdAt: ts,
+      updatedAt: ts,
+    });
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, { email: "bob@example.com" }).firestore();
+  const staffDb = testEnv.authenticatedContext(STAFF_UID, { email: "Sam@Example.com" }).firestore();
+
+  // Owner creates pending staff invite with email & salted password hash
+  await assertSucceeds(
+    aliceDb.collection("staff_invites").doc(INVITE_ID).set({
+      aviaryId: AVIARY_ID,
+      aviaryCode: AVIARY_CODE,
+      aviaryName: "Emerald Canopy Aviary",
+      ownerId: ALICE_UID,
+      managerUids: [ALICE_UID],
+      displayName: "Sam Keeper",
+      email: "Sam@Example.com",
+      emailLower: "sam@example.com",
+      salt: SALT,
+      passwordHash: HASH,
+      role: "Staff",
+      canManageBirds: true,
+      canManageBreeding: true,
+      canManageHealth: true,
+      canManageFinance: false,
+      canManageTeam: false,
+      status: "Pending",
+      createdBy: ALICE_UID,
+      createdAt: pastTime(4000),
+      updatedAt: pastTime(4000),
+    })
+  );
+
+  // Owner can list via managerUids and reset password
+  await assertSucceeds(
+    aliceDb.collection("staff_invites").where("managerUids", "array-contains", ALICE_UID).get()
+  );
+  await assertSucceeds(
+    aliceDb.collection("staff_invites").doc(INVITE_ID).update({
+      salt: "ffeeddccbbaa9988",
+      passwordHash: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210",
+      updatedAt: pastTime(3000),
+    })
+  );
+
+  // Outsider Bob cannot create, list, reset password, or delete Alice's invites
+  await assertFails(
+    bobDb.collection("staff_invites").where("emailLower", "==", "sam@example.com").get()
+  );
+  await assertFails(
+    bobDb.collection("staff_invites").doc(INVITE_ID).update({
+      salt: "0000111122223333",
+      passwordHash: HASH,
+      updatedAt: pastTime(2500),
+    })
+  );
+  await assertFails(bobDb.collection("staff_invites").doc(INVITE_ID).delete());
+
+  // Staff lists invite using matching token email (case-insensitive via lower())
+  await assertSucceeds(
+    staffDb.collection("staff_invites").where("emailLower", "==", "sam@example.com").get()
+  );
+
+  // Staff cannot escalate role while claiming the invite
+  await assertFails(
+    staffDb.collection("staff_invites").doc(INVITE_ID).update({
+      status: "Active",
+      claimedByUid: STAFF_UID,
+      claimedByEmail: "Sam@Example.com",
+      role: "Admin",
+      updatedAt: pastTime(2000),
+    })
+  );
+
+  // Staff claims invite legitimately
+  await assertSucceeds(
+    staffDb.collection("staff_invites").doc(INVITE_ID).update({
+      status: "Active",
+      claimedByUid: STAFF_UID,
+      claimedByEmail: "Sam@Example.com",
+      updatedAt: pastTime(2000),
+    })
+  );
+
+  // Staff cannot escalate role to Admin when creating their member doc
+  await assertFails(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("members").doc(STAFF_UID).set({
+      aviaryId: AVIARY_ID,
+      userId: STAFF_UID,
+      memberUids: [ALICE_UID, STAFF_UID],
+      displayName: "Sam Keeper",
+      email: "Sam@Example.com",
+      role: "Admin",
+      canManageBirds: true,
+      canManageBreeding: true,
+      canManageHealth: true,
+      canManageFinance: true,
+      canManageTeam: true,
+      inviteId: INVITE_ID,
+      createdBy: STAFF_UID,
+      createdAt: pastTime(1500),
+      updatedAt: pastTime(1500),
+    })
+  );
+
+  // Staff creates own member doc matching claimed invite, then adds self to aviary & directory
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("members").doc(STAFF_UID).set({
+      aviaryId: AVIARY_ID,
+      userId: STAFF_UID,
+      memberUids: [ALICE_UID, STAFF_UID],
+      displayName: "Sam Keeper",
+      email: "Sam@Example.com",
+      role: "Staff",
+      canManageBirds: true,
+      canManageBreeding: true,
+      canManageHealth: true,
+      canManageFinance: false,
+      canManageTeam: false,
+      inviteId: INVITE_ID,
+      createdBy: STAFF_UID,
+      createdAt: pastTime(1500),
+      updatedAt: pastTime(1500),
+    })
+  );
+
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).update({
+      memberUids: [ALICE_UID, STAFF_UID],
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  await assertSucceeds(
+    staffDb.collection("aviary_directory").doc(AVIARY_CODE).update({
+      memberUids: [ALICE_UID, STAFF_UID],
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Staff can now read birds scoped by their membership, and owner can revoke the invite
+  await assertSucceeds(
+    staffDb.collection("aviaries").doc(AVIARY_ID).collection("birds")
+      .where("memberUids", "array-contains", STAFF_UID).get()
+  );
+  await assertSucceeds(aliceDb.collection("staff_invites").doc(INVITE_ID).delete());
+});
+
+
 

@@ -338,6 +338,7 @@ private fun AvibreedWorkspaceShell(
 
     var breedingInitialTab by remember { mutableIntStateOf(0) }
     var breedingTabSeq by remember { mutableIntStateOf(0) }
+    var isSavingMode by remember { mutableStateOf(false) }
 
     val backstack = remember { mutableStateListOf<AppDestination>(AppDestination.Dashboard) }
     val currentDest = backstack.lastOrNull() ?: if (isSimpleMode) AppDestination.Birds else AppDestination.Dashboard
@@ -472,10 +473,21 @@ private fun AvibreedWorkspaceShell(
                             if (data.userProfile != null && !data.userProfile.modeSelected) {
                                 ModeSelectionScreen(
                                     userName = data.userProfile.displayName,
+                                    isSavingMode = isSavingMode,
+                                    pendingStaffInvites = data.myPendingStaffInvites,
+                                    defaultEmail = data.userProfile.email,
                                     onSelectMode = { mode ->
-                                        vm.updateExperienceMode(mode)
-                                        switchTab(if (mode == "Simple") AppDestination.Birds else AppDestination.Dashboard)
-                                    }
+                                        if (!isSavingMode) {
+                                            isSavingMode = true
+                                            vm.updateExperienceMode(mode) { ok ->
+                                                isSavingMode = false
+                                                if (ok) {
+                                                    switchTab(if (mode == "Simple") AppDestination.Birds else AppDestination.Dashboard)
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onJoinAsStaff = vm::joinAviaryAsStaff,
                                 )
                             } else when (currentDest) {
                                 AppDestination.Dashboard -> DashboardScreen(
@@ -670,6 +682,11 @@ private fun AvibreedWorkspaceShell(
                                     onCreateAviary = vm::createNewAviary,
                                     onUpdateAviary = vm::updateActiveAviary,
                                     onSaveMember = vm::saveTeamMember,
+                                    onCreateStaffInvite = vm::createStaffInvite,
+                                    onResetStaffPassword = vm::resetStaffInvitePassword,
+                                    onRevokeStaffInvite = vm::revokeStaffInvite,
+                                    onJoinAsStaff = vm::joinAviaryAsStaff,
+                                    onSyncTeamAccess = vm::syncTeamAccess,
                                 )
                                 AppDestination.Profile,
                                 AppDestination.Settings -> ProfileAndSettingsScreen(
@@ -677,9 +694,10 @@ private fun AvibreedWorkspaceShell(
                                     onBack = { navigateBack() },
                                     onSelectThemeMode = vm::updateThemeMode,
                                     onSelectExperienceMode = { mode ->
-                                        vm.updateExperienceMode(mode)
-                                        if (mode == "Simple") {
-                                            switchTab(AppDestination.Birds)
+                                        vm.updateExperienceMode(mode) { ok ->
+                                            if (ok && mode == "Simple") {
+                                                switchTab(AppDestination.Birds)
+                                            }
                                         }
                                     },
                                     onUpdatePreferences = { cur, metric, notif ->
@@ -688,6 +706,7 @@ private fun AvibreedWorkspaceShell(
                                     onUpdateProfileDetails = vm::updateUserProfileDetails,
                                     onSwitchAviary = vm::switchAviary,
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
+                                    onJoinAsStaff = vm::joinAviaryAsStaff,
                                     onSaveAlarm = vm::saveAlarm,
                                     onToggleAlarm = vm::toggleAlarm,
                                     onDeleteAlarm = vm::deleteAlarm,

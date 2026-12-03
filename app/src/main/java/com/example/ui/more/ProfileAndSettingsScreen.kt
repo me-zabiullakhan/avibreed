@@ -80,11 +80,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.data.model.AviaryAlarm
+import com.example.data.model.StaffInvite
 import com.example.domain.BreedingAnalytics
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Tune
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.FormDialog
+import com.example.ui.components.JoinAviaryAsStaffDialog
 import com.example.ui.components.MinimalScreenHeader
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.dashboard.AccentSectionHeader
@@ -113,6 +116,13 @@ fun ProfileAndSettingsScreen(
     onUpdateProfileDetails: (String, String, String, String, String) -> Unit,
     onSwitchAviary: (String) -> Unit,
     onOpenTeam: () -> Unit,
+    onJoinAsStaff: (
+        aviaryCode: String,
+        email: String,
+        password: String,
+        preloadedInvite: StaffInvite?,
+        onDone: (Result<StaffInvite>) -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
     onSaveAlarm: (AviaryAlarm) -> Unit,
     onToggleAlarm: (AviaryAlarm, Boolean) -> Unit,
     onDeleteAlarm: (String) -> Unit,
@@ -139,6 +149,8 @@ fun ProfileAndSettingsScreen(
     var showPermissionsDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var showJoinStaffDialog by remember { mutableStateOf(false) }
+    var pendingInviteToJoin by remember { mutableStateOf<StaffInvite?>(null) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
     var updateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
@@ -595,6 +607,19 @@ fun ProfileAndSettingsScreen(
                             )
                             ProfileDivider()
                             ProfileActionRow(
+                                icon = Icons.Rounded.Key,
+                                badgeBg = Color(0xFFDCFCE7),
+                                badgeTint = Color(0xFF15803D),
+                                title = "Join owner aviary (Staff email & password)",
+                                trailingText = if (data.myPendingStaffInvites.isNotEmpty()) "${data.myPendingStaffInvites.size} invite" else "Enter code",
+                                testTag = "profile_join_staff_button",
+                                onClick = {
+                                    pendingInviteToJoin = data.myPendingStaffInvites.firstOrNull()
+                                    showJoinStaffDialog = true
+                                }
+                            )
+                            ProfileDivider()
+                            ProfileActionRow(
                                 icon = Icons.Rounded.HelpOutline,
                                 badgeBg = Color(0xFFFCE7F3),
                                 badgeTint = Color(0xFFBE185D),
@@ -933,6 +958,18 @@ fun ProfileAndSettingsScreen(
             dismissButton = {
                 TextButton(onClick = { showDeleteAccountDialog = false }) { Text("Cancel") }
             }
+        )
+    }
+
+    if (showJoinStaffDialog) {
+        JoinAviaryAsStaffDialog(
+            defaultEmail = profile?.email.orEmpty(),
+            preloadedInvite = pendingInviteToJoin,
+            onDismiss = {
+                showJoinStaffDialog = false
+                pendingInviteToJoin = null
+            },
+            onJoin = onJoinAsStaff
         )
     }
 }

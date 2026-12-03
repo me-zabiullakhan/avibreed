@@ -26,9 +26,14 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Button
@@ -43,6 +48,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,18 +61,23 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Aviary
+import com.example.data.model.StaffInvite
 import com.example.domain.BreedingAnalytics
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.AvibreedTopBar
+import com.example.ui.components.CreateStaffCredentialDialog
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.FormDialog
+import com.example.ui.components.JoinAviaryAsStaffDialog
 import com.example.ui.components.PhotoPickerRow
 import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.PillTone
+import com.example.ui.components.ResetStaffPasswordDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
@@ -255,10 +266,35 @@ fun TeamAndAviaryScreen(
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit,
     onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit,
     onSaveMember: (String, String, String, String, Map<String, Boolean>) -> Unit,
+    onCreateStaffInvite: (
+        displayName: String,
+        email: String,
+        password: String,
+        role: String,
+        perms: Map<String, Boolean>,
+        onDone: (Result<StaffInvite>) -> Unit,
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onResetStaffPassword: (
+        invite: StaffInvite,
+        newPassword: String,
+        onDone: (Result<Unit>) -> Unit,
+    ) -> Unit = { _, _, _ -> },
+    onRevokeStaffInvite: (StaffInvite) -> Unit = {},
+    onJoinAsStaff: (
+        aviaryCode: String,
+        email: String,
+        password: String,
+        preloadedInvite: StaffInvite?,
+        onDone: (Result<StaffInvite>) -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
+    onSyncTeamAccess: () -> Unit = {},
 ) {
     var showCreateAviary by remember { mutableStateOf(false) }
     var showEditAviary by remember { mutableStateOf(false) }
     var showAddMember by remember { mutableStateOf(false) }
+    var showJoinStaff by remember { mutableStateOf(false) }
+    var preloadedJoinInvite by remember { mutableStateOf<StaffInvite?>(null) }
+    var inviteForPasswordReset by remember { mutableStateOf<StaffInvite?>(null) }
     val aviary = data.activeAviary
 
     Scaffold(
@@ -270,6 +306,43 @@ fun TeamAndAviaryScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (data.myPendingStaffInvites.isNotEmpty()) {
+                    item {
+                        SectionHeader("Pending Staff Invites For You (${data.myPendingStaffInvites.size})")
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            data.myPendingStaffInvites.forEach { inv ->
+                                Card(
+                                    shape = MaterialTheme.shapes.medium,
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(inv.aviaryName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                "Role: ${inv.role} • Code: ${inv.aviaryCode}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Button(onClick = {
+                                            preloadedJoinInvite = inv
+                                            showJoinStaff = true
+                                        }) {
+                                            Text("Join")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item {
                     val clipboard = LocalClipboardManager.current
                     SectionHeader("My Aviaries", actionLabel = "+ New Aviary", onAction = { showCreateAviary = true })
@@ -313,17 +386,38 @@ fun TeamAndAviaryScreen(
                                 }
                             }
                         }
+                        OutlinedButton(
+                            onClick = {
+                                preloadedJoinInvite = null
+                                showJoinStaff = true
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("team_join_staff_button")
+                        ) {
+                            Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Join Another Aviary as Staff (Email & Password)")
+                        }
                     }
                 }
 
                 item {
                     SectionHeader(
                         "Team Roles & Access (${data.members.size})",
-                        actionLabel = if (data.canManageTeam) "+ Member" else null,
+                        actionLabel = if (data.canManageTeam) "+ Staff" else null,
                         onAction = if (data.canManageTeam) ({ showAddMember = true }) else null
                     )
+                    if (data.canManageTeam && data.members.size > 1) {
+                        OutlinedButton(
+                            onClick = onSyncTeamAccess,
+                            modifier = Modifier.fillMaxWidth().testTag("sync_team_access_button")
+                        ) {
+                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Sync Team Access Across Records")
+                        }
+                    }
                 }
-                items(data.members, key = { it.id }) { m ->
+                items(data.members, key = { "member_${it.id}" }) { m ->
                     Card(
                         shape = MaterialTheme.shapes.medium,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -335,11 +429,96 @@ fun TeamAndAviaryScreen(
                                 Text(m.displayName, style = MaterialTheme.typography.titleSmall)
                                 StatusPill(m.role, PillTone.PRIMARY)
                             }
-                            Text("${m.email.ifBlank { m.userId }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(m.email.ifBlank { m.userId }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
                                 "Perms: Birds=${m.canManageBirds}, Breeding=${m.canManageBreeding}, Health=${m.canManageHealth}, Finance=${m.canManageFinance}, Team=${m.canManageTeam}",
                                 style = MaterialTheme.typography.labelSmall
                             )
+                        }
+                    }
+                }
+
+                if (data.canManageTeam || data.staffInvites.isNotEmpty()) {
+                    item {
+                        SectionHeader(
+                            "Staff Email Credentials & Invites (${data.staffInvites.size})",
+                            actionLabel = if (data.canManageTeam) "+ Create Staff" else null,
+                            onAction = if (data.canManageTeam) ({ showAddMember = true }) else null
+                        )
+                    }
+                    if (data.staffInvites.isEmpty()) {
+                        item {
+                            Card(
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(Icons.Rounded.GroupAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        "No staff email accounts yet. Tap + Create Staff to set an email & password for your staff.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        items(data.staffInvites, key = { "invite_${it.id}" }) { inv ->
+                            val statusTone = when (inv.status) {
+                                "Active" -> PillTone.SUCCESS
+                                "Revoked" -> PillTone.ALERT
+                                else -> PillTone.WARNING
+                            }
+                            Card(
+                                shape = MaterialTheme.shapes.medium,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(inv.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            StatusPill(inv.role, PillTone.PRIMARY)
+                                            StatusPill(inv.status, statusTone)
+                                        }
+                                    }
+                                    Text(
+                                        "${inv.email} • Aviary Code: ${inv.aviaryCode}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (data.canManageTeam && inv.status != "Revoked") {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = { inviteForPasswordReset = inv },
+                                                modifier = Modifier.testTag("reset_password_${inv.id}")
+                                            ) {
+                                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Reset Password")
+                                            }
+                                            TextButton(
+                                                onClick = { onRevokeStaffInvite(inv) },
+                                                modifier = Modifier.testTag("revoke_invite_${inv.id}")
+                                            ) {
+                                                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Remove", color = MaterialTheme.colorScheme.error)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -391,30 +570,34 @@ fun TeamAndAviaryScreen(
     }
 
     if (showAddMember) {
-        var memberUid by remember { mutableStateOf("") }
-        var name by remember { mutableStateOf("") }
-        var email by remember { mutableStateOf("") }
-        var role by remember { mutableStateOf("Staff") }
-        FormDialog(
-            title = "Add / Update Team Member",
+        CreateStaffCredentialDialog(
+            aviaryCode = aviary?.aviaryCode.orEmpty(),
             onDismiss = { showAddMember = false },
-            saveEnabled = memberUid.isNotBlank() && name.isNotBlank(),
-            onSave = {
-                val perms = when (role) {
-                    "Owner", "Admin" -> mapOf("canManageBirds" to true, "canManageBreeding" to true, "canManageHealth" to true, "canManageFinance" to true, "canManageTeam" to true)
-                    "Manager" -> mapOf("canManageBirds" to true, "canManageBreeding" to true, "canManageHealth" to true, "canManageFinance" to true, "canManageTeam" to false)
-                    "Staff" -> mapOf("canManageBirds" to true, "canManageBreeding" to true, "canManageHealth" to true, "canManageFinance" to false, "canManageTeam" to false)
-                    else -> mapOf("canManageBirds" to false, "canManageBreeding" to false, "canManageHealth" to false, "canManageFinance" to false, "canManageTeam" to false)
-                }
-                onSaveMember(memberUid.trim(), name.trim(), email.trim(), role, perms)
-                showAddMember = false
+            onCreateInvite = onCreateStaffInvite,
+            onSaveByUid = onSaveMember
+        )
+    }
+
+    inviteForPasswordReset?.let { targetInvite ->
+        ResetStaffPasswordDialog(
+            invite = targetInvite,
+            onDismiss = { inviteForPasswordReset = null },
+            onSavePassword = { newPassword, onDone ->
+                onResetStaffPassword(targetInvite, newPassword, onDone)
             }
-        ) {
-            OutlinedTextField(value = memberUid, onValueChange = { memberUid = it }, label = { Text("User Firebase UID *") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Display Name *") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            DropdownSelector("Role", role, listOf("Owner", "Admin", "Manager", "Staff", "Viewer"), onSelect = { role = it })
-        }
+        )
+    }
+
+    if (showJoinStaff) {
+        JoinAviaryAsStaffDialog(
+            defaultEmail = data.userProfile?.email.orEmpty(),
+            preloadedInvite = preloadedJoinInvite,
+            onDismiss = {
+                showJoinStaff = false
+                preloadedJoinInvite = null
+            },
+            onJoin = onJoinAsStaff
+        )
     }
 }
 

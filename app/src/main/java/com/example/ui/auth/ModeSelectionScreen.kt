@@ -27,13 +27,16 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +53,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.model.StaffInvite
+import com.example.ui.components.JoinAviaryAsStaffDialog
 import com.example.ui.theme.HeroIndigoStart
 import com.example.ui.theme.HeroPlumEnd
 import com.example.ui.theme.LocalResolvedVisualTheme
@@ -60,9 +65,21 @@ import com.example.ui.theme.TileEmeraldStart
 @Composable
 fun ModeSelectionScreen(
     userName: String,
+    isSavingMode: Boolean = false,
+    pendingStaffInvites: List<StaffInvite> = emptyList(),
+    defaultEmail: String = "",
     onSelectMode: (String) -> Unit,
+    onJoinAsStaff: (
+        aviaryCode: String,
+        email: String,
+        password: String,
+        preloadedInvite: StaffInvite?,
+        onDone: (Result<StaffInvite>) -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
 ) {
     var chosenMode by remember { mutableStateOf("Simple") }
+    var showJoinStaffDialog by remember { mutableStateOf(false) }
+    var selectedInvite by remember { mutableStateOf<StaffInvite?>(null) }
     val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
 
     Box(
@@ -160,23 +177,105 @@ fun ModeSelectionScreen(
                 onClick = { chosenMode = "Advanced" }
             )
 
+            if (pendingStaffInvites.isNotEmpty()) {
+                pendingStaffInvites.forEach { inv ->
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Staff Invite: ${inv.aviaryName}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Role: ${inv.role} • Code: ${inv.aviaryCode}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Button(onClick = {
+                                selectedInvite = inv
+                                showJoinStaffDialog = true
+                            }) {
+                                Text("Join Now")
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(4.dp))
 
             Button(
                 onClick = { onSelectMode(chosenMode) },
+                enabled = !isSavingMode,
                 shape = RoundedCornerShape(16.dp),
                 contentPadding = PaddingValues(vertical = 15.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("mode_continue_button")
             ) {
-                Text(
-                    text = if (chosenMode == "Simple") "Start in Simplified Mode" else "Start in Advanced Mode",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                if (isSavingMode) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Saving mode...",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    Text(
+                        text = if (chosenMode == "Simple") "Start in Simplified Mode" else "Start in Advanced Mode",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    selectedInvite = pendingStaffInvites.firstOrNull()
+                    showJoinStaffDialog = true
+                },
+                enabled = !isSavingMode,
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(vertical = 13.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mode_join_staff_button")
+            ) {
+                Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Staff Member? Join Owner's Aviary", fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+
+    if (showJoinStaffDialog) {
+        JoinAviaryAsStaffDialog(
+            defaultEmail = defaultEmail,
+            preloadedInvite = selectedInvite,
+            onDismiss = {
+                showJoinStaffDialog = false
+                selectedInvite = null
+            },
+            onJoin = onJoinAsStaff
+        )
     }
 }
 

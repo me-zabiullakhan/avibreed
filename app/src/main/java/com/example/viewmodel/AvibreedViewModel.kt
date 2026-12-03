@@ -24,6 +24,7 @@ import com.example.data.model.NotificationItem
 import com.example.data.model.PetAnimal
 import com.example.data.model.Sale
 import com.example.data.model.Species
+import com.example.data.model.StaffInvite
 import com.example.data.model.Supplier
 import com.example.data.model.UiState
 import com.example.data.repository.AviaryCoreRepository
@@ -78,6 +79,7 @@ class AvibreedViewModel(
 
     private val backfilledAviaryIds = mutableSetOf<String>()
     private val reconciledTransferIds = mutableSetOf<String>()
+    private val syncedTeamKeys = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -190,14 +192,15 @@ class AvibreedViewModel(
                     opsRepo.observeExpenses(id, userId),
                 ) { arr -> arr }
 
+                val resolvedEmail = profile?.email?.takeIf { it.isNotBlank() } ?: Firebase.auth.currentUser?.email
                 val metaStreams = combine(
                     opsRepo.observeTasks(id, userId),
                     opsRepo.observeNotifications(id, userId),
                     coreRepo.observeActivityLogs(id, userId),
                     observeConsolidated(aviaries),
-                ) { tasks, notifications, logs, consolidated ->
-                    listOf(tasks, notifications, logs, consolidated)
-                }
+                    coreRepo.observeAviaryStaffInvites(id, userId),
+                    coreRepo.observePendingStaffInvitesForEmail(resolvedEmail),
+                ) { arr -> arr }
 
                 val communityStreams = combine(
                     communityRepo.observeAnimals(id, userId),
@@ -251,6 +254,10 @@ class AvibreedViewModel(
                     @Suppress("UNCHECKED_CAST")
                     val logs = meta[2] as List<com.example.data.model.ActivityLog>
                     val consolidated = meta[3] as ConsolidatedSummary
+                    @Suppress("UNCHECKED_CAST")
+                    val staffInvites = meta[4] as List<StaffInvite>
+                    @Suppress("UNCHECKED_CAST")
+                    val myPendingStaffInvites = meta[5] as List<StaffInvite>
 
                     @Suppress("UNCHECKED_CAST")
                     val animals = comm[0] as List<PetAnimal>
@@ -276,6 +283,16 @@ class AvibreedViewModel(
                             }
                         }
 
+                    val currentMember = members.firstOrNull { it.userId == userId }
+                    if (active.memberUids.size > 1 && (active.ownerId == userId || currentMember?.canManageTeam == true)) {
+                        val syncKey = "${active.id}:${active.memberUids.sorted().joinToString(",")}"
+                        if (syncedTeamKeys.add(syncKey)) {
+                            viewModelScope.launch {
+                                coreRepo.syncAllMemberUids(active)
+                            }
+                        }
+                    }
+
                     val metrics = BreedingAnalytics.computeDashboardMetrics(
                         birds = birds,
                         speciesList = species,
@@ -291,13 +308,14 @@ class AvibreedViewModel(
                         expenses = expenses,
                         tasks = tasks
                     )
-                    val currentMember = members.firstOrNull { it.userId == userId }
                     UiState.Success(
                         AviaryWorkspaceData(
                             userProfile = profile,
                             aviaries = aviaries,
                             activeAviary = active,
                             members = members,
+                            staffInvites = staffInvites,
+                            myPendingStaffInvites = myPendingStaffInvites,
                             currentMember = currentMember,
                             species = species.sortedBy { it.name },
                             birds = birds,
@@ -423,14 +441,18 @@ class AvibreedViewModel(
         }
     }
 
-    fun updateExperienceMode(mode: String) {
+    fun updateExperienceMode(mode: String, onComplete: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
             coreRepo.updateExperienceMode(mode)
                 .onSuccess {
                     val label = if (mode == "Simple") "Simplified Mode" else "Advanced Mode"
                     emitMessage("Switched to $label")
+                    onComplete(true)
                 }
-                .onFailure { emitMessage(it.toUserFriendlyMessage()) }
+                .onFailure {
+                    emitMessage(it.toUserFriendlyMessage())
+                    onComplete(false)
+                }
         }
     }
 
@@ -451,6 +473,75 @@ class AvibreedViewModel(
     fun saveTeamMember(uid: String, displayName: String, email: String, role: String, perms: Map<String, Boolean>) {
         runAction("Saved team member $displayName") { aviary, _ ->
             coreRepo.saveTeamMember(aviary, uid, displayName, email, role, perms)
+        }
+    }
+
+    fun createStaffInvite(
+        displayName: String,
+        email: String,
+        password: String,
+        role: String,
+        perms: Map<String, Boolean>,
+        onResult: (Result<StaffInvite>) -> Unit = {},
+    ) {
+        val aviary = activeAviary() ?: run {
+            val err = IllegalStateException("No active aviary selected.")
+            emitMessage(err.localizedMessage ?: "No active aviary.")
+            onResult(Result.failure(err))
+            return
+        }
+        viewModelScope.launch {
+            val res = coreRepo.createOrUpdateStaffInvite(aviary, displayName, email, password, role, perms)
+            res.onSuccess { invite ->
+                emitMessage("Created staff access for ${invite.email} (Code: ${invite.aviaryCode})")
+            }.onFailure { err ->
+                emitMessage(err.toUserFriendlyMessage())
+            }
+            onResult(res)
+        }
+    }
+
+    fun resetStaffInvitePassword(
+        invite: StaffInvite,
+        newPassword: String,
+        onResult: (Result<Unit>) -> Unit = {},
+    ) {
+        val aviary = activeAviary() ?: return
+        viewModelScope.launch {
+            val res = coreRepo.resetStaffInvitePassword(aviary, invite, newPassword)
+            res.onSuccess { emitMessage("Updated password for ${invite.email}") }
+                .onFailure { emitMessage(it.toUserFriendlyMessage()) }
+            onResult(res)
+        }
+    }
+
+    fun revokeStaffInvite(invite: StaffInvite) {
+        runAction("Removed staff invite for ${invite.email}") { aviary, _ ->
+            coreRepo.revokeStaffInvite(aviary, invite)
+        }
+    }
+
+    fun joinAviaryAsStaff(
+        aviaryCode: String,
+        email: String,
+        password: String,
+        preloadedInvite: StaffInvite? = null,
+        onResult: (Result<StaffInvite>) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val res = coreRepo.claimStaffInviteWithCredentials(aviaryCode, email, password, preloadedInvite)
+            res.onSuccess { invite ->
+                emitMessage("Joined ${invite.aviaryName} as ${invite.role}")
+            }.onFailure { err ->
+                emitMessage(err.toUserFriendlyMessage())
+            }
+            onResult(res)
+        }
+    }
+
+    fun syncTeamAccess() {
+        runAction("Synced team access across aviary records") { aviary, _ ->
+            coreRepo.syncAllMemberUids(aviary)
         }
     }
 

@@ -77,7 +77,7 @@ service cloud.firestore {
              data.preferredCurrency is string && data.preferredCurrency.size() >= 1 && data.preferredCurrency.size() <= 8 &&
              data.useMetricUnits is bool &&
              (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
-             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
              (!('activeAviaryId' in data) || (data.activeAviaryId is string && data.activeAviaryId.size() <= 128)) &&
              (!('dashboardWidgets' in data) || (data.dashboardWidgets is list && data.dashboardWidgets.size() <= 20)) &&
              (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
@@ -117,7 +117,46 @@ service cloud.firestore {
              (!('canManageBreeding' in data) || data.canManageBreeding is bool) &&
              (!('canManageHealth' in data) || data.canManageHealth is bool) &&
              (!('canManageFinance' in data) || data.canManageFinance is bool) &&
-             (!('canManageTeam' in data) || data.canManageTeam is bool);
+             (!('canManageTeam' in data) || data.canManageTeam is bool) &&
+             (!('inviteId' in data) || (data.inviteId is string && data.inviteId.size() <= 128));
+    }
+
+    function isValidStaffInvite(data) {
+      return isValidId(data.aviaryId) &&
+             data.aviaryCode is string && data.aviaryCode.matches('^[A-Z0-9\\-]{4,20}$') &&
+             data.aviaryName is string && data.aviaryName.size() >= 1 && data.aviaryName.size() <= 80 &&
+             isValidId(data.ownerId) &&
+             data.managerUids is list && data.managerUids.size() >= 1 && data.managerUids.size() <= 50 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+             data.emailLower is string && data.emailLower.size() >= 3 && data.emailLower.size() <= 120 &&
+             data.salt is string && data.salt.size() >= 8 && data.salt.size() <= 64 &&
+             data.passwordHash is string && data.passwordHash.size() >= 32 && data.passwordHash.size() <= 128 &&
+             data.role in ['Admin', 'Manager', 'Staff', 'Viewer'] &&
+             data.canManageBirds is bool &&
+             data.canManageBreeding is bool &&
+             data.canManageHealth is bool &&
+             data.canManageFinance is bool &&
+             data.canManageTeam is bool &&
+             data.status in ['Pending', 'Active', 'Revoked'] &&
+             isValidId(data.createdBy) &&
+             (!('claimedByUid' in data) || (data.claimedByUid is string && data.claimedByUid.size() <= 128)) &&
+             (!('claimedByEmail' in data) || (data.claimedByEmail is string && data.claimedByEmail.size() <= 120));
+    }
+
+    function hasValidClaimedInvite(aviaryId, data) {
+      return 'inviteId' in data &&
+             isValidId(data.inviteId) &&
+             exists(/databases/$(database)/documents/staff_invites/$(data.inviteId)) &&
+             get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.aviaryId == aviaryId &&
+             get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.claimedByUid == request.auth.uid &&
+             get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.status == 'Active' &&
+             data.role == get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.role &&
+             data.canManageBirds == get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.canManageBirds &&
+             data.canManageBreeding == get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.canManageBreeding &&
+             data.canManageHealth == get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.canManageHealth &&
+             data.canManageFinance == get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.canManageFinance &&
+             data.canManageTeam == get(/databases/$(database)/documents/staff_invites/$(data.inviteId)).data.canManageTeam;
     }
 
     function isValidSpecies(data) {
@@ -585,11 +624,67 @@ service cloud.firestore {
                        isValidUserProfile(incoming()) &&
                        request.auth.uid == userId &&
                        incoming().userId == existing().userId &&
-                       incoming().createdAt == existing().createdAt &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
                        isValidTimestamp(incoming().updatedAt) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // ==================== STAFF INVITES (OWNER CREDENTIALS) ====================
+
+    match /staff_invites/{inviteId} {
+      allow get: if isSignedIn() && isValidId(inviteId);
+      allow list: if isSignedIn() && (
+        request.auth.uid == existing().ownerId ||
+        request.auth.uid == existing().createdBy ||
+        request.auth.uid in existing().managerUids ||
+        ('email' in request.auth.token &&
+         request.auth.token.email is string &&
+         request.auth.token.email.lower() == existing().emailLower)
+      );
+
+      allow create: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidStaffInvite(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       request.auth.uid in incoming().managerUids &&
+                       incoming().status == 'Pending' &&
+                       isAviaryMember(incoming().aviaryId) &&
+                       canManageTeam(incoming().aviaryId) &&
+                       incoming().keys().hasAll(['aviaryId', 'aviaryCode', 'aviaryName', 'ownerId', 'managerUids', 'displayName', 'email', 'emailLower', 'salt', 'passwordHash', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['aviaryId', 'aviaryCode', 'aviaryName', 'ownerId', 'managerUids', 'displayName', 'email', 'emailLower', 'salt', 'passwordHash', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'status', 'claimedByUid', 'claimedByEmail', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt);
+
+      allow update: if isSignedIn() &&
+                       isValidId(inviteId) &&
+                       isValidStaffInvite(incoming()) &&
+                       incoming().aviaryId == existing().aviaryId &&
+                       incoming().aviaryCode == existing().aviaryCode &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdBy == existing().createdBy &&
+                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (canManageTeam(existing().aviaryId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['aviaryName', 'managerUids', 'displayName', 'email', 'emailLower', 'salt', 'passwordHash', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'status', 'claimedByUid', 'claimedByEmail', 'updatedAt'])) ||
+                         (existing().status == 'Pending' &&
+                          incoming().status == 'Active' &&
+                          incoming().claimedByUid == request.auth.uid &&
+                          incoming().emailLower == existing().emailLower &&
+                          incoming().salt == existing().salt &&
+                          incoming().passwordHash == existing().passwordHash &&
+                          incoming().role == existing().role &&
+                          incoming().canManageBirds == existing().canManageBirds &&
+                          incoming().canManageBreeding == existing().canManageBreeding &&
+                          incoming().canManageHealth == existing().canManageHealth &&
+                          incoming().canManageFinance == existing().canManageFinance &&
+                          incoming().canManageTeam == existing().canManageTeam &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'claimedByUid', 'claimedByEmail', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(inviteId) && canManageTeam(existing().aviaryId);
     }
 
     // ==================== AVIARY DIRECTORY ====================
@@ -619,8 +714,15 @@ service cloud.firestore {
                        incoming().ownerId == existing().ownerId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidTimestamp(incoming().updatedAt) &&
-                       (isAviaryOwner(existing().aviaryId) || canManageTeam(existing().aviaryId)) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['aviaryName', 'ownerName', 'memberUids', 'updatedAt']);
+                       (
+                         ((isAviaryOwner(existing().aviaryId) || canManageTeam(existing().aviaryId)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['aviaryName', 'ownerName', 'memberUids', 'updatedAt'])) ||
+                         (exists(memberDocPath(existing().aviaryId, request.auth.uid)) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() <= existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                       );
 
       allow delete: if isSignedIn() && isAviaryOwner(existing().aviaryId);
     }
@@ -748,8 +850,15 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        (!('aviaryCode' in existing()) || existing().aviaryCode == '' || incoming().aviaryCode == existing().aviaryCode) &&
                        isValidTimestamp(incoming().updatedAt) &&
-                       canManageTeam(aviaryId) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'name', 'address', 'contactPhone', 'contactEmail', 'logoPath', 'currencyCode', 'useMetricUnits', 'aviaryCode', 'updatedAt']);
+                       (
+                         (canManageTeam(aviaryId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'name', 'address', 'contactPhone', 'contactEmail', 'logoPath', 'currencyCode', 'useMetricUnits', 'aviaryCode', 'updatedAt'])) ||
+                         (exists(memberDocPath(aviaryId, request.auth.uid)) &&
+                          request.auth.uid in incoming().memberUids &&
+                          incoming().memberUids.hasAll(existing().memberUids) &&
+                          incoming().memberUids.size() <= existing().memberUids.size() + 1 &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']))
+                       );
 
       allow delete: if isSignedIn() && isValidId(aviaryId) && existing().ownerId == request.auth.uid;
 
@@ -766,10 +875,13 @@ service cloud.firestore {
                          incoming().createdBy == request.auth.uid &&
                          request.auth.uid in incoming().memberUids &&
                          incoming().keys().hasAll(['aviaryId', 'userId', 'memberUids', 'displayName', 'role', 'createdBy', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['aviaryId', 'userId', 'memberUids', 'displayName', 'email', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'userId', 'memberUids', 'displayName', 'email', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'inviteId', 'createdBy', 'createdAt', 'updatedAt']) &&
                          isValidTimestamp(incoming().createdAt) &&
                          isValidTimestamp(incoming().updatedAt) &&
-                         canManageTeam(aviaryId);
+                         (
+                           canManageTeam(aviaryId) ||
+                           (memberId == request.auth.uid && hasValidClaimedInvite(aviaryId, incoming()))
+                         );
 
         allow update: if isSignedIn() &&
                          isValidId(memberId) &&
@@ -779,8 +891,13 @@ service cloud.firestore {
                          incoming().createdBy == existing().createdBy &&
                          incoming().createdAt == existing().createdAt &&
                          isValidTimestamp(incoming().updatedAt) &&
-                         canManageTeam(aviaryId) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'displayName', 'email', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'updatedAt']);
+                         (
+                           (canManageTeam(aviaryId) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'displayName', 'email', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'inviteId', 'updatedAt'])) ||
+                           (memberId == request.auth.uid &&
+                            hasValidClaimedInvite(aviaryId, incoming()) &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'displayName', 'email', 'role', 'canManageBirds', 'canManageBreeding', 'canManageHealth', 'canManageFinance', 'canManageTeam', 'inviteId', 'updatedAt']))
+                         );
 
         allow delete: if isSignedIn() && isValidId(memberId) && canManageTeam(aviaryId) && memberId != get(aviaryDocPath(aviaryId)).data.ownerId;
       }

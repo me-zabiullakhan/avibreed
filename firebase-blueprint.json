@@ -63,11 +63,42 @@
         "canManageHealth": { "type": "boolean" },
         "canManageFinance": { "type": "boolean" },
         "canManageTeam": { "type": "boolean" },
+        "inviteId": { "type": "string" },
         "createdBy": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["aviaryId", "userId", "memberUids", "displayName", "role", "createdBy", "createdAt", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Owner-created staff invitation and hashed email/password credentials for joining an aviary.",
+      "type": "object",
+      "properties": {
+        "aviaryId": { "type": "string" },
+        "aviaryCode": { "type": "string" },
+        "aviaryName": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "managerUids": { "type": "array" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "emailLower": { "type": "string" },
+        "salt": { "type": "string" },
+        "passwordHash": { "type": "string" },
+        "role": { "type": "string", "enum": ["Admin", "Manager", "Staff", "Viewer"] },
+        "canManageBirds": { "type": "boolean" },
+        "canManageBreeding": { "type": "boolean" },
+        "canManageHealth": { "type": "boolean" },
+        "canManageFinance": { "type": "boolean" },
+        "canManageTeam": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Pending", "Active", "Revoked"] },
+        "claimedByUid": { "type": "string" },
+        "claimedByEmail": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["aviaryId", "aviaryCode", "aviaryName", "ownerId", "managerUids", "displayName", "email", "emailLower", "salt", "passwordHash", "role", "canManageBirds", "canManageBreeding", "canManageHealth", "canManageFinance", "canManageTeam", "status", "createdBy", "createdAt", "updatedAt"]
     },
     "Species": {
       "title": "Species",
@@ -685,6 +716,7 @@
   },
   "firestore": {
     "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User profile and preferences" },
+    "/staff_invites/{inviteId}": { "schema": { "$ref": "#/entities/StaffInvite" }, "description": "Owner-created staff access credentials and invites" },
     "/aviary_directory/{aviaryCode}": { "schema": { "$ref": "#/entities/AviaryDirectoryEntry" }, "description": "Unique aviary code lookup directory" },
     "/bird_transfers/{transferId}": { "schema": { "$ref": "#/entities/BirdTransferRequest" }, "description": "Cross-aviary bird transfer requests" },
     "/showcases/{showcaseId}": { "schema": { "$ref": "#/entities/AviaryShowcase" }, "description": "Shareable aviary showcases" },

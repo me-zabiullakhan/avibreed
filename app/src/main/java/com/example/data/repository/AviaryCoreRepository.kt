@@ -7,6 +7,7 @@ import com.example.data.model.AviaryMember
 import com.example.data.model.Bird
 import com.example.data.model.BirdTransferRequest
 import com.example.data.model.Species
+import com.example.data.model.StaffInvite
 import com.example.data.model.UserProfile
 import com.example.domain.BreedingAnalytics
 import com.google.firebase.Firebase
@@ -26,6 +27,8 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -217,7 +220,7 @@ class AviaryCoreRepository(
                     phoneNumber = user.phoneNumber.orEmpty(),
                     memberSince = monthYear,
                     emailVerified = user.isEmailVerified,
-                    photoUrl = user.photoUrl?.toString().orEmpty(),
+                    photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
                     activeAviaryId = activeAviaryId,
                     preferredCurrency = "USD",
                     useMetricUnits = true,
@@ -286,17 +289,39 @@ class AviaryCoreRepository(
     }
 
     suspend fun updateExperienceMode(mode: String): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+        val uid = user.uid
         val path = "users/$uid"
         return try {
             val normalized = if (mode == "Simple") "Simple" else "Advanced"
-            db.collection("users").document(uid).update(
-                mapOf(
-                    "experienceMode" to normalized,
-                    "modeSelected" to true,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val userRef = db.collection("users").document(uid)
+            val snap = userRef.get().await()
+            if (!snap.exists()) {
+                val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                val profile = UserProfile(
+                    userId = uid,
+                    displayName = user.displayName?.takeIf { it.isNotBlank() }
+                        ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                        ?: "Aviary Keeper",
+                    email = user.email.orEmpty(),
+                    memberSince = monthYear,
+                    emailVerified = user.isEmailVerified,
+                    photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
+                    preferredCurrency = "USD",
+                    useMetricUnits = true,
+                    experienceMode = normalized,
+                    modeSelected = true,
                 )
-            ).await()
+                userRef.set(profile.toCreateMap()).await()
+            } else {
+                userRef.update(
+                    mapOf(
+                        "experienceMode" to normalized,
+                        "modeSelected" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -602,7 +627,387 @@ class AviaryCoreRepository(
         }
     }
 
+    private fun generateSaltHex(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun staffInviteDocId(aviaryCode: String, emailLower: String): String {
+        val cleanCode = aviaryCode.trim().uppercase().replace(Regex("[^A-Z0-9\\-]"), "")
+        val emailHash = sha256Hex(emailLower.trim().lowercase(Locale.US)).take(16)
+        return "${cleanCode}_$emailHash"
+    }
+
+    fun observeAviaryStaffInvites(aviaryId: String, uid: String): Flow<List<StaffInvite>> = flow {
+        if (aviaryId.isBlank() || uid.isBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        emitAll(
+            db.collection("staff_invites")
+                .whereArrayContains("managerUids", uid)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(StaffInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.aviaryId == aviaryId && it.status != "Revoked" }
+                        .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    if (fsError != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(fsError, OperationType.LIST, "staff_invites")
+                    }
+                    emit(emptyList())
+                }
+        )
+    }
+
+    fun observePendingStaffInvitesForEmail(email: String?): Flow<List<StaffInvite>> = flow {
+        val cleanEmail = email?.trim()?.lowercase(Locale.US).orEmpty()
+        if (cleanEmail.isBlank()) {
+            emit(emptyList())
+            return@flow
+        }
+        val uid = auth.currentUser?.uid.orEmpty()
+        emitAll(
+            db.collection("staff_invites")
+                .whereEqualTo("emailLower", cleanEmail)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(StaffInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.status == "Pending" }
+                        .sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
+                }
+                .catch { error ->
+                    val fsError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (fsError == null && error is CancellationException) throw error
+                    if (fsError != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(fsError, OperationType.LIST, "staff_invites")
+                    }
+                    emit(emptyList())
+                }
+        )
+    }
+
+    suspend fun createOrUpdateStaffInvite(
+        aviary: Aviary,
+        displayName: String,
+        email: String,
+        password: String,
+        role: String,
+        permissions: Map<String, Boolean>,
+    ): Result<StaffInvite> {
+        val actorUid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Google Sign-In required."))
+        val emailClean = email.trim()
+        val emailLower = emailClean.lowercase(Locale.US)
+        val nameClean = displayName.trim()
+        if (nameClean.isEmpty()) return Result.failure(IllegalArgumentException("Staff display name is required."))
+        if (!emailClean.contains("@") || !emailClean.contains(".")) {
+            return Result.failure(IllegalArgumentException("Enter a valid staff email address."))
+        }
+        if (password.length < 6) {
+            return Result.failure(IllegalArgumentException("Password must be at least 6 characters."))
+        }
+        val normalizedRole = role.takeIf { it in listOf("Admin", "Manager", "Staff", "Viewer") } ?: "Staff"
+        val code = if (aviary.aviaryCode.isNotBlank()) aviary.aviaryCode.trim().uppercase()
+        else ensureAviaryCode(aviary).getOrElse { return Result.failure(it) }
+
+        val inviteId = staffInviteDocId(code, emailLower)
+        val docRef = db.collection("staff_invites").document(inviteId)
+        return try {
+            val salt = generateSaltHex()
+            val passwordHash = sha256Hex("$salt:$password")
+            val managerUids = listOf(aviary.ownerId, actorUid).filter { it.isNotBlank() }.distinct().take(50)
+            val canBirds = permissions["canManageBirds"] ?: true
+            val canBreeding = permissions["canManageBreeding"] ?: true
+            val canHealth = permissions["canManageHealth"] ?: true
+            val canFinance = permissions["canManageFinance"] ?: false
+            val canTeam = permissions["canManageTeam"] ?: false
+
+            val existing = docRef.get().await()
+            val invite = StaffInvite(
+                id = inviteId,
+                aviaryId = aviary.id,
+                aviaryCode = code,
+                aviaryName = aviary.name,
+                ownerId = aviary.ownerId,
+                managerUids = managerUids,
+                displayName = nameClean,
+                email = emailClean,
+                emailLower = emailLower,
+                salt = salt,
+                passwordHash = passwordHash,
+                role = normalizedRole,
+                canManageBirds = canBirds,
+                canManageBreeding = canBreeding,
+                canManageHealth = canHealth,
+                canManageFinance = canFinance,
+                canManageTeam = canTeam,
+                status = "Pending",
+                createdBy = existing.getString("createdBy")?.takeIf { it.isNotBlank() } ?: actorUid,
+            )
+
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "aviaryName" to aviary.name.trim().take(80),
+                        "managerUids" to managerUids,
+                        "displayName" to nameClean.take(80),
+                        "email" to emailClean.take(120),
+                        "emailLower" to emailLower.take(120),
+                        "salt" to salt,
+                        "passwordHash" to passwordHash,
+                        "role" to normalizedRole,
+                        "canManageBirds" to canBirds,
+                        "canManageBreeding" to canBreeding,
+                        "canManageHealth" to canHealth,
+                        "canManageFinance" to canFinance,
+                        "canManageTeam" to canTeam,
+                        "status" to "Pending",
+                        "claimedByUid" to "",
+                        "claimedByEmail" to "",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                docRef.set(invite.toCreateMap()).await()
+            }
+
+            appendActivityLog(aviary, "CREATE", "StaffInvite", inviteId, "Created staff access for $emailClean ($normalizedRole)")
+            Result.success(invite)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun resetStaffInvitePassword(
+        aviary: Aviary,
+        invite: StaffInvite,
+        newPassword: String,
+    ): Result<Unit> {
+        val actorUid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Google Sign-In required."))
+        if (newPassword.length < 6) {
+            return Result.failure(IllegalArgumentException("New password must be at least 6 characters."))
+        }
+        val docRef = db.collection("staff_invites").document(invite.id)
+        return try {
+            val salt = generateSaltHex()
+            val passwordHash = sha256Hex("$salt:$newPassword")
+            val managerUids = (invite.managerUids + actorUid + aviary.ownerId).filter { it.isNotBlank() }.distinct().take(50)
+            docRef.update(
+                mapOf(
+                    "managerUids" to managerUids,
+                    "salt" to salt,
+                    "passwordHash" to passwordHash,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            appendActivityLog(aviary, "UPDATE", "StaffInvite", invite.id, "Updated password for ${invite.email}")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun revokeStaffInvite(aviary: Aviary, invite: StaffInvite): Result<Unit> {
+        val path = "staff_invites/${invite.id}"
+        return try {
+            requireUserId()
+            db.document(path).delete().await()
+            appendActivityLog(aviary, "DELETE", "StaffInvite", invite.id, "Removed staff invite for ${invite.email}")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun claimStaffInviteWithCredentials(
+        aviaryCodeInput: String,
+        emailInput: String,
+        passwordInput: String,
+        preloadedInvite: StaffInvite? = null,
+    ): Result<StaffInvite> {
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Please sign in with Google first."))
+        val uid = user.uid
+        val emailLower = emailInput.trim().lowercase(Locale.US)
+        if (!emailLower.contains("@") || !emailLower.contains(".")) {
+            return Result.failure(IllegalArgumentException("Enter the staff email set by the owner."))
+        }
+        if (passwordInput.isBlank()) {
+            return Result.failure(IllegalArgumentException("Enter the staff password set by the owner."))
+        }
+
+        return try {
+            val resolvedInvite: StaffInvite? = when {
+                preloadedInvite != null -> {
+                    val snap = db.collection("staff_invites").document(preloadedInvite.id).get().await()
+                    if (snap.exists()) snap.toObject(StaffInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    else preloadedInvite
+                }
+                aviaryCodeInput.trim().isNotBlank() -> {
+                    val cleanCode = aviaryCodeInput.trim().uppercase()
+                    if (!cleanCode.matches(Regex("^[A-Z0-9\\-]{4,20}$"))) {
+                        return Result.failure(IllegalArgumentException("Enter a valid aviary code (e.g. AV-7K4M9Q)."))
+                    }
+                    val docId = staffInviteDocId(cleanCode, emailLower)
+                    val snap = db.collection("staff_invites").document(docId).get().await()
+                    if (snap.exists()) snap.toObject(StaffInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) else null
+                }
+                emailLower == user.email?.trim()?.lowercase(Locale.US) -> {
+                    val snap = db.collection("staff_invites").whereEqualTo("emailLower", emailLower).get().await()
+                    snap.toObjects(StaffInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .firstOrNull { it.status == "Pending" }
+                        ?: snap.toObjects(StaffInvite::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE).firstOrNull()
+                }
+                else -> {
+                    return Result.failure(IllegalArgumentException("Enter the Aviary Code provided by your aviary owner."))
+                }
+            }
+
+            val invite = resolvedInvite
+                ?: return Result.failure(IllegalStateException("No matching staff invite found. Check the Aviary Code and Staff Email."))
+            if (invite.emailLower != emailLower) {
+                return Result.failure(IllegalArgumentException("Staff email does not match this invitation."))
+            }
+            if (invite.status == "Revoked") {
+                return Result.failure(IllegalStateException("This staff invitation was revoked by the owner."))
+            }
+            if (invite.status == "Active" && invite.claimedByUid.isNotBlank() && invite.claimedByUid != uid) {
+                return Result.failure(IllegalStateException("This staff account is already linked to another user."))
+            }
+
+            val computedHash = sha256Hex("${invite.salt}:$passwordInput")
+            if (computedHash != invite.passwordHash) {
+                return Result.failure(IllegalArgumentException("Incorrect staff password. Check with your aviary owner."))
+            }
+
+            val inviteRef = db.collection("staff_invites").document(invite.id)
+            if (invite.status == "Pending") {
+                inviteRef.update(
+                    mapOf(
+                        "status" to "Active",
+                        "claimedByUid" to uid,
+                        "claimedByEmail" to (user.email ?: emailLower).take(120),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            val dirRef = db.collection("aviary_directory").document(invite.aviaryCode)
+            val dirEntry = runCatching {
+                dirRef.get().await().toObject(AviaryDirectoryEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            }.getOrNull()
+            val memberListForDoc = ((dirEntry?.memberUids.orEmpty()) + invite.ownerId + uid)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(50)
+
+            val memberRef = db.collection("aviaries").document(invite.aviaryId)
+                .collection("members").document(uid)
+            val memberSnap = memberRef.get().await()
+            if (memberSnap.exists()) {
+                memberRef.update(
+                    mapOf(
+                        "memberUids" to FieldValue.arrayUnion(uid),
+                        "displayName" to invite.displayName.ifBlank { user.displayName ?: "Staff" }.take(80),
+                        "email" to (user.email ?: invite.email).take(120),
+                        "role" to invite.role,
+                        "canManageBirds" to invite.canManageBirds,
+                        "canManageBreeding" to invite.canManageBreeding,
+                        "canManageHealth" to invite.canManageHealth,
+                        "canManageFinance" to invite.canManageFinance,
+                        "canManageTeam" to invite.canManageTeam,
+                        "inviteId" to invite.id,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val member = AviaryMember(
+                    aviaryId = invite.aviaryId,
+                    userId = uid,
+                    memberUids = memberListForDoc,
+                    displayName = invite.displayName.ifBlank { user.displayName ?: "Staff" },
+                    email = user.email?.takeIf { it.isNotBlank() } ?: invite.email,
+                    role = invite.role,
+                    canManageBirds = invite.canManageBirds,
+                    canManageBreeding = invite.canManageBreeding,
+                    canManageHealth = invite.canManageHealth,
+                    canManageFinance = invite.canManageFinance,
+                    canManageTeam = invite.canManageTeam,
+                    inviteId = invite.id,
+                    createdBy = uid
+                )
+                memberRef.set(member.toCreateMap()).await()
+            }
+
+            db.collection("aviaries").document(invite.aviaryId).update(
+                mapOf(
+                    "memberUids" to FieldValue.arrayUnion(uid),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            runCatching {
+                dirRef.update(
+                    mapOf(
+                        "memberUids" to FieldValue.arrayUnion(uid),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "activeAviaryId" to invite.aviaryId,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            Result.success(invite.copy(status = "Active", claimedByUid = uid))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "staff_invites/${preloadedInvite?.id ?: emailLower}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncAllMemberUids(aviary: Aviary): Result<Unit> {
+        return try {
+            requireUserId()
+            propagateMemberUids(aviary.id, aviary.memberUids)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "aviaries/${aviary.id}")
+            Result.failure(e)
+        }
+    }
+
     private suspend fun propagateMemberUids(aviaryId: String, memberUids: List<String>) {
+        val actorUid = auth.currentUser?.uid ?: return
+        val normalizedUids = (memberUids + actorUid).filter { it.isNotBlank() }.distinct().take(50)
         val collections = listOf(
             "members", "species", "birds", "animals", "breeding_pairs", "clutches", "eggs",
             "incubators", "chicks", "cages", "inventory", "suppliers", "health_records",
@@ -610,12 +1015,22 @@ class AviaryCoreRepository(
         )
         val aviaryRef = db.collection("aviaries").document(aviaryId)
         for (col in collections) {
-            val snap = aviaryRef.collection(col).get().await()
+            val snap = runCatching {
+                aviaryRef.collection(col)
+                    .whereArrayContains("memberUids", actorUid)
+                    .get()
+                    .await()
+            }.getOrNull() ?: continue
             if (snap.isEmpty) continue
-            snap.documents.chunked(400).forEach { chunk ->
+            val docsNeedingSync = snap.documents.filter { doc ->
+                @Suppress("UNCHECKED_CAST")
+                val current = (doc.get("memberUids") as? List<String>).orEmpty()
+                !current.containsAll(normalizedUids) || current.size != normalizedUids.size
+            }
+            docsNeedingSync.chunked(400).forEach { chunk ->
                 val batch = db.batch()
                 chunk.forEach { doc ->
-                    batch.update(doc.reference, mapOf("memberUids" to memberUids, "updatedAt" to FieldValue.serverTimestamp()))
+                    batch.update(doc.reference, mapOf("memberUids" to normalizedUids, "updatedAt" to FieldValue.serverTimestamp()))
                 }
                 batch.commit().await()
             }

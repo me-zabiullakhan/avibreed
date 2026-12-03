@@ -41,7 +41,7 @@ data class UserProfile(
         put("userId", userId)
         put("displayName", displayName.ifBlank { "Aviary Keeper" }.take(80))
         if (email.isNotBlank()) put("email", email.take(120))
-        if (photoUrl.isNotBlank()) put("photoUrl", photoUrl.take(500))
+        if (photoUrl.isNotBlank()) put("photoUrl", photoUrl.take(900))
         if (activeAviaryId.isNotBlank()) put("activeAviaryId", activeAviaryId.take(128))
         put("preferredCurrency", preferredCurrency.ifBlank { "USD" }.take(8))
         put("useMetricUnits", useMetricUnits)
@@ -119,6 +119,7 @@ data class AviaryMember(
     val canManageHealth: Boolean = true,
     val canManageFinance: Boolean = true,
     val canManageTeam: Boolean = true,
+    val inviteId: String = "",
     val createdBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
@@ -135,6 +136,60 @@ data class AviaryMember(
         put("canManageHealth", canManageHealth)
         put("canManageFinance", canManageFinance)
         put("canManageTeam", canManageTeam)
+        if (inviteId.isNotBlank()) put("inviteId", inviteId.take(128))
+        put("createdBy", createdBy)
+        put("createdAt", FieldValue.serverTimestamp())
+        put("updatedAt", FieldValue.serverTimestamp())
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class StaffInvite(
+    @DocumentId val id: String = "",
+    val aviaryId: String = "",
+    val aviaryCode: String = "",
+    val aviaryName: String = "",
+    val ownerId: String = "",
+    val managerUids: List<String> = emptyList(),
+    val displayName: String = "",
+    val email: String = "",
+    val emailLower: String = "",
+    val salt: String = "",
+    val passwordHash: String = "",
+    val role: String = "Staff",
+    val canManageBirds: Boolean = true,
+    val canManageBreeding: Boolean = true,
+    val canManageHealth: Boolean = true,
+    val canManageFinance: Boolean = false,
+    val canManageTeam: Boolean = false,
+    val status: String = "Pending",
+    val claimedByUid: String = "",
+    val claimedByEmail: String = "",
+    val createdBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    fun toCreateMap(): Map<String, Any> = buildMap {
+        put("aviaryId", aviaryId)
+        put("aviaryCode", aviaryCode.trim().uppercase().take(20))
+        put("aviaryName", aviaryName.trim().take(80))
+        put("ownerId", ownerId)
+        put("managerUids", managerUids.distinct().take(50))
+        put("displayName", displayName.trim().ifBlank { "Staff Member" }.take(80))
+        put("email", email.trim().take(120))
+        put("emailLower", emailLower.trim().lowercase().take(120))
+        put("salt", salt.take(64))
+        put("passwordHash", passwordHash.take(128))
+        put("role", role.takeIf { it in listOf("Admin", "Manager", "Staff", "Viewer") } ?: "Staff")
+        put("canManageBirds", canManageBirds)
+        put("canManageBreeding", canManageBreeding)
+        put("canManageHealth", canManageHealth)
+        put("canManageFinance", canManageFinance)
+        put("canManageTeam", canManageTeam)
+        put("status", status.takeIf { it in listOf("Pending", "Active", "Revoked") } ?: "Pending")
+        if (claimedByUid.isNotBlank()) put("claimedByUid", claimedByUid.take(128))
+        if (claimedByEmail.isNotBlank()) put("claimedByEmail", claimedByEmail.take(120))
         put("createdBy", createdBy)
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())

@@ -293,6 +293,13 @@ fun AuthScreen(
                             Text("Continue with Google", fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Staff members: sign in with Google, then enter the Staff Email & Password set by your aviary owner.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
