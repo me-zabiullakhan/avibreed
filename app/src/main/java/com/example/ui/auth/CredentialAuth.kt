@@ -1,6 +1,7 @@
 package com.example.ui.auth
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,13 +21,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Eco
-import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -121,7 +119,8 @@ object CredentialAuthManager {
             } else {
                 AuthResult.Error("Unsupported credential type returned.")
             }
-        } catch (_: GetCredentialCancellationException) {
+        } catch (e: GetCredentialCancellationException) {
+            Log.w("CredentialAuthManager", "Google Sign-In cancelled or credential flow aborted", e)
             AuthResult.Cancelled
         } catch (_: NoCredentialException) {
             AuthResult.Error("No Google account found on this device. Please add a Google account in device settings.")
@@ -147,14 +146,7 @@ fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
     onGoogleSignIn: () -> Unit,
-    onFirebaseUserSignedIn: (FirebaseUser) -> Unit = {},
 ) {
-    var selectedAuthMode by remember { mutableStateOf("Google") }
-    var formLoading by remember { mutableStateOf(false) }
-    var inlineStatus by remember { mutableStateOf<String?>(null) }
-    var inlineIsError by remember { mutableStateOf(false) }
-    val effectiveLoading = isLoading || formLoading
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -220,167 +212,85 @@ fun AuthScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Manage birds, Jumbo & Indian pet species, companion animals, pairs, AI checklists, showcase sharing & live weather.",
+                        text = "Manage birds, breeding pairs, clutches, chicks, showcase sharing, and live aviary weather.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(16.dp))
 
-                    // Segmented Authentication Mode Selector: Google / Email / Mobile
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        listOf(
-                            Triple("Google", "Google", Icons.Rounded.AccountCircle),
-                            Triple("Email", "Email", Icons.Rounded.Email),
-                            Triple("Mobile", "Mobile OTP", Icons.Rounded.Phone)
-                        ).forEach { (mode, label, icon) ->
-                            val selected = selectedAuthMode == mode
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) MaterialTheme.colorScheme.surface else androidx.compose.ui.graphics.Color.Transparent,
-                                shadowElevation = if (selected) 2.dp else 0.dp,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        selectedAuthMode = mode
-                                        inlineStatus = null
-                                    }
-                                    .testTag("auth_mode_${mode.lowercase()}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-
-                    val bannerMessage = inlineStatus ?: errorMessage
-                    val bannerIsError = if (inlineStatus != null) inlineIsError else !errorMessage.isNullOrBlank()
-                    if (!bannerMessage.isNullOrBlank()) {
+                    if (!errorMessage.isNullOrBlank()) {
                         Surface(
-                            color = if (bannerIsError) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+                            color = MaterialTheme.colorScheme.errorContainer,
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = bannerMessage,
+                                text = errorMessage,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (bannerIsError) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.padding(12.dp)
                             )
                         }
                         Spacer(Modifier.height(12.dp))
                     }
 
-                    when (selectedAuthMode) {
-                        "Email" -> {
-                            EmailPasswordAuthForm(
-                                isLoading = effectiveLoading,
-                                onLoadingChange = { formLoading = it },
-                                onStatusMessage = { msg, isErr ->
-                                    inlineStatus = msg
-                                    inlineIsError = isErr
-                                },
-                                onSignedIn = onFirebaseUserSignedIn
+                    val highlights = listOf(
+                        "17 Indian & exotic pet birds (incl. Jumbo Finch) with pedigree tracking",
+                        "Live local weather, AQI alerts, AI checklists & custom alarms",
+                        "QR Bird ID Cards, Showcase sharing & Cloud Firestore sync"
+                    )
+                    highlights.forEach { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = item,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        "Mobile" -> {
-                            PhoneOtpAuthForm(
-                                isLoading = effectiveLoading,
-                                onLoadingChange = { formLoading = it },
-                                onStatusMessage = { msg, isErr ->
-                                    inlineStatus = msg
-                                    inlineIsError = isErr
-                                },
-                                onSignedIn = onFirebaseUserSignedIn
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = onGoogleSignIn,
+                        enabled = !isLoading,
+                        shape = MaterialTheme.shapes.medium,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("google_sign_in_button")
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp)
                             )
-                        }
-                        else -> {
-                            val highlights = listOf(
-                                "17 Indian & exotic pet birds (incl. Jumbo Finch) + 9 animal species",
-                                "Live local weather, AQI alerts, AI checklists & custom alarms",
-                                "QR Bird ID Cards, Showcase sharing & Cloud Firestore sync"
+                            Spacer(Modifier.width(10.dp))
+                            Text("Signing in...", fontWeight = FontWeight.SemiBold)
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
                             )
-                            highlights.forEach { item ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.secondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        text = item,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(18.dp))
-                            Button(
-                                onClick = onGoogleSignIn,
-                                enabled = !effectiveLoading,
-                                shape = MaterialTheme.shapes.medium,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(54.dp)
-                                    .testTag("google_sign_in_button")
-                            ) {
-                                if (effectiveLoading) {
-                                    CircularProgressIndicator(
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text("Signing in...", fontWeight = FontWeight.SemiBold)
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AccountCircle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text("Continue with Google", fontWeight = FontWeight.SemiBold)
-                                }
-                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text("Continue with Google", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

@@ -74,7 +74,6 @@ import com.example.data.repository.toUserFriendlyMessage
 import com.example.ui.auth.AuthResult
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.CredentialAuthManager
-import com.example.ui.auth.EmailVerificationGateScreen
 import com.example.ui.auth.ModeSelectionScreen
 import com.example.ui.birds.AnimalsScreen
 import com.example.ui.birds.BirdDetailScreen
@@ -109,7 +108,6 @@ import com.example.viewmodel.AviaryWorkspaceData
 import com.example.viewmodel.AvibreedViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
-import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -192,7 +190,6 @@ fun AvibreedRoot() {
 
     val scope = rememberCoroutineScope()
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
-    var emailVerifiedTick by remember { mutableIntStateOf(0) }
     var authChecked by remember { mutableStateOf(false) }
     var signInLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
@@ -219,13 +216,9 @@ fun AvibreedRoot() {
         authChecked = true
     }
 
-    LaunchedEffect(currentUser?.uid, currentUser?.isEmailVerified, emailVerifiedTick) {
+    LaunchedEffect(currentUser?.uid) {
         val user = currentUser
-        val needsEmailVerif = user != null &&
-            !user.isEmailVerified &&
-            user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } &&
-            !user.email.isNullOrBlank()
-        if (user != null && !needsEmailVerif && aviaryProvisionedUid != user.uid) {
+        if (user != null && aviaryProvisionedUid != user.uid) {
             provisioningError = null
             val db = FirestoreProvider.getDatabase(context)
             val coreRepo = AviaryCoreRepository(db)
@@ -241,12 +234,6 @@ fun AvibreedRoot() {
             color = MaterialTheme.colorScheme.background
         ) {
             val user = currentUser
-            val needsEmailVerification = remember(user, emailVerifiedTick) {
-                user != null &&
-                    !user.isEmailVerified &&
-                    user.providerData.any { it.providerId == EmailAuthProvider.PROVIDER_ID } &&
-                    !user.email.isNullOrBlank()
-            }
             when {
                 !authChecked -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -268,31 +255,8 @@ fun AvibreedRoot() {
                                 }
                                 signInLoading = false
                             }
-                        },
-                        onFirebaseUserSignedIn = { signedUser ->
-                            currentUser = signedUser
-                            authError = null
                         }
                     )
-                }
-                needsEmailVerification -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        EmailVerificationGateScreen(
-                            email = user.email.orEmpty(),
-                            onVerified = { refreshed ->
-                                currentUser = refreshed
-                                emailVerifiedTick++
-                            },
-                            onSignOut = {
-                                scope.launch {
-                                    CredentialAuthManager.signOut(context)
-                                    currentUser = null
-                                    aviaryProvisionedUid = null
-                                    activeThemeMode = "White"
-                                }
-                            }
-                        )
-                    }
                 }
                 provisioningError != null -> {
                     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {

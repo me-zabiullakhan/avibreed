@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
@@ -140,7 +139,6 @@ fun ProfileAndSettingsScreen(
     var showPermissionsDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
-    var passwordResetStatus by remember { mutableStateOf<String?>(null) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
     var updateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
@@ -149,7 +147,7 @@ fun ProfileAndSettingsScreen(
 
     LaunchedEffect(Unit) {
         isCheckingForUpdate = true
-        updateInfo = ApkUpdateManager.checkForUpdate(context)
+        updateInfo = runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()
         isCheckingForUpdate = false
     }
 
@@ -587,32 +585,6 @@ fun ProfileAndSettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
-                            ProfileActionRow(
-                                icon = Icons.Rounded.LockReset,
-                                badgeBg = Color(0xFFE0F2FE),
-                                badgeTint = Color(0xFF0369A1),
-                                title = "Reset / change password",
-                                trailingText = if (passwordResetStatus != null) "Sent" else null,
-                                onClick = {
-                                    val email = Firebase.auth.currentUser?.email ?: profile?.email.orEmpty()
-                                    if (email.isBlank()) {
-                                        passwordResetStatus = "No email address linked to this account."
-                                    } else {
-                                        Firebase.auth.sendPasswordResetEmail(email)
-                                            .addOnSuccessListener { passwordResetStatus = "Password reset link sent to $email" }
-                                            .addOnFailureListener { passwordResetStatus = it.localizedMessage ?: "Failed to send reset link" }
-                                    }
-                                }
-                            )
-                            if (passwordResetStatus != null) {
-                                Text(
-                                    text = passwordResetStatus.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(start = 58.dp, end = 16.dp, bottom = 8.dp)
-                                )
-                            }
-                            ProfileDivider()
                             ProfileActionRow(
                                 icon = Icons.Rounded.Group,
                                 badgeBg = Color(0xFFEDE9FE),
