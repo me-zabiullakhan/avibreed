@@ -699,25 +699,29 @@ test("AviaryDirectory, Selected-Aviary Showcase, and Cross-Aviary Bird Transfers
   );
 });
 
-test("User profile mode selection: succeeds for both fresh and legacy (no createdAt) profiles", async () => {
+test("User profile registration & mode selection: succeeds for fresh registration and legacy profiles missing fields", async () => {
+  const FRESH_UID = "fresh_owner_1";
   const LEGACY_UID = "legacy_user_1";
   const ts = pastTime(10000);
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
+    // Simulate a legacy profile missing userId, createdAt, preferredCurrency, and useMetricUnits
     await db.collection("users").doc(LEGACY_UID).set({
-      userId: LEGACY_UID,
       displayName: "ZABIULLA KHAN",
-      preferredCurrency: "USD",
-      useMetricUnits: true,
       updatedAt: ts,
     });
   });
 
+  // 1. Legacy profile repairs missing fields and updates experienceMode + modeSelected
   const legacyDb = testEnv.authenticatedContext(LEGACY_UID).firestore();
   await assertSucceeds(
     legacyDb.collection("users").doc(LEGACY_UID).update({
+      userId: LEGACY_UID,
+      preferredCurrency: "USD",
+      useMetricUnits: true,
       experienceMode: "Simple",
       modeSelected: true,
+      createdAt: pastTime(500),
       updatedAt: pastTime(500),
     })
   );
@@ -727,6 +731,83 @@ test("User profile mode selection: succeeds for both fresh and legacy (no create
     legacyDb.collection("users").doc(LEGACY_UID).update({
       userId: BOB_UID,
       updatedAt: pastTime(400),
+    })
+  );
+
+  // 2. Fresh user registration: create default aviary, directory, owner member, species, profile, then select mode
+  const freshDb = testEnv.authenticatedContext(FRESH_UID, { email: "newowner@example.com" }).firestore();
+  const FRESH_AVIARY = "av_fresh_1";
+  await assertSucceeds(
+    freshDb.collection("aviaries").doc(FRESH_AVIARY).set({
+      ownerId: FRESH_UID,
+      memberUids: [FRESH_UID],
+      name: "New Aviary",
+      contactEmail: "newowner@example.com",
+      currencyCode: "USD",
+      useMetricUnits: true,
+      aviaryCode: "AV-FRSH01",
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertSucceeds(
+    freshDb.collection("aviary_directory").doc("AV-FRSH01").set({
+      aviaryCode: "AV-FRSH01",
+      aviaryId: FRESH_AVIARY,
+      aviaryName: "New Aviary",
+      ownerId: FRESH_UID,
+      ownerName: "New Owner",
+      memberUids: [FRESH_UID],
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertSucceeds(
+    freshDb.collection("aviaries").doc(FRESH_AVIARY).collection("members").doc(FRESH_UID).set({
+      aviaryId: FRESH_AVIARY,
+      userId: FRESH_UID,
+      memberUids: [FRESH_UID],
+      displayName: "New Owner",
+      email: "newowner@example.com",
+      role: "Owner",
+      createdBy: FRESH_UID,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertSucceeds(
+    freshDb.collection("aviaries").doc(FRESH_AVIARY).collection("species").doc("sp_zebra_finch").set({
+      aviaryId: FRESH_AVIARY,
+      memberUids: [FRESH_UID],
+      name: "Zebra Finch",
+      incubationDays: 14,
+      typicalClutchMin: 4,
+      typicalClutchMax: 6,
+      predefined: true,
+      createdBy: FRESH_UID,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertSucceeds(
+    freshDb.collection("users").doc(FRESH_UID).set({
+      userId: FRESH_UID,
+      displayName: "New Owner",
+      email: "newowner@example.com",
+      activeAviaryId: FRESH_AVIARY,
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      experienceMode: "Advanced",
+      modeSelected: false,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(2000),
+    })
+  );
+  await assertSucceeds(
+    freshDb.collection("users").doc(FRESH_UID).update({
+      experienceMode: "Simple",
+      modeSelected: true,
+      updatedAt: pastTime(1000),
     })
   );
 });

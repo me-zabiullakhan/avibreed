@@ -30,9 +30,12 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -41,6 +44,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +69,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.UiState
@@ -102,6 +109,8 @@ import com.example.ui.theme.LocalResolvedVisualTheme
 import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.SunsetHeroEnd
 import com.example.ui.theme.SunsetHeroStart
+import com.example.util.ApkUpdateInfo
+import com.example.util.ApkUpdateManager
 import com.example.util.NotificationHelper
 import com.example.util.configureAppCheck
 import com.example.viewmodel.AviaryWorkspaceData
@@ -112,6 +121,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.launch
+import java.io.File
 
 sealed interface AppDestination {
     data object Dashboard : AppDestination
@@ -197,6 +207,15 @@ fun AvibreedRoot() {
     var provisioningError by remember { mutableStateOf<String?>(null) }
     var activeThemeMode by remember { mutableStateOf("White") }
 
+    var startupUpdateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
+    var updateDialogDismissed by remember { mutableStateOf(false) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgressPct by remember { mutableStateOf<Int?>(null) }
+    var updateDialogError by remember { mutableStateOf<String?>(null) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
+    var waitingForInstallPermission by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
@@ -209,7 +228,26 @@ fun AvibreedRoot() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    DisposableEffect(lifecycleOwner, waitingForInstallPermission, downloadedApkFile) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && waitingForInstallPermission) {
+                val apk = downloadedApkFile
+                if (apk != null && apk.exists() && ApkUpdateManager.canInstallPackages(context)) {
+                    waitingForInstallPermission = false
+                    updateDialogError = null
+                    runCatching { ApkUpdateManager.installUpdate(context, apk) }
+                        .onFailure { updateDialogError = "Could not open package installer." }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(Unit) {
+        launch {
+            startupUpdateInfo = runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()
+        }
         if (currentUser == null) {
             currentUser = CredentialAuthManager.attemptAutoSignIn(context)
         }
@@ -306,8 +344,184 @@ fun AvibreedRoot() {
                     }
                 }
             }
+
+            val update = startupUpdateInfo
+            if (update != null && !updateDialogDismissed) {
+                StartupApkUpdateDialog(
+                    update = update,
+                    isDownloading = isDownloadingUpdate,
+                    progressPct = downloadProgressPct,
+                    errorMessage = updateDialogError,
+                    hasDownloadedApk = downloadedApkFile?.exists() == true,
+                    onUpdateNow = {
+                        if (!isDownloadingUpdate) {
+                            scope.launch {
+                                updateDialogError = null
+                                val cachedApk = downloadedApkFile
+                                val apk = if (cachedApk != null && cachedApk.exists()) {
+                                    cachedApk
+                                } else {
+                                    isDownloadingUpdate = true
+                                    downloadProgressPct = 0
+                                    val result = runCatching {
+                                        ApkUpdateManager.downloadUpdate(
+                                            context = context,
+                                            downloadUrl = update.downloadUrl,
+                                            onProgress = { pct -> downloadProgressPct = pct }
+                                        )
+                                    }.getOrNull()
+                                    isDownloadingUpdate = false
+                                    result?.also { downloadedApkFile = it }
+                                }
+                                if (apk == null) {
+                                    updateDialogError = "Download failed. Check your connection or open the release page."
+                                } else {
+                                    val launched = runCatching { ApkUpdateManager.installUpdate(context, apk) }.getOrElse { false }
+                                    if (!launched) {
+                                        waitingForInstallPermission = true
+                                        updateDialogError = "Enable \"Install unknown apps\" in Settings, then return to install."
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    onOpenReleasePage = {
+                        ApkUpdateManager.openReleasePage(context, update.releaseUrl)
+                    },
+                    onDismiss = {
+                        if (!isDownloadingUpdate) {
+                            updateDialogDismissed = true
+                        }
+                    }
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun StartupApkUpdateDialog(
+    update: ApkUpdateInfo,
+    isDownloading: Boolean,
+    progressPct: Int?,
+    errorMessage: String?,
+    hasDownloadedApk: Boolean,
+    onUpdateNow: () -> Unit,
+    onOpenReleasePage: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.SystemUpdate,
+                contentDescription = "App update available",
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = "Update Available",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                ) {
+                    Text(
+                        text = "New: v${update.versionName}  •  Installed: v${update.currentVersionName.ifBlank { "1.0" }}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                Text(
+                    text = "A newer AVIBREED release is available. Update now to get the latest fixes and features.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (update.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = update.releaseNotes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (isDownloading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (progressPct != null) {
+                            LinearProgressIndicator(
+                                progress = { (progressPct / 100f).coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = "Downloading APK... $progressPct%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(
+                                text = "Downloading APK...",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+                if (!errorMessage.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onUpdateNow,
+                enabled = !isDownloading,
+                modifier = Modifier.testTag("update_now_button")
+            ) {
+                Text(
+                    when {
+                        isDownloading -> "Downloading..."
+                        hasDownloadedApk -> "Install Update"
+                        else -> "Update Now"
+                    }
+                )
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (update.releaseUrl.isNotBlank() && !isDownloading) {
+                    TextButton(onClick = onOpenReleasePage) {
+                        Text("Release")
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    enabled = !isDownloading,
+                    modifier = Modifier.testTag("update_later_button")
+                ) {
+                    Text("Later")
+                }
+            }
+        },
+        modifier = Modifier.testTag("app_update_dialog")
+    )
 }
 
 @Composable

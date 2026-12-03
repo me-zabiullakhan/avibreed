@@ -192,7 +192,7 @@ class AvibreedViewModel(
                     opsRepo.observeExpenses(id, userId),
                 ) { arr -> arr }
 
-                val resolvedEmail = profile?.email?.takeIf { it.isNotBlank() } ?: Firebase.auth.currentUser?.email
+                val resolvedEmail = Firebase.auth.currentUser?.email
                 val metaStreams = combine(
                     opsRepo.observeTasks(id, userId),
                     opsRepo.observeNotifications(id, userId),

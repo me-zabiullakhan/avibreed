@@ -720,8 +720,14 @@ fun ProfileAndSettingsScreen(
                                             updateInfo!!.downloadUrl
                                         )
                                         if (apk != null) {
-                                            updateStatus = "Opening Android installer..."
-                                            ApkUpdateManager.installUpdate(context, apk)
+                                            val installed = runCatching {
+                                                ApkUpdateManager.installUpdate(context, apk)
+                                            }.getOrElse { false }
+                                            updateStatus = if (installed) {
+                                                "Opening Android installer..."
+                                            } else {
+                                                "Enable 'Install unknown apps' in Settings, then tap again."
+                                            }
                                         } else {
                                             updateStatus = "Download failed. Check your connection."
                                         }
