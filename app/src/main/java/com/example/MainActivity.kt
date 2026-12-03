@@ -108,6 +108,7 @@ import com.example.util.configureAppCheck
 import com.example.viewmodel.AviaryWorkspaceData
 import com.example.viewmodel.AvibreedViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
@@ -160,6 +161,35 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AvibreedRoot() {
     val context = LocalContext.current
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        AvibreedTheme(themeMode = "White") {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "Firebase configuration missing",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "The app cannot start because google-services.json was not included in this APK.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        }
+        return
+    }
+
     val scope = rememberCoroutineScope()
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
     var authChecked by remember { mutableStateOf(false) }
