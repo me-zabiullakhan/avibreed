@@ -295,6 +295,50 @@ fun AvibreedRoot() {
                                 }
                                 signInLoading = false
                             }
+                        },
+                        onEmailSignIn = { email, pass, onDone ->
+                            scope.launch {
+                                signInLoading = true
+                                authError = null
+                                val res = CredentialAuthManager.signInWithEmail(email, pass)
+                                when (res) {
+                                    is AuthResult.Success -> {
+                                        currentUser = res.user
+                                        onDone(Result.success(res.user))
+                                    }
+                                    AuthResult.Cancelled -> Unit
+                                    is AuthResult.Error -> {
+                                        authError = res.message
+                                        onDone(Result.failure(Exception(res.message)))
+                                    }
+                                }
+                                signInLoading = false
+                            }
+                        },
+                        onEmailSignUp = { name, email, pass, onDone ->
+                            scope.launch {
+                                signInLoading = true
+                                authError = null
+                                val res = CredentialAuthManager.signUpWithEmail(name, email, pass)
+                                when (res) {
+                                    is AuthResult.Success -> {
+                                        currentUser = res.user
+                                        onDone(Result.success(res.user))
+                                    }
+                                    AuthResult.Cancelled -> Unit
+                                    is AuthResult.Error -> {
+                                        authError = res.message
+                                        onDone(Result.failure(Exception(res.message)))
+                                    }
+                                }
+                                signInLoading = false
+                            }
+                        },
+                        onForgotPassword = { email, onDone ->
+                            scope.launch {
+                                val res = CredentialAuthManager.sendPasswordReset(email)
+                                onDone(res)
+                            }
                         }
                     )
                 }
