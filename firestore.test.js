@@ -1050,5 +1050,161 @@ test("Staff invites: owner creates/resets credentials, staff lists by email & cl
   await assertSucceeds(aliceDb.collection("staff_invites").doc(INVITE_ID).delete());
 });
 
+test("Legacy user profile repair: empty userId, missing modeSelected, oversized dashboardWidgets, and null createdAt untouched", async () => {
+  const LEGACY_UID = "legacy_user_zabi";
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("users").doc(LEGACY_UID).set({
+      userId: "",
+      displayName: "ZABIULLA KHAN",
+      email: "zabi@example.com",
+      phoneNumber: null,
+      dashboardWidgets: Array.from({ length: 25 }, (_, i) => `W_${i}`),
+      createdAt: null,
+      updatedAt: null,
+    });
+  });
+
+  const legacyDb = testEnv.authenticatedContext(LEGACY_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Repair update without touching createdAt succeeds
+  await assertSucceeds(
+    legacyDb.collection("users").doc(LEGACY_UID).update({
+      userId: LEGACY_UID,
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      modeSelected: true,
+      experienceMode: "Simple",
+      dashboardWidgets: ["KPI_OVERVIEW", "ATTENTION_ALERTS"],
+      updatedAt: pastTime(1000),
+    })
+  );
+
+  // Outsider still denied
+  await assertFails(
+    bobDb.collection("users").doc(LEGACY_UID).update({
+      experienceMode: "Advanced",
+      updatedAt: pastTime(500),
+    })
+  );
+});
+
+test("Brand-new Email/Password signup onboarding: aviary, directory, owner member, species, profile, and mode update", async () => {
+  const NEW_UID = "new_email_user_123";
+  const NEW_AVIARY_ID = "new_aviary_abc123";
+  const NEW_CODE = "AV-NEW998";
+  const newDb = testEnv.authenticatedContext(NEW_UID, { email: "newbreeder@example.com" }).firestore();
+  const ts = pastTime(5000);
+
+  // 1. Check profile & aviaries before provisioning
+  await assertSucceeds(newDb.collection("users").doc(NEW_UID).get());
+  await assertSucceeds(
+    newDb.collection("aviaries").where("memberUids", "array-contains", NEW_UID).get()
+  );
+
+  // 2. Create aviary
+  await assertSucceeds(
+    newDb.collection("aviaries").doc(NEW_AVIARY_ID).set({
+      ownerId: NEW_UID,
+      memberUids: [NEW_UID],
+      name: "New Aviary",
+      contactPhone: "+91 9876543210",
+      contactEmail: "newbreeder@example.com",
+      currencyCode: "USD",
+      useMetricUnits: true,
+      aviaryCode: NEW_CODE,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // 3. Create aviary_directory entry
+  await assertSucceeds(
+    newDb.collection("aviary_directory").doc(NEW_CODE).set({
+      aviaryCode: NEW_CODE,
+      aviaryId: NEW_AVIARY_ID,
+      aviaryName: "New Aviary",
+      ownerId: NEW_UID,
+      ownerName: "New Breeder",
+      memberUids: [NEW_UID],
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // 4. Create owner member record
+  await assertSucceeds(
+    newDb.collection("aviaries").doc(NEW_AVIARY_ID).collection("members").doc(NEW_UID).set({
+      aviaryId: NEW_AVIARY_ID,
+      userId: NEW_UID,
+      memberUids: [NEW_UID],
+      displayName: "New Breeder",
+      email: "newbreeder@example.com",
+      role: "Owner",
+      canManageBirds: true,
+      canManageBreeding: true,
+      canManageHealth: true,
+      canManageFinance: true,
+      canManageTeam: true,
+      createdBy: NEW_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // 5. Seed species
+  await assertSucceeds(
+    newDb.collection("aviaries").doc(NEW_AVIARY_ID).collection("species").doc("sp_budgie").set({
+      aviaryId: NEW_AVIARY_ID,
+      memberUids: [NEW_UID],
+      name: "Budgerigar",
+      incubationDays: 18,
+      typicalClutchMin: 4,
+      typicalClutchMax: 6,
+      breedingMaturityMonths: 10,
+      mutations: [],
+      varieties: [],
+      category: "Parrots & Parakeets",
+      animalClass: "Bird",
+      predefined: true,
+      createdBy: NEW_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // 6. Create new user profile with modeSelected=false
+  await assertSucceeds(
+    newDb.collection("users").doc(NEW_UID).set({
+      userId: NEW_UID,
+      displayName: "New Breeder",
+      email: "newbreeder@example.com",
+      activeAviaryId: NEW_AVIARY_ID,
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      dashboardWidgets: ["KPI_OVERVIEW", "ATTENTION_ALERTS"],
+      notificationsEnabled: true,
+      themeMode: "White",
+      phoneNumber: "+91 9876543210",
+      memberSince: "DEC 2026",
+      preferredLanguage: "English",
+      emailVerified: false,
+      experienceMode: "Advanced",
+      modeSelected: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // 7. Complete ModeSelectionScreen -> Advanced mode
+  await assertSucceeds(
+    newDb.collection("users").doc(NEW_UID).update({
+      experienceMode: "Advanced",
+      modeSelected: true,
+      updatedAt: pastTime(1000),
+    })
+  );
+});
+
 
 

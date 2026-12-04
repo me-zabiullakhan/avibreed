@@ -14,11 +14,14 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -40,6 +43,20 @@ class AviaryCoreRepository(
 ) {
     private fun requireUserId(): String =
         auth.currentUser?.uid ?: throw IllegalStateException("Sign in required.")
+
+    private suspend fun DocumentReference.getServerFirst(): DocumentSnapshot = try {
+        get(Source.SERVER).await()
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE) get(Source.DEFAULT).await()
+        else throw e
+    }
+
+    private suspend fun Query.getServerFirst(): QuerySnapshot = try {
+        get(Source.SERVER).await()
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE) get(Source.DEFAULT).await()
+        else throw e
+    }
 
     internal inline fun <reified T> observeAviaryCollection(
         aviaryId: String,
@@ -143,6 +160,7 @@ class AviaryCoreRepository(
         val uid = user.uid
         var currentOp = OperationType.GET
         var currentPath = "users/$uid"
+        var createdNewAviaryAcrossAttempts = false
         return try {
             suspend fun runProvisioning(forceTokenRefresh: Boolean): String {
                 runCatching { user.getIdToken(forceTokenRefresh).await() }
@@ -157,17 +175,21 @@ class AviaryCoreRepository(
                 val userRef = db.collection("users").document(uid)
                 currentOp = OperationType.GET
                 currentPath = "users/$uid"
-                val userSnap = userRef.get().await()
+                val userSnap = userRef.getServerFirst()
 
                 currentOp = OperationType.LIST
                 currentPath = "aviaries"
                 val aviariesSnap = db.collection("aviaries")
                     .whereArrayContains("memberUids", uid)
-                    .get()
-                    .await()
+                    .getServerFirst()
 
-                var activeAviaryId = userSnap.getString("activeAviaryId").orEmpty()
+                if (!forceTokenRefresh && (!userSnap.exists() || aviariesSnap.isEmpty)) {
+                    runCatching { user.getIdToken(true).await() }
+                }
+
+                var activeAviaryId = (userSnap.get("activeAviaryId") as? String).orEmpty()
                 if (aviariesSnap.isEmpty) {
+                    createdNewAviaryAcrossAttempts = true
                     val aviaryRef = db.collection("aviaries").document()
                     val aviaryId = aviaryRef.id
                     val generatedCode = generateUniqueAviaryCode()
@@ -258,6 +280,7 @@ class AviaryCoreRepository(
 
                 if (!userSnap.exists()) {
                     val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                    val isBrandNewAccount = createdNewAviaryAcrossAttempts || aviariesSnap.isEmpty
                     val profile = UserProfile(
                         userId = uid,
                         displayName = resolvedDisplayName,
@@ -270,25 +293,25 @@ class AviaryCoreRepository(
                         preferredCurrency = "USD",
                         useMetricUnits = true,
                         experienceMode = "Advanced",
-                        modeSelected = false,
+                        modeSelected = !isBrandNewAccount,
                     )
                     currentOp = OperationType.CREATE
                     currentPath = "users/$uid"
                     userRef.set(profile.toCreateMap()).await()
                 } else {
                     val updates = buildUserProfileRepairUpdates(userSnap, user)
-                    if (userSnap.getString("activeAviaryId") != activeAviaryId) {
+                    if ((userSnap.get("activeAviaryId") as? String).orEmpty() != activeAviaryId) {
                         updates["activeAviaryId"] = activeAviaryId
                     }
-                    if (userSnap.getString("memberSince").isNullOrBlank()) {
+                    if ((userSnap.get("memberSince") as? String).isNullOrBlank()) {
                         updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
                     }
-                    if (user.isEmailVerified && userSnap.getBoolean("emailVerified") != true) {
+                    if (user.isEmailVerified && (userSnap.get("emailVerified") as? Boolean) != true) {
                         updates["emailVerified"] = true
                     }
-                    if (pendingPhoneNumber.trim().isNotBlank() && pendingPhoneNumber.trim().take(40) != userSnap.getString("phoneNumber")) {
+                    if (pendingPhoneNumber.trim().isNotBlank() && pendingPhoneNumber.trim().take(40) != (userSnap.get("phoneNumber") as? String)) {
                         updates["phoneNumber"] = pendingPhoneNumber.trim().take(40)
-                    } else if (cleanPhone.isNotBlank() && userSnap.getString("phoneNumber").isNullOrBlank()) {
+                    } else if (cleanPhone.isNotBlank() && (userSnap.get("phoneNumber") as? String).isNullOrBlank()) {
                         updates["phoneNumber"] = cleanPhone
                     }
                     if (updates.isNotEmpty()) {
@@ -318,7 +341,7 @@ class AviaryCoreRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, currentOp, currentPath)
-            Result.failure(e)
+            Result.failure(AviaryOperationException("${currentOp.value} $currentPath", e))
         }
     }
 
@@ -352,35 +375,77 @@ class AviaryCoreRepository(
         return try {
             withUserRetry(user) {
                 val userRef = db.collection("users").document(uid)
-                val snap = userRef.get().await()
-                val updates = if (snap.exists()) buildUserProfileRepairUpdates(snap, user) else mutableMapOf()
-                updates["preferredCurrency"] = preferredCurrency.ifBlank { "USD" }.take(8)
-                updates["useMetricUnits"] = useMetricUnits
-                updates["updatedAt"] = FieldValue.serverTimestamp()
-                if (activeAviaryId != null) updates["activeAviaryId"] = activeAviaryId
-                if (dashboardWidgets != null) updates["dashboardWidgets"] = dashboardWidgets.take(20)
-                if (notificationsEnabled != null) updates["notificationsEnabled"] = notificationsEnabled
-                if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
-                    updates["themeMode"] = themeMode
+                val snap = userRef.getServerFirst()
+                if (!snap.exists()) {
+                    val profile = buildDefaultUserProfile(
+                        user = user,
+                        activeAviaryId = activeAviaryId.orEmpty(),
+                        preferredCurrency = preferredCurrency.ifBlank { "USD" }.take(8),
+                        useMetricUnits = useMetricUnits,
+                        themeMode = themeMode?.takeIf { it in listOf("White", "Black", "Sunset", "Auto") } ?: "White",
+                        experienceMode = "Advanced",
+                        modeSelected = true,
+                    )
+                    userRef.set(profile.toCreateMap()).await()
+                } else {
+                    val updates = buildUserProfileRepairUpdates(snap, user)
+                    updates["preferredCurrency"] = preferredCurrency.ifBlank { "USD" }.take(8)
+                    updates["useMetricUnits"] = useMetricUnits
+                    updates["updatedAt"] = FieldValue.serverTimestamp()
+                    if (activeAviaryId != null) updates["activeAviaryId"] = activeAviaryId.take(128)
+                    if (dashboardWidgets != null) updates["dashboardWidgets"] = dashboardWidgets.take(20)
+                    if (notificationsEnabled != null) updates["notificationsEnabled"] = notificationsEnabled
+                    if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
+                        updates["themeMode"] = themeMode
+                    }
+                    userRef.update(updates).await()
                 }
-                userRef.update(updates).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
+            Result.failure(AviaryOperationException("update $path", e))
         }
+    }
+
+    private fun buildDefaultUserProfile(
+        user: FirebaseUser,
+        activeAviaryId: String = "",
+        preferredCurrency: String = "USD",
+        useMetricUnits: Boolean = true,
+        themeMode: String = "White",
+        experienceMode: String = "Advanced",
+        modeSelected: Boolean = true,
+    ): UserProfile {
+        val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+        return UserProfile(
+            userId = user.uid,
+            displayName = user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                ?: user.phoneNumber?.takeIf { it.isNotBlank() }
+                ?: "Aviary Keeper",
+            email = user.email.orEmpty().trim().take(120),
+            photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
+            activeAviaryId = activeAviaryId.take(128),
+            preferredCurrency = preferredCurrency,
+            useMetricUnits = useMetricUnits,
+            themeMode = themeMode,
+            memberSince = monthYear,
+            emailVerified = user.isEmailVerified,
+            experienceMode = experienceMode,
+            modeSelected = modeSelected,
+        )
     }
 
     private fun buildUserProfileRepairUpdates(snap: DocumentSnapshot, user: FirebaseUser): MutableMap<String, Any> {
         val uid = user.uid
         val updates = mutableMapOf<String, Any>()
-        if (snap.getString("userId") != uid) {
+        if ((snap.get("userId") as? String) != uid) {
             updates["userId"] = uid
         }
-        val existingName = snap.getString("displayName").orEmpty().trim()
+        val existingName = (snap.get("displayName") as? String).orEmpty().trim()
         if (existingName.isEmpty()) {
             updates["displayName"] = (
                 user.displayName?.trim()?.takeIf { it.isNotBlank() }
@@ -391,81 +456,96 @@ class AviaryCoreRepository(
         } else if (existingName.length > 80) {
             updates["displayName"] = existingName.take(80)
         }
-        val existingCurrency = snap.getString("preferredCurrency").orEmpty().trim()
+        val existingCurrency = (snap.get("preferredCurrency") as? String).orEmpty().trim()
         if (existingCurrency.isEmpty() || existingCurrency.length > 8) {
             updates["preferredCurrency"] = "USD"
         }
-        if (snap.getBoolean("useMetricUnits") == null) {
+        if (snap.get("useMetricUnits") !is Boolean) {
             updates["useMetricUnits"] = true
         }
-        if (snap.contains("photoUrl") && snap.get("photoUrl") == null) {
-            updates["photoUrl"] = ""
-        } else {
-            val existingPhoto = snap.getString("photoUrl").orEmpty()
-            if (existingPhoto.length > 900) {
+        if (snap.contains("photoUrl")) {
+            val existingPhoto = snap.get("photoUrl") as? String
+            if (existingPhoto == null) {
+                updates["photoUrl"] = ""
+            } else if (existingPhoto.length > 900) {
                 updates["photoUrl"] = existingPhoto.take(900)
             }
         }
-        if (snap.contains("email") && snap.get("email") == null) {
-            updates["email"] = user.email.orEmpty().trim().take(120)
-        } else {
-            val existingEmail = snap.getString("email").orEmpty()
-            if (existingEmail.length > 120) {
+        if (snap.contains("email")) {
+            val existingEmail = snap.get("email") as? String
+            if (existingEmail == null) {
+                updates["email"] = user.email.orEmpty().trim().take(120)
+            } else if (existingEmail.length > 120) {
                 updates["email"] = existingEmail.take(120)
             }
         }
-        if (snap.contains("activeAviaryId") && snap.get("activeAviaryId") == null) {
-            updates["activeAviaryId"] = ""
+        if (snap.contains("activeAviaryId")) {
+            val existingAviaryId = snap.get("activeAviaryId") as? String
+            if (existingAviaryId == null) {
+                updates["activeAviaryId"] = ""
+            } else if (existingAviaryId.length > 128) {
+                updates["activeAviaryId"] = existingAviaryId.take(128)
+            }
         }
-        if (snap.contains("notificationsEnabled") && snap.getBoolean("notificationsEnabled") == null) {
+        if (snap.contains("notificationsEnabled") && snap.get("notificationsEnabled") !is Boolean) {
             updates["notificationsEnabled"] = true
         }
-        if (snap.contains("emailVerified") && snap.getBoolean("emailVerified") == null) {
+        if (snap.contains("emailVerified") && snap.get("emailVerified") !is Boolean) {
             updates["emailVerified"] = user.isEmailVerified
         }
-        if (snap.contains("modeSelected") && snap.getBoolean("modeSelected") == null) {
-            updates["modeSelected"] = false
+        if (snap.get("modeSelected") !is Boolean) {
+            updates["modeSelected"] = true
         }
-        if (snap.contains("dashboardWidgets") && snap.get("dashboardWidgets") !is List<*>) {
-            updates["dashboardWidgets"] = UserProfile.DEFAULT_WIDGETS
+        val existingExperienceMode = snap.get("experienceMode") as? String
+        if (existingExperienceMode !in listOf("Simple", "Advanced")) {
+            updates["experienceMode"] = "Advanced"
         }
-        val existingTheme = snap.getString("themeMode")
+        if (snap.contains("dashboardWidgets")) {
+            val rawWidgets = snap.get("dashboardWidgets")
+            if (rawWidgets != null && (rawWidgets !is List<*> || rawWidgets.size > 20 || rawWidgets.any { it !is String })) {
+                val cleaned = (rawWidgets as? List<*>)
+                    ?.filterIsInstance<String>()
+                    ?.take(20)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: UserProfile.DEFAULT_WIDGETS
+                updates["dashboardWidgets"] = cleaned
+            }
+        }
+        val existingTheme = snap.get("themeMode") as? String
         if (snap.contains("themeMode") && existingTheme !in listOf("White", "Black", "Sunset", "Auto")) {
             updates["themeMode"] = "White"
         }
-        val existingExperienceMode = snap.getString("experienceMode")
-        if (snap.contains("experienceMode") && existingExperienceMode !in listOf("Simple", "Advanced")) {
-            updates["experienceMode"] = "Advanced"
-        }
-        if (snap.contains("preferredLanguage") && snap.get("preferredLanguage") == null) {
-            updates["preferredLanguage"] = "English"
-        } else {
-            val existingLang = snap.getString("preferredLanguage")
-            if (existingLang != null && existingLang.length > 32) {
+        if (snap.contains("preferredLanguage")) {
+            val existingLang = snap.get("preferredLanguage") as? String
+            if (existingLang == null) {
+                updates["preferredLanguage"] = "English"
+            } else if (existingLang.length > 32) {
                 updates["preferredLanguage"] = existingLang.take(32)
             }
         }
-        if (snap.contains("bio") && snap.get("bio") == null) {
-            updates["bio"] = ""
-        } else {
-            val existingBio = snap.getString("bio")
-            if (existingBio != null && existingBio.length > 300) {
+        if (snap.contains("bio")) {
+            val existingBio = snap.get("bio") as? String
+            if (existingBio == null) {
+                updates["bio"] = ""
+            } else if (existingBio.length > 300) {
                 updates["bio"] = existingBio.take(300)
             }
         }
-        if (snap.contains("memberSince") && snap.get("memberSince") == null) {
-            updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
-        }
-        if (snap.contains("phoneNumber") && snap.get("phoneNumber") == null) {
-            updates["phoneNumber"] = ""
-        } else {
-            val existingPhone = snap.getString("phoneNumber")
-            if (existingPhone != null && existingPhone.length > 40) {
-                updates["phoneNumber"] = existingPhone.take(40)
+        if (snap.contains("memberSince")) {
+            val existingSince = snap.get("memberSince") as? String
+            if (existingSince == null) {
+                updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+            } else if (existingSince.length > 32) {
+                updates["memberSince"] = existingSince.take(32)
             }
         }
-        if (snap.get("createdAt") == null) {
-            updates["createdAt"] = FieldValue.serverTimestamp()
+        if (snap.contains("phoneNumber")) {
+            val existingPhone = snap.get("phoneNumber") as? String
+            if (existingPhone == null) {
+                updates["phoneNumber"] = ""
+            } else if (existingPhone.length > 40) {
+                updates["phoneNumber"] = existingPhone.take(40)
+            }
         }
         return updates
     }
@@ -478,20 +558,21 @@ class AviaryCoreRepository(
             val normalized = if (mode == "Simple") "Simple" else "Advanced"
             withUserRetry(user) {
                 val userRef = db.collection("users").document(uid)
-                val snap = userRef.get().await()
+                val snap = userRef.getServerFirst()
                 if (!snap.exists()) {
-                    val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
-                    val profile = UserProfile(
-                        userId = uid,
-                        displayName = user.displayName?.trim()?.takeIf { it.isNotBlank() }
-                            ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
-                            ?: "Aviary Keeper",
-                        email = user.email.orEmpty(),
-                        memberSince = monthYear,
-                        emailVerified = user.isEmailVerified,
-                        photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
-                        preferredCurrency = "USD",
-                        useMetricUnits = true,
+                    val activeAviaryId = runCatching {
+                        db.collection("aviaries")
+                            .whereArrayContains("memberUids", uid)
+                            .limit(1)
+                            .getServerFirst()
+                            .documents
+                            .firstOrNull()
+                            ?.id
+                            .orEmpty()
+                    }.getOrDefault("")
+                    val profile = buildDefaultUserProfile(
+                        user = user,
+                        activeAviaryId = activeAviaryId,
                         experienceMode = normalized,
                         modeSelected = true,
                     )
@@ -509,7 +590,7 @@ class AviaryCoreRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
+            Result.failure(AviaryOperationException("update $path", e))
         }
     }
 
@@ -527,22 +608,33 @@ class AviaryCoreRepository(
             require(displayName.trim().isNotEmpty()) { "Display name cannot be empty" }
             withUserRetry(user) {
                 val userRef = db.collection("users").document(uid)
-                val snap = userRef.get().await()
-                val updates = if (snap.exists()) buildUserProfileRepairUpdates(snap, user) else mutableMapOf()
-                updates["displayName"] = displayName.trim().take(80)
-                updates["phoneNumber"] = phoneNumber.trim().take(40)
-                updates["bio"] = bio.trim().take(300)
-                updates["photoUrl"] = photoUrl.trim().take(900)
-                updates["preferredLanguage"] = preferredLanguage.ifBlank { "English" }.take(32)
-                updates["updatedAt"] = FieldValue.serverTimestamp()
-                userRef.update(updates).await()
+                val snap = userRef.getServerFirst()
+                if (!snap.exists()) {
+                    val profile = buildDefaultUserProfile(user = user, modeSelected = true).copy(
+                        displayName = displayName.trim().take(80),
+                        phoneNumber = phoneNumber.trim().take(40),
+                        bio = bio.trim().take(300),
+                        photoUrl = photoUrl.trim().take(900),
+                        preferredLanguage = preferredLanguage.ifBlank { "English" }.take(32),
+                    )
+                    userRef.set(profile.toCreateMap()).await()
+                } else {
+                    val updates = buildUserProfileRepairUpdates(snap, user)
+                    updates["displayName"] = displayName.trim().take(80)
+                    updates["phoneNumber"] = phoneNumber.trim().take(40)
+                    updates["bio"] = bio.trim().take(300)
+                    updates["photoUrl"] = photoUrl.trim().take(900)
+                    updates["preferredLanguage"] = preferredLanguage.ifBlank { "English" }.take(32)
+                    updates["updatedAt"] = FieldValue.serverTimestamp()
+                    userRef.update(updates).await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
+            Result.failure(AviaryOperationException("update $path", e))
         }
     }
 
@@ -1163,7 +1255,7 @@ class AviaryCoreRepository(
             }
 
             val userRef = db.collection("users").document(uid)
-            val userSnap = userRef.get().await()
+            val userSnap = userRef.getServerFirst()
             if (!userSnap.exists()) {
                 val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
                 val resolvedName = invite.displayName.ifBlank {
@@ -1182,13 +1274,13 @@ class AviaryCoreRepository(
                     preferredCurrency = "USD",
                     useMetricUnits = true,
                     experienceMode = "Advanced",
-                    modeSelected = false,
+                    modeSelected = true,
                 )
                 userRef.set(profile.toCreateMap()).await()
             } else {
                 val updates = buildUserProfileRepairUpdates(userSnap, user)
                 updates["activeAviaryId"] = invite.aviaryId
-                if (userSnap.getString("memberSince").isNullOrBlank()) {
+                if ((userSnap.get("memberSince") as? String).isNullOrBlank()) {
                     updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
                 }
                 updates["updatedAt"] = FieldValue.serverTimestamp()

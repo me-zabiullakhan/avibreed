@@ -33,7 +33,7 @@ data class UserProfile(
     val preferredLanguage: String = "English",
     val emailVerified: Boolean = false,
     val experienceMode: String = "Advanced",
-    val modeSelected: Boolean = false,
+    val modeSelected: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {

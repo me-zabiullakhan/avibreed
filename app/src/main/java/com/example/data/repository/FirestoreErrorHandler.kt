@@ -55,13 +55,23 @@ fun handleFirestoreError(
     return jsonString
 }
 
+class AviaryOperationException(
+    val step: String,
+    override val cause: Throwable
+) : Exception("$step: ${cause.message}", cause)
+
 fun Throwable.toUserFriendlyMessage(): String {
+    val opError = generateSequence(this) { it.cause }
+        .filterIsInstance<AviaryOperationException>()
+        .firstOrNull()
     val fsError = generateSequence(this) { it.cause }
         .filterIsInstance<FirebaseFirestoreException>()
         .firstOrNull()
     return when (fsError?.code) {
-        FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-            "Permission denied for this aviary action. Check your team role or sign in again."
+        FirebaseFirestoreException.Code.PERMISSION_DENIED -> {
+            val detail = opError?.step?.takeIf { it.isNotBlank() }?.let { " [$it]" }.orEmpty()
+            "Permission denied for this aviary action$detail. Check your team role or sign in again."
+        }
         FirebaseFirestoreException.Code.UNAVAILABLE ->
             "Offline or network unavailable. Changes will sync when reconnected."
         FirebaseFirestoreException.Code.NOT_FOUND ->

@@ -624,9 +624,10 @@ service cloud.firestore {
                        isValidUserProfile(incoming()) &&
                        request.auth.uid == userId &&
                        (!('userId' in incoming()) || incoming().userId == request.auth.uid) &&
-                       (!('userId' in existing()) || existing().userId == null || existing().userId == request.auth.uid) &&
+                       (!('userId' in existing()) || existing().userId == null || existing().userId == '' || existing().userId == request.auth.uid) &&
                        (!('createdAt' in existing()) || existing().createdAt == null || incoming().createdAt == existing().createdAt) &&
-                       (!('createdAt' in incoming()) || ('createdAt' in existing() && existing().createdAt != null) || isValidTimestamp(incoming().createdAt)) &&
+                       (!('createdAt' in incoming().diff(existing()).affectedKeys()) || !('createdAt' in existing()) || existing().createdAt == null) &&
+                       (!('createdAt' in incoming().diff(existing()).affectedKeys()) || isValidTimestamp(incoming().createdAt)) &&
                        (!('updatedAt' in incoming()) || isValidTimestamp(incoming().updatedAt)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']);
 

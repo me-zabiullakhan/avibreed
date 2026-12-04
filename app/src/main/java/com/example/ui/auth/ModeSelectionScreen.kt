@@ -80,7 +80,7 @@ fun ModeSelectionScreen(
     ) -> Unit = { _, _, _, _, _ -> },
 ) {
     val s = LocalAppStrings.current
-    var chosenMode by remember { mutableStateOf("Simple") }
+    var chosenMode by remember { mutableStateOf("Advanced") }
     var showJoinStaffDialog by remember { mutableStateOf(false) }
     var selectedInvite by remember { mutableStateOf<StaffInvite?>(null) }
     val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
