@@ -82,6 +82,7 @@ import com.example.ui.auth.AuthResult
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.CredentialAuthManager
 import com.example.ui.auth.ModeSelectionScreen
+import com.example.ui.auth.StaffAuthResult
 import com.example.ui.birds.AnimalsScreen
 import com.example.ui.birds.BirdDetailScreen
 import com.example.ui.birds.BirdsScreen
@@ -122,7 +123,9 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.io.File
 
 sealed interface AppDestination {
@@ -208,6 +211,7 @@ fun AvibreedRoot() {
     var aviaryProvisionedUid by remember { mutableStateOf<String?>(null) }
     var provisioningError by remember { mutableStateOf<String?>(null) }
     var activeThemeMode by remember { mutableStateOf("White") }
+    var holdAuthScreenForFlow by remember { mutableStateOf(false) }
 
     var startupUpdateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
     var updateDialogDismissed by remember { mutableStateOf(false) }
@@ -256,9 +260,9 @@ fun AvibreedRoot() {
         authChecked = true
     }
 
-    LaunchedEffect(currentUser?.uid) {
+    LaunchedEffect(currentUser?.uid, holdAuthScreenForFlow) {
         val user = currentUser
-        if (user != null && aviaryProvisionedUid != user.uid) {
+        if (user != null && !holdAuthScreenForFlow && aviaryProvisionedUid != user.uid) {
             provisioningError = null
             val db = FirestoreProvider.getDatabase(context)
             val coreRepo = AviaryCoreRepository(db)
@@ -280,7 +284,7 @@ fun AvibreedRoot() {
                         CircularProgressIndicator()
                     }
                 }
-                user == null -> {
+                user == null || holdAuthScreenForFlow -> {
                     AuthScreen(
                         isLoading = signInLoading,
                         errorMessage = authError,
@@ -288,6 +292,7 @@ fun AvibreedRoot() {
                             scope.launch {
                                 signInLoading = true
                                 authError = null
+                                holdAuthScreenForFlow = false
                                 when (val res = CredentialAuthManager.onGoogleSignInClicked(context)) {
                                     is AuthResult.Success -> currentUser = res.user
                                     AuthResult.Cancelled -> Unit
@@ -300,6 +305,7 @@ fun AvibreedRoot() {
                             scope.launch {
                                 signInLoading = true
                                 authError = null
+                                holdAuthScreenForFlow = false
                                 val res = CredentialAuthManager.signInWithEmail(email, pass)
                                 when (res) {
                                     is AuthResult.Success -> {
@@ -319,14 +325,18 @@ fun AvibreedRoot() {
                             scope.launch {
                                 signInLoading = true
                                 authError = null
+                                holdAuthScreenForFlow = true
                                 val res = CredentialAuthManager.signUpWithEmail(name, email, pass)
                                 when (res) {
                                     is AuthResult.Success -> {
                                         currentUser = res.user
                                         onDone(Result.success(res.user))
                                     }
-                                    AuthResult.Cancelled -> Unit
+                                    AuthResult.Cancelled -> {
+                                        holdAuthScreenForFlow = false
+                                    }
                                     is AuthResult.Error -> {
+                                        holdAuthScreenForFlow = false
                                         authError = res.message
                                         onDone(Result.failure(Exception(res.message)))
                                     }
@@ -339,6 +349,96 @@ fun AvibreedRoot() {
                                 val res = CredentialAuthManager.sendPasswordReset(email)
                                 onDone(res)
                             }
+                        },
+                        onStaffSignIn = { aviaryCode, email, pass, onDone ->
+                            scope.launch {
+                                signInLoading = true
+                                authError = null
+                                holdAuthScreenForFlow = true
+                                when (val authRes = CredentialAuthManager.signInOrRegisterStaffWithEmail(email, pass)) {
+                                    is StaffAuthResult.Error -> {
+                                        holdAuthScreenForFlow = false
+                                        authError = authRes.message
+                                        onDone(Result.failure(Exception(authRes.message)))
+                                    }
+                                    is StaffAuthResult.Success -> {
+                                        val authUser = authRes.user
+                                        runCatching { authUser.getIdToken(true).await() }
+                                        val db = FirestoreProvider.getDatabase(context)
+                                        val coreRepo = AviaryCoreRepository(db)
+                                        val claimRes = coreRepo.claimStaffInviteWithCredentials(aviaryCode, email, pass)
+                                        claimRes.onSuccess { invite ->
+                                            if (authUser.displayName.isNullOrBlank() && invite.displayName.isNotBlank()) {
+                                                runCatching {
+                                                    authUser.updateProfile(
+                                                        userProfileChangeRequest { displayName = invite.displayName }
+                                                    ).await()
+                                                }
+                                            }
+                                            coreRepo.ensureUserAndDefaultAviary(authUser)
+                                                .onSuccess { aviaryProvisionedUid = authUser.uid }
+                                                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                            currentUser = authUser
+                                            holdAuthScreenForFlow = false
+                                            onDone(Result.success(Unit))
+                                        }.onFailure { err ->
+                                            if (authRes.createdNewUser) {
+                                                runCatching { authUser.delete().await() }
+                                            }
+                                            CredentialAuthManager.signOut(context)
+                                            currentUser = null
+                                            val friendly = err.toUserFriendlyMessage()
+                                            authError = friendly
+                                            holdAuthScreenForFlow = false
+                                            onDone(Result.failure(Exception(friendly)))
+                                        }
+                                    }
+                                }
+                                signInLoading = false
+                            }
+                        },
+                        onStaffGoogleSignIn = { aviaryCode, email, pass, onDone ->
+                            scope.launch {
+                                signInLoading = true
+                                authError = null
+                                holdAuthScreenForFlow = true
+                                when (val gRes = CredentialAuthManager.onGoogleSignInClicked(context)) {
+                                    is AuthResult.Cancelled -> {
+                                        holdAuthScreenForFlow = false
+                                    }
+                                    is AuthResult.Error -> {
+                                        holdAuthScreenForFlow = false
+                                        authError = gRes.message
+                                        onDone(Result.failure(Exception(gRes.message)))
+                                    }
+                                    is AuthResult.Success -> {
+                                        val authUser = gRes.user
+                                        runCatching { authUser.getIdToken(true).await() }
+                                        val db = FirestoreProvider.getDatabase(context)
+                                        val coreRepo = AviaryCoreRepository(db)
+                                        val claimRes = coreRepo.claimStaffInviteWithCredentials(aviaryCode, email, pass)
+                                        claimRes.onSuccess {
+                                            coreRepo.ensureUserAndDefaultAviary(authUser)
+                                                .onSuccess { aviaryProvisionedUid = authUser.uid }
+                                                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                            currentUser = authUser
+                                            holdAuthScreenForFlow = false
+                                            onDone(Result.success(Unit))
+                                        }.onFailure { err ->
+                                            CredentialAuthManager.signOut(context)
+                                            currentUser = null
+                                            val friendly = err.toUserFriendlyMessage()
+                                            authError = friendly
+                                            holdAuthScreenForFlow = false
+                                            onDone(Result.failure(Exception(friendly)))
+                                        }
+                                    }
+                                }
+                                signInLoading = false
+                            }
+                        },
+                        onOtpVerificationComplete = {
+                            holdAuthScreenForFlow = false
                         }
                     )
                 }

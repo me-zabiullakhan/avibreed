@@ -21,6 +21,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -38,7 +39,7 @@ class AviaryCoreRepository(
     private val auth: FirebaseAuth = Firebase.auth,
 ) {
     private fun requireUserId(): String =
-        auth.currentUser?.uid ?: throw IllegalStateException("Google Sign-In required.")
+        auth.currentUser?.uid ?: throw IllegalStateException("Sign in required.")
 
     internal inline fun <reified T> observeAviaryCollection(
         aviaryId: String,
@@ -143,154 +144,173 @@ class AviaryCoreRepository(
         var currentOp = OperationType.GET
         var currentPath = "users/$uid"
         return try {
-            runCatching { user.getIdToken(false).await() }
+            suspend fun runProvisioning(forceTokenRefresh: Boolean): String {
+                runCatching { user.getIdToken(forceTokenRefresh).await() }
 
-            val userRef = db.collection("users").document(uid)
-            currentOp = OperationType.GET
-            currentPath = "users/$uid"
-            val userSnap = userRef.get().await()
+                val resolvedDisplayName = user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                    ?: user.email?.substringBefore("@")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: user.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
+                    ?: "Aviary Keeper"
+                val cleanEmail = user.email.orEmpty().trim().take(120)
+                val cleanPhone = user.phoneNumber.orEmpty().trim().take(40)
 
-            currentOp = OperationType.LIST
-            currentPath = "aviaries"
-            val aviariesSnap = db.collection("aviaries")
-                .whereArrayContains("memberUids", uid)
-                .get()
-                .await()
+                val userRef = db.collection("users").document(uid)
+                currentOp = OperationType.GET
+                currentPath = "users/$uid"
+                val userSnap = userRef.get().await()
 
-            var activeAviaryId = userSnap.getString("activeAviaryId").orEmpty()
-            if (aviariesSnap.isEmpty) {
-                val aviaryRef = db.collection("aviaries").document()
-                val aviaryId = aviaryRef.id
-                val generatedCode = generateUniqueAviaryCode()
-                val firstWord = user.displayName
-                    ?.trim()
-                    ?.split(Regex("\\s+"))
-                    ?.firstOrNull()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "My"
-                val aviaryName = "$firstWord Aviary".take(80)
-                val defaultAviary = Aviary(
-                    ownerId = uid,
-                    memberUids = listOf(uid),
-                    name = aviaryName,
-                    contactEmail = user.email.orEmpty(),
-                    currencyCode = "USD",
-                    useMetricUnits = true,
-                    aviaryCode = generatedCode,
-                )
-                currentOp = OperationType.CREATE
-                currentPath = "aviaries/$aviaryId"
-                aviaryRef.set(defaultAviary.toCreateMap()).await()
+                currentOp = OperationType.LIST
+                currentPath = "aviaries"
+                val aviariesSnap = db.collection("aviaries")
+                    .whereArrayContains("memberUids", uid)
+                    .get()
+                    .await()
 
-                val dirEntry = AviaryDirectoryEntry(
-                    aviaryCode = generatedCode,
-                    aviaryId = aviaryId,
-                    aviaryName = aviaryName,
-                    ownerId = uid,
-                    ownerName = user.displayName ?: "Aviary Owner",
-                    memberUids = listOf(uid)
-                )
-                runCatching {
-                    db.collection("aviary_directory").document(generatedCode).set(dirEntry.toCreateMap()).await()
-                }
+                var activeAviaryId = userSnap.getString("activeAviaryId").orEmpty()
+                if (aviariesSnap.isEmpty) {
+                    val aviaryRef = db.collection("aviaries").document()
+                    val aviaryId = aviaryRef.id
+                    val generatedCode = generateUniqueAviaryCode()
+                    val firstWord = resolvedDisplayName
+                        .split(Regex("\\s+"))
+                        .firstOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "My"
+                    val aviaryName = "$firstWord Aviary".take(80)
+                    val defaultAviary = Aviary(
+                        ownerId = uid,
+                        memberUids = listOf(uid),
+                        name = aviaryName,
+                        contactEmail = cleanEmail,
+                        currencyCode = "USD",
+                        useMetricUnits = true,
+                        aviaryCode = generatedCode,
+                    )
+                    currentOp = OperationType.CREATE
+                    currentPath = "aviaries/$aviaryId"
+                    aviaryRef.set(defaultAviary.toCreateMap()).await()
 
-                val ownerMember = AviaryMember(
-                    aviaryId = aviaryId,
-                    userId = uid,
-                    memberUids = listOf(uid),
-                    displayName = user.displayName ?: "Aviary Owner",
-                    email = user.email.orEmpty(),
-                    role = "Owner",
-                    createdBy = uid,
-                )
-                currentOp = OperationType.CREATE
-                currentPath = "aviaries/$aviaryId/members/$uid"
-                aviaryRef.collection("members").document(uid).set(ownerMember.toCreateMap()).await()
-
-                val allSpecies = PredefinedSpeciesSeeder.buildDefaultSpecies(aviaryId, uid, listOf(uid))
-                currentOp = OperationType.WRITE
-                currentPath = "aviaries/$aviaryId/species"
-                allSpecies.chunked(4).forEach { chunk ->
-                    val batch = db.batch()
-                    chunk.forEach { (speciesDocId, species) ->
-                        batch.set(aviaryRef.collection("species").document(speciesDocId), species.toCreateMap())
+                    val dirEntry = AviaryDirectoryEntry(
+                        aviaryCode = generatedCode,
+                        aviaryId = aviaryId,
+                        aviaryName = aviaryName,
+                        ownerId = uid,
+                        ownerName = resolvedDisplayName,
+                        memberUids = listOf(uid)
+                    )
+                    runCatching {
+                        db.collection("aviary_directory").document(generatedCode).set(dirEntry.toCreateMap()).await()
                     }
-                    batch.commit().await()
-                }
-                activeAviaryId = aviaryId
-            } else {
-                if (activeAviaryId.isBlank() || aviariesSnap.documents.none { it.id == activeAviaryId }) {
-                    activeAviaryId = aviariesSnap.documents.first().id
-                }
-                aviariesSnap.documents.forEach { doc ->
-                    val existingAviary = doc.toObject(Aviary::class.java)
-                    if (existingAviary != null && existingAviary.ownerId == uid) {
-                        if (existingAviary.aviaryCode.isBlank()) {
-                            ensureAviaryCode(existingAviary)
+
+                    val ownerMember = AviaryMember(
+                        aviaryId = aviaryId,
+                        userId = uid,
+                        memberUids = listOf(uid),
+                        displayName = resolvedDisplayName,
+                        email = cleanEmail,
+                        role = "Owner",
+                        createdBy = uid,
+                    )
+                    currentOp = OperationType.CREATE
+                    currentPath = "aviaries/$aviaryId/members/$uid"
+                    aviaryRef.collection("members").document(uid).set(ownerMember.toCreateMap()).await()
+
+                    runCatching {
+                        val allSpecies = PredefinedSpeciesSeeder.buildDefaultSpecies(aviaryId, uid, listOf(uid))
+                        allSpecies.chunked(4).forEach { chunk ->
+                            val batch = db.batch()
+                            chunk.forEach { (speciesDocId, species) ->
+                                batch.set(aviaryRef.collection("species").document(speciesDocId), species.toCreateMap())
+                            }
+                            batch.commit().await()
                         }
-                        runCatching {
-                            val spCol = db.collection("aviaries").document(doc.id).collection("species")
-                            val hasAnySpecies = !spCol.whereArrayContains("memberUids", uid).limit(1).get().await().isEmpty
-                            if (!hasAnySpecies) {
-                                PredefinedSpeciesSeeder.buildDefaultSpecies(doc.id, uid, existingAviary.memberUids.ifEmpty { listOf(uid) })
-                                    .chunked(4)
-                                    .forEach { chunk ->
-                                        val batch = db.batch()
-                                        chunk.forEach { (spId, sp) ->
-                                            batch.set(spCol.document(spId), sp.toCreateMap())
+                    }
+                    activeAviaryId = aviaryId
+                } else {
+                    if (activeAviaryId.isBlank() || aviariesSnap.documents.none { it.id == activeAviaryId }) {
+                        activeAviaryId = aviariesSnap.documents.first().id
+                    }
+                    aviariesSnap.documents.forEach { doc ->
+                        val existingAviary = doc.toObject(Aviary::class.java)
+                        if (existingAviary != null && existingAviary.ownerId == uid) {
+                            if (existingAviary.aviaryCode.isBlank()) {
+                                ensureAviaryCode(existingAviary)
+                            }
+                            runCatching {
+                                val spCol = db.collection("aviaries").document(doc.id).collection("species")
+                                val hasAnySpecies = !spCol.whereArrayContains("memberUids", uid).limit(1).get().await().isEmpty
+                                if (!hasAnySpecies) {
+                                    PredefinedSpeciesSeeder.buildDefaultSpecies(doc.id, uid, existingAviary.memberUids.ifEmpty { listOf(uid) })
+                                        .chunked(4)
+                                        .forEach { chunk ->
+                                            val batch = db.batch()
+                                            chunk.forEach { (spId, sp) ->
+                                                batch.set(spCol.document(spId), sp.toCreateMap())
+                                            }
+                                            batch.commit().await()
                                         }
-                                        batch.commit().await()
-                                    }
+                                }
                             }
                         }
                     }
                 }
+
+                if (!userSnap.exists()) {
+                    val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                    val profile = UserProfile(
+                        userId = uid,
+                        displayName = resolvedDisplayName,
+                        email = cleanEmail,
+                        phoneNumber = cleanPhone,
+                        memberSince = monthYear,
+                        emailVerified = user.isEmailVerified,
+                        photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
+                        activeAviaryId = activeAviaryId,
+                        preferredCurrency = "USD",
+                        useMetricUnits = true,
+                        experienceMode = "Advanced",
+                        modeSelected = false,
+                    )
+                    currentOp = OperationType.CREATE
+                    currentPath = "users/$uid"
+                    userRef.set(profile.toCreateMap()).await()
+                } else {
+                    val updates = buildUserProfileRepairUpdates(userSnap, user)
+                    if (userSnap.getString("activeAviaryId") != activeAviaryId) {
+                        updates["activeAviaryId"] = activeAviaryId
+                    }
+                    if (userSnap.getString("memberSince").isNullOrBlank()) {
+                        updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                    }
+                    if (user.isEmailVerified && userSnap.getBoolean("emailVerified") != true) {
+                        updates["emailVerified"] = true
+                    }
+                    if (cleanPhone.isNotBlank() && userSnap.getString("phoneNumber").isNullOrBlank()) {
+                        updates["phoneNumber"] = cleanPhone
+                    }
+                    if (updates.isNotEmpty()) {
+                        updates["updatedAt"] = FieldValue.serverTimestamp()
+                        currentOp = OperationType.UPDATE
+                        currentPath = "users/$uid"
+                        userRef.update(updates).await()
+                    }
+                }
+                return activeAviaryId
             }
 
-            if (!userSnap.exists()) {
-                val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
-                val profile = UserProfile(
-                    userId = uid,
-                    displayName = user.displayName?.trim()?.takeIf { it.isNotBlank() }
-                        ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
-                        ?: user.phoneNumber
-                        ?: "Aviary Keeper",
-                    email = user.email.orEmpty(),
-                    phoneNumber = user.phoneNumber.orEmpty(),
-                    memberSince = monthYear,
-                    emailVerified = user.isEmailVerified,
-                    photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
-                    activeAviaryId = activeAviaryId,
-                    preferredCurrency = "USD",
-                    useMetricUnits = true,
-                    experienceMode = "Advanced",
-                    modeSelected = false,
-                )
-                currentOp = OperationType.CREATE
-                currentPath = "users/$uid"
-                userRef.set(profile.toCreateMap()).await()
-            } else {
-                val updates = buildUserProfileRepairUpdates(userSnap, user)
-                if (userSnap.getString("activeAviaryId") != activeAviaryId) {
-                    updates["activeAviaryId"] = activeAviaryId
-                }
-                if (userSnap.getString("memberSince").isNullOrBlank()) {
-                    updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
-                }
-                if (user.isEmailVerified && userSnap.getBoolean("emailVerified") != true) {
-                    updates["emailVerified"] = true
-                }
-                if (!user.phoneNumber.isNullOrBlank() && userSnap.getString("phoneNumber").isNullOrBlank()) {
-                    updates["phoneNumber"] = user.phoneNumber.orEmpty().take(40)
-                }
-                if (updates.isNotEmpty()) {
-                    updates["updatedAt"] = FieldValue.serverTimestamp()
-                    currentOp = OperationType.UPDATE
-                    currentPath = "users/$uid"
-                    userRef.update(updates).await()
+            val resolvedId = try {
+                runProvisioning(forceTokenRefresh = false)
+            } catch (firstErr: FirebaseFirestoreException) {
+                if (firstErr.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                    firstErr.code == FirebaseFirestoreException.Code.UNAUTHENTICATED
+                ) {
+                    delay(350)
+                    runProvisioning(forceTokenRefresh = true)
+                } else {
+                    throw firstErr
                 }
             }
-            Result.success(activeAviaryId)
+            Result.success(resolvedId)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -946,7 +966,7 @@ class AviaryCoreRepository(
         passwordInput: String,
         preloadedInvite: StaffInvite? = null,
     ): Result<StaffInvite> {
-        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Please sign in with Google first."))
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Please sign in first."))
         val uid = user.uid
         val emailLower = emailInput.trim().lowercase(Locale.US)
         if (!emailLower.contains("@") || !emailLower.contains(".")) {
@@ -1075,12 +1095,38 @@ class AviaryCoreRepository(
                 ).await()
             }
 
-            db.collection("users").document(uid).update(
-                mapOf(
-                    "activeAviaryId" to invite.aviaryId,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            val userRef = db.collection("users").document(uid)
+            val userSnap = userRef.get().await()
+            if (!userSnap.exists()) {
+                val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                val resolvedName = invite.displayName.ifBlank {
+                    user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                        ?: invite.email.substringBefore("@").ifBlank { "Aviary Staff" }
+                }
+                val profile = UserProfile(
+                    userId = uid,
+                    displayName = resolvedName,
+                    email = (user.email?.takeIf { it.isNotBlank() } ?: invite.email).trim().take(120),
+                    phoneNumber = user.phoneNumber.orEmpty().trim().take(40),
+                    memberSince = monthYear,
+                    emailVerified = user.isEmailVerified,
+                    photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
+                    activeAviaryId = invite.aviaryId,
+                    preferredCurrency = "USD",
+                    useMetricUnits = true,
+                    experienceMode = "Advanced",
+                    modeSelected = false,
                 )
-            ).await()
+                userRef.set(profile.toCreateMap()).await()
+            } else {
+                val updates = buildUserProfileRepairUpdates(userSnap, user)
+                updates["activeAviaryId"] = invite.aviaryId
+                if (userSnap.getString("memberSince").isNullOrBlank()) {
+                    updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                }
+                updates["updatedAt"] = FieldValue.serverTimestamp()
+                userRef.update(updates).await()
+            }
 
             Result.success(invite.copy(status = "Active", claimedByUid = uid))
         } catch (e: CancellationException) {

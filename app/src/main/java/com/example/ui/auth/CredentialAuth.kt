@@ -28,9 +28,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockReset
 import androidx.compose.material.icons.rounded.MarkEmailRead
@@ -71,6 +73,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -106,6 +109,11 @@ sealed interface AuthResult {
     data class Success(val user: FirebaseUser) : AuthResult
     data object Cancelled : AuthResult
     data class Error(val message: String) : AuthResult
+}
+
+sealed interface StaffAuthResult {
+    data class Success(val user: FirebaseUser, val createdNewUser: Boolean) : StaffAuthResult
+    data class Error(val message: String) : StaffAuthResult
 }
 
 object CredentialAuthManager {
@@ -228,6 +236,52 @@ object CredentialAuthManager {
         }
     }
 
+    suspend fun signInOrRegisterStaffWithEmail(email: String, pass: String): StaffAuthResult = withContext(Dispatchers.IO) {
+        val cleanEmail = email.trim()
+        try {
+            val res = Firebase.auth.signInWithEmailAndPassword(cleanEmail, pass).await()
+            val user = res.user ?: return@withContext StaffAuthResult.Error("Sign-in succeeded but no user session returned.")
+            StaffAuthResult.Success(user, createdNewUser = false)
+        } catch (signInErr: FirebaseAuthException) {
+            when (signInErr.errorCode) {
+                "ERROR_USER_NOT_FOUND", "ERROR_INVALID_CREDENTIAL" -> {
+                    try {
+                        val createRes = Firebase.auth.createUserWithEmailAndPassword(cleanEmail, pass).await()
+                        val newUser = createRes.user ?: return@withContext StaffAuthResult.Error("Account setup succeeded but no session returned.")
+                        StaffAuthResult.Success(newUser, createdNewUser = true)
+                    } catch (createErr: FirebaseAuthException) {
+                        val msg = when (createErr.errorCode) {
+                            "ERROR_EMAIL_ALREADY_IN_USE" ->
+                                "This email already has a different login password. Tap 'Verify & Sign In with Google (Staff)' below, or ask your owner to verify your credentials."
+                            "ERROR_OPERATION_NOT_ALLOWED" ->
+                                "Email/Password sign-in is disabled in Firebase Console. Tap 'Verify & Sign In with Google (Staff)' below."
+                            "ERROR_WEAK_PASSWORD" ->
+                                "Staff password must be at least 6 characters."
+                            "ERROR_INVALID_EMAIL" ->
+                                "Invalid staff email address format."
+                            else -> createErr.localizedMessage ?: "Staff sign-in failed. Please check credentials."
+                        }
+                        StaffAuthResult.Error(msg)
+                    } catch (e: Exception) {
+                        StaffAuthResult.Error(e.localizedMessage ?: "Staff sign-in failed.")
+                    }
+                }
+                "ERROR_OPERATION_NOT_ALLOWED" ->
+                    StaffAuthResult.Error("Email/Password sign-in is disabled in Firebase Console. Tap 'Verify & Sign In with Google (Staff)' below.")
+                "ERROR_INVALID_EMAIL" ->
+                    StaffAuthResult.Error("Invalid staff email address format.")
+                "ERROR_USER_DISABLED" ->
+                    StaffAuthResult.Error("This account has been disabled.")
+                "ERROR_TOO_MANY_REQUESTS" ->
+                    StaffAuthResult.Error("Too many attempts. Wait a moment or sign in with Google below.")
+                else ->
+                    StaffAuthResult.Error(signInErr.localizedMessage ?: "Staff sign-in failed.")
+            }
+        } catch (e: Exception) {
+            StaffAuthResult.Error(e.localizedMessage ?: "Staff sign-in failed.")
+        }
+    }
+
     suspend fun sendPasswordReset(email: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val cleanEmail = email.trim()
@@ -287,8 +341,11 @@ fun AuthScreen(
     onEmailSignIn: (email: String, pass: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _ -> },
     onEmailSignUp: (name: String, email: String, pass: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _, _ -> },
     onForgotPassword: (email: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _ -> },
+    onStaffSignIn: (aviaryCode: String, email: String, pass: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _, _, _ -> },
+    onStaffGoogleSignIn: (aviaryCode: String, email: String, pass: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _, _, _ -> },
+    onOtpVerificationComplete: () -> Unit = {},
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: Sign In, 1: Sign Up
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: Sign In, 1: Sign Up, 2: Staff Login
 
     var signInEmail by remember { mutableStateOf("") }
     var signInPassword by remember { mutableStateOf("") }
@@ -299,6 +356,11 @@ fun AuthScreen(
     var signUpPassword by remember { mutableStateOf("") }
     var signUpConfirmPassword by remember { mutableStateOf("") }
     var signUpPasswordVisible by remember { mutableStateOf(false) }
+
+    var staffAviaryCode by remember { mutableStateOf("") }
+    var staffEmail by remember { mutableStateOf("") }
+    var staffPassword by remember { mutableStateOf("") }
+    var staffPasswordVisible by remember { mutableStateOf(false) }
 
     var localError by remember { mutableStateOf<String?>(null) }
     var showForgotDialog by remember { mutableStateOf(false) }
@@ -373,7 +435,7 @@ fun AuthScreen(
                     )
                     Spacer(Modifier.height(14.dp))
 
-                    // Tab selector: Sign In vs Sign Up
+                    // Tab selector: Sign In vs Sign Up vs Staff Login
                     TabRow(
                         selectedTabIndex = selectedTab,
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -387,7 +449,7 @@ fun AuthScreen(
                                 selectedTab = 0
                                 localError = null
                             },
-                            text = { Text("Sign In", fontWeight = FontWeight.Bold) },
+                            text = { Text("Sign In", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_sign_in")
                         )
                         Tab(
@@ -396,8 +458,17 @@ fun AuthScreen(
                                 selectedTab = 1
                                 localError = null
                             },
-                            text = { Text("Sign Up", fontWeight = FontWeight.Bold) },
+                            text = { Text("Sign Up", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_sign_up")
+                        )
+                        Tab(
+                            selected = selectedTab == 2,
+                            onClick = {
+                                selectedTab = 2
+                                localError = null
+                            },
+                            text = { Text("Staff", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.testTag("tab_staff_login")
                         )
                     }
 
@@ -520,7 +591,7 @@ fun AuthScreen(
                                 Text("Sign In with Email", fontWeight = FontWeight.Bold)
                             }
                         }
-                    } else {
+                    } else if (selectedTab == 1) {
                         // ----------------- SIGN UP FORM -----------------
                         OutlinedTextField(
                             value = signUpName,
@@ -658,53 +729,230 @@ fun AuthScreen(
                                 Text("Sign Up & Verify Email", fontWeight = FontWeight.Bold)
                             }
                         }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                        Text(
-                            text = "  OR  ",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        // ----------------- STAFF LOGIN FORM -----------------
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Badge,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Enter the Aviary Code, Staff Email & Password created by your aviary owner.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = staffAviaryCode,
+                            onValueChange = {
+                                staffAviaryCode = it.uppercase()
+                                localError = null
+                            },
+                            label = { Text("Aviary Code * (e.g. AV-7K4M9Q)") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Next
+                            ),
+                            shape = AvibreedFieldShape,
+                            colors = avibreedFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("landing_staff_code_input")
                         )
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                    Spacer(Modifier.height(16.dp))
-
-                    // Instant Google Sign In
-                    Button(
-                        onClick = onGoogleSignIn,
-                        enabled = !isLoading,
-                        shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountCircle,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = staffEmail,
+                            onValueChange = {
+                                staffEmail = it
+                                localError = null
+                            },
+                            label = { Text("Staff Email *") },
+                            placeholder = { Text("staff@example.com") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Email, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                            shape = AvibreedFieldShape,
+                            colors = avibreedFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("landing_staff_email_input")
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text("Continue with Google", fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = staffPassword,
+                            onValueChange = {
+                                staffPassword = it
+                                localError = null
+                            },
+                            label = { Text("Staff Password *") },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { staffPasswordVisible = !staffPasswordVisible }) {
+                                    Icon(
+                                        imageVector = if (staffPasswordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = "Toggle password visibility"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (staffPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                            shape = AvibreedFieldShape,
+                            colors = avibreedFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("landing_staff_password_input")
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Button(
+                            onClick = {
+                                focusManager.clearFocus()
+                                val cleanCode = staffAviaryCode.trim().uppercase()
+                                val cleanEmail = staffEmail.trim()
+                                if (cleanCode.length < 4) {
+                                    localError = "Please enter the Aviary Code (e.g. AV-7K4M9Q)."
+                                    return@Button
+                                }
+                                if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                                    localError = "Please enter your staff email address."
+                                    return@Button
+                                }
+                                if (staffPassword.length < 6) {
+                                    localError = "Please enter your staff password (at least 6 characters)."
+                                    return@Button
+                                }
+                                onStaffSignIn(cleanCode, cleanEmail, staffPassword) { res ->
+                                    res.onFailure { err ->
+                                        localError = err.localizedMessage ?: "Staff sign-in failed."
+                                    }
+                                }
+                            },
+                            enabled = !isLoading,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("landing_staff_sign_in_button")
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Signing in as Staff...")
+                            } else {
+                                Text("Sign In as Staff", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                focusManager.clearFocus()
+                                val cleanCode = staffAviaryCode.trim().uppercase()
+                                val cleanEmail = staffEmail.trim()
+                                if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                                    localError = "Enter your invited staff email before verifying with Google."
+                                    return@OutlinedButton
+                                }
+                                if (staffPassword.isBlank()) {
+                                    localError = "Enter the staff password set by your owner."
+                                    return@OutlinedButton
+                                }
+                                onStaffGoogleSignIn(cleanCode, cleanEmail, staffPassword) { res ->
+                                    res.onFailure { err ->
+                                        localError = err.localizedMessage ?: "Staff Google sign-in failed."
+                                    }
+                                }
+                            },
+                            enabled = !isLoading,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("landing_staff_google_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Verify & Sign In with Google (Staff)", fontWeight = FontWeight.SemiBold)
+                        }
                     }
 
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Staff members: after signing in with Google or Email, you can join using the aviary credentials set by your owner.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
+                    if (selectedTab != 2) {
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(
+                                text = "  OR  ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                        Spacer(Modifier.height(16.dp))
+
+                        // Instant Google Sign In
+                        Button(
+                            onClick = onGoogleSignIn,
+                            enabled = !isLoading,
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("google_sign_in_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Continue with Google", fontWeight = FontWeight.SemiBold)
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
+                            onClick = {
+                                selectedTab = 2
+                                localError = null
+                            },
+                            modifier = Modifier.testTag("switch_to_staff_login_btn")
+                        ) {
+                            Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Are you a staff member? Login as Staff", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }
@@ -830,7 +1078,10 @@ fun AuthScreen(
         val scope = rememberCoroutineScope()
 
         AlertDialog(
-            onDismissRequest = { showOtpDialog = false },
+            onDismissRequest = {
+                showOtpDialog = false
+                onOtpVerificationComplete()
+            },
             icon = {
                 Icon(
                     imageVector = if (isEmailVerified) Icons.Rounded.CheckCircle else Icons.Rounded.MarkEmailRead,
@@ -865,14 +1116,14 @@ fun AuthScreen(
                         )
                     } else {
                         Text(
-                            "A confirmation link and OTP have been sent to your email. Click the verification link in your inbox or enter the 6-digit confirmation code below.",
+                            "A verification link has been sent to your email. Tap the link in your inbox then press 'Check Link Status', or enter your 6-digit verification code if configured.",
                             style = MaterialTheme.typography.bodySmall
                         )
 
                         OutlinedTextField(
                             value = otpCode,
                             onValueChange = { if (it.length <= 6) otpCode = it.filter(Char::isDigit) },
-                            label = { Text("6-Digit OTP Code") },
+                            label = { Text("6-Digit OTP Code (Optional)") },
                             placeholder = { Text("123456") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -937,8 +1188,9 @@ fun AuthScreen(
                     onClick = {
                         if (isEmailVerified || otpCode.length == 6) {
                             showOtpDialog = false
+                            onOtpVerificationComplete()
                         } else {
-                            verificationNotice = "Please click the link sent to your email or enter the 6-digit code."
+                            verificationNotice = "Click the link in your inbox and tap 'Check Link Status', or tap 'Skip for Now' to continue."
                         }
                     },
                     modifier = Modifier.testTag("verify_otp_continue_button")
@@ -947,7 +1199,13 @@ fun AuthScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showOtpDialog = false }) {
+                TextButton(
+                    onClick = {
+                        showOtpDialog = false
+                        onOtpVerificationComplete()
+                    },
+                    modifier = Modifier.testTag("skip_otp_continue_button")
+                ) {
                     Text("Skip for Now")
                 }
             }

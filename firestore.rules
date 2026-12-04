@@ -72,7 +72,7 @@ service cloud.firestore {
     // ==================== ENTITY VALIDATORS ====================
 
     function isValidUserProfile(data) {
-      return isValidId(data.userId) &&
+      return (!('userId' in data) || isValidId(data.userId)) &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
              (!('preferredCurrency' in data) || (data.preferredCurrency is string && data.preferredCurrency.size() <= 8)) &&
              (!('useMetricUnits' in data) || data.useMetricUnits is bool) &&
@@ -614,7 +614,7 @@ service cloud.firestore {
                        isValidUserProfile(incoming()) &&
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
-                       incoming().keys().hasAll(['userId', 'displayName', 'preferredCurrency', 'useMetricUnits', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt);
@@ -623,11 +623,11 @@ service cloud.firestore {
                        isValidId(userId) &&
                        isValidUserProfile(incoming()) &&
                        request.auth.uid == userId &&
-                       incoming().userId == request.auth.uid &&
+                       (!('userId' in incoming()) || incoming().userId == request.auth.uid) &&
                        (!('userId' in existing()) || existing().userId == request.auth.uid) &&
                        (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
                        (!('createdAt' in incoming()) || ('createdAt' in existing()) || isValidTimestamp(incoming().createdAt)) &&
-                       isValidTimestamp(incoming().updatedAt) &&
+                       (!('updatedAt' in incoming()) || isValidTimestamp(incoming().updatedAt)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -790,8 +790,7 @@ service cloud.firestore {
     match /showcases/{showcaseId} {
       allow get: if isSignedIn() &&
                     isValidId(showcaseId) &&
-                    (resource == null ||
-                     isAviaryMember(showcaseId) ||
+                    (isAviaryMember(showcaseId) ||
                      (resource != null &&
                       (existing().ownerId == request.auth.uid ||
                        existing().visibility == 'Public' ||
@@ -800,8 +799,7 @@ service cloud.firestore {
                          existing().allowedMemberUids.size() == 0 ||
                          request.auth.uid in existing().allowedMemberUids)))));
       allow list: if isSignedIn() &&
-                     (resource == null ||
-                      existing().ownerId == request.auth.uid ||
+                     (existing().ownerId == request.auth.uid ||
                       existing().visibility == 'Public' ||
                       (existing().visibility == 'Private' &&
                        'allowedMemberUids' in existing() &&
@@ -836,7 +834,7 @@ service cloud.firestore {
     // ==================== AVIARIES & SUBCOLLECTIONS ====================
 
     match /aviaries/{aviaryId} {
-      allow get: if isSignedIn() && isValidId(aviaryId) && request.auth.uid in existing().memberUids;
+      allow get: if isSignedIn() && isValidId(aviaryId) && (resource == null || request.auth.uid in existing().memberUids);
       allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
 
       allow create: if isSignedIn() &&
@@ -870,7 +868,7 @@ service cloud.firestore {
 
       // 1. Members
       match /members/{memberId} {
-        allow get: if isSignedIn() && isValidId(memberId) && request.auth.uid in existing().memberUids;
+        allow get: if isSignedIn() && isValidId(memberId) && (resource == null || request.auth.uid in existing().memberUids);
         allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
 
         allow create: if isSignedIn() &&
@@ -886,7 +884,10 @@ service cloud.firestore {
                          isValidTimestamp(incoming().updatedAt) &&
                          (
                            canManageTeam(aviaryId) ||
-                           (memberId == request.auth.uid && hasValidClaimedInvite(aviaryId, incoming()))
+                           (memberId == request.auth.uid && (
+                             (incoming().role == 'Owner' && isAviaryOwner(aviaryId)) ||
+                             hasValidClaimedInvite(aviaryId, incoming())
+                           ))
                          );
 
         allow update: if isSignedIn() &&
