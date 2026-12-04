@@ -318,7 +318,15 @@ class AviaryCoreRepository(
                         updates["updatedAt"] = FieldValue.serverTimestamp()
                         currentOp = OperationType.UPDATE
                         currentPath = "users/$uid"
-                        userRef.update(updates).await()
+                        val updateRes = runCatching { userRef.update(updates).await() }
+                        if (updateRes.isFailure) {
+                            val minimalUpdates = mutableMapOf<String, Any>(
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                            if (activeAviaryId.isNotBlank()) minimalUpdates["activeAviaryId"] = activeAviaryId
+                            if (userSnap.get("modeSelected") == null) minimalUpdates["modeSelected"] = true
+                            runCatching { userRef.update(minimalUpdates).await() }
+                        }
                     }
                 }
                 return activeAviaryId
