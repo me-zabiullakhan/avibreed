@@ -482,7 +482,9 @@ data class Egg(
     val turningLogs: List<Map<String, String>> = emptyList(),
     val expectedHatchDate: String = "",
     val actualHatchDate: String = "",
-    val status: String = "Newly Laid",
+    val status: String = "Incubation",
+    val statusHistory: List<Map<String, String>> = emptyList(),
+    val seasonLabel: String = "",
     val chickId: String = "",
     val notes: String = "",
     val createdBy: String = "",
@@ -508,6 +510,8 @@ data class Egg(
         } ?: "Pending")
         if (candlingPhotoPath.isNotBlank()) put("candlingPhotoPath", candlingPhotoPath.take(300))
         put("turningLogs", turningLogs.take(200))
+        if (statusHistory.isNotEmpty()) put("statusHistory", statusHistory.take(50))
+        if (seasonLabel.isNotBlank()) put("seasonLabel", seasonLabel.take(40))
         if (expectedHatchDate.isNotBlank()) put("expectedHatchDate", expectedHatchDate.take(32))
         if (actualHatchDate.isNotBlank()) put("actualHatchDate", actualHatchDate.take(32))
         put("status", status)

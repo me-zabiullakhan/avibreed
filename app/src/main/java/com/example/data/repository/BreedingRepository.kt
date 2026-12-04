@@ -267,8 +267,9 @@ class BreedingRepository(
                         "candlingPhotoPath" to egg.candlingPhotoPath.take(300),
                         "turningLogs" to egg.turningLogs.take(200),
                         "expectedHatchDate" to egg.expectedHatchDate.take(32),
-                        "actualHatchDate" to egg.actualHatchDate.take(32),
                         "status" to egg.status,
+                        "statusHistory" to egg.statusHistory.take(50),
+                        "seasonLabel" to egg.seasonLabel.take(40),
                         "chickId" to egg.chickId.take(128),
                         "notes" to egg.notes.take(1000),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -427,6 +428,21 @@ class BreedingRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, eggRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteEgg(aviary: Aviary, egg: Egg): Result<Unit> {
+        if (aviary.id.isBlank() || egg.id.isBlank()) return Result.success(Unit)
+        val eggRef = db.collection("aviaries").document(aviary.id).collection("eggs").document(egg.id)
+        return try {
+            eggRef.delete().await()
+            coreRepo.appendActivityLog(aviary, "DELETE", "Egg", egg.id, "Deleted egg ${egg.eggNumber}")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, eggRef.path)
             Result.failure(e)
         }
     }

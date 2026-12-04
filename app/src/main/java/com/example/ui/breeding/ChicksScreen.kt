@@ -274,11 +274,6 @@ fun ChicksScreen(
 
     if (selectedChickDetail != null) {
         val chick = selectedChickDetail!!
-        val growthPoints = chick.growthLogs.mapNotNull { log ->
-            val d = log["date"].orEmpty()
-            val w = log["weight"]?.toFloatOrNull() ?: return@mapNotNull null
-            d to w
-        }
         AlertDialog(
             onDismissRequest = { selectedChickDetail = null },
             title = { Text("${chick.chickCode} • ${chick.speciesName}") },
@@ -286,39 +281,19 @@ fun ChicksScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatusPill(chick.status, toneForStatus(chick.status))
                     Text(
-                        "Hatched: ${chick.hatchDate} • Weight: ${BreedingAnalytics.formatWeight(chick.currentWeightGrams, data.useMetricUnits)}\nRing: ${chick.ringNumber.ifBlank { "No ring" }} • Sex: ${chick.gender}",
+                        "Hatched: ${chick.hatchDate}\nRing: ${chick.ringNumber.ifBlank { "No ring" }} • Sex: ${chick.gender}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (growthPoints.isNotEmpty()) {
-                        InteractiveGrowthCurveChart(
-                            title = "Weight Growth Curve",
-                            points = growthPoints,
-                            unitLabel = if (data.useMetricUnits) "g" else "g"
-                        )
-                    }
                     if (data.canManageBreeding) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(
-                                onClick = {
-                                    selectedChickDetail = null
-                                    weighChick = chick
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.MonitorWeight, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Weigh")
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    selectedChickDetail = null
-                                    editChick = chick
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Update")
-                            }
+                        OutlinedButton(
+                            onClick = {
+                                selectedChickDetail = null
+                                editChick = chick
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Update Chick")
                         }
                         if (chick.adultBirdId.isBlank() && chick.status != "Deceased" && chick.status != "Sold") {
                             Button(
@@ -347,7 +322,6 @@ fun ChicksScreen(
         var chickCode by remember { mutableStateOf("CHICK ${data.chicks.size + 1}") }
         var speciesName by remember { mutableStateOf(defaultSpecies?.name.orEmpty()) }
         var hatchDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
-        var weight by remember { mutableStateOf("3.5") }
         var ring by remember { mutableStateOf("") }
         var selectedPairCode by remember { mutableStateOf(data.pairs.firstOrNull()?.pairCode ?: "None") }
         FormDialog(
@@ -357,7 +331,6 @@ fun ChicksScreen(
             onSave = {
                 val sp = data.species.firstOrNull { it.name == speciesName }
                 val pair = data.pairs.firstOrNull { it.pairCode == selectedPairCode }
-                val w = weight.toDoubleOrNull() ?: 0.0
                 onSaveChick(
                     Chick(
                         chickCode = chickCode.trim(),
@@ -368,9 +341,6 @@ fun ChicksScreen(
                         motherId = pair?.femaleBirdId.orEmpty(),
                         hatchDate = hatchDate.trim(),
                         ringNumber = ring.trim(),
-                        birthWeightGrams = w,
-                        currentWeightGrams = w,
-                        growthLogs = if (w > 0) listOf(mapOf("date" to hatchDate.trim(), "weight" to w.toString(), "note" to "Initial log")) else emptyList(),
                         status = "Newly Hatched"
                     )
                 )
@@ -385,7 +355,6 @@ fun ChicksScreen(
                 DropdownSelector("Parent Pair", selectedPairCode, listOf("None") + data.pairs.map { it.pairCode }, onSelect = { selectedPairCode = it })
             }
             DatePickerField(label = "Hatch Date", value = hatchDate, onDateSelected = { hatchDate = it })
-            OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Weight (grams)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = ring, onValueChange = { ring = it }, label = { Text("Ring Number (Optional)") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
         }
     }
@@ -496,9 +465,7 @@ private fun ChickNurseryCard(
         if (days >= 30L) "${days / 30L}m" else "0m"
     }
     val firstPhoto = chick.photoPaths.firstOrNull().orEmpty()
-    val speciesSubtitle = if (chick.currentWeightGrams > 0.0) {
-        "${chick.speciesName} · ${BreedingAnalytics.formatWeight(chick.currentWeightGrams, useMetric)}"
-    } else chick.speciesName
+    val speciesSubtitle = chick.speciesName
 
     Card(
         shape = RoundedCornerShape(20.dp),

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Egg
@@ -110,6 +112,7 @@ fun PairDetailScreen(
     onDeletePair: (BreedingPair) -> Unit,
     onSaveClutch: (Clutch) -> Unit,
     onSaveEgg: (Egg) -> Unit,
+    onDeleteEgg: (Egg) -> Unit = {},
     onAddEggToPair: (BreedingPair, Egg) -> Unit,
     onHatchEggToChick: (Egg, String, Double, String, String, String) -> Unit,
     onSaveIncome: (LedgerEntry) -> Unit,
@@ -120,6 +123,12 @@ fun PairDetailScreen(
     val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
 
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedSeason by remember { mutableStateOf("2026") }
+    val seasons = listOf("2027", "2026", "2025", "2024", "2023", "2022")
+    var selectedEggDetail by remember { mutableStateOf<Egg?>(null) }
+    var activeEggForUpdate by remember { mutableStateOf<Pair<Egg?, Clutch?>?>(null) }
+    var eggToDelete by remember { mutableStateOf<Egg?>(null) }
+
     var showEditPair by remember { mutableStateOf(false) }
     var showStatusDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -801,30 +810,82 @@ fun PairDetailScreen(
                     LazyColumn(
                         modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        if (data.canManageBreeding) {
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Button(
-                                        onClick = { showAddEggQuick = true },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp).testTag("pair_breeding_add_egg_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Add Egg")
-                                    }
-                                    OutlinedButton(
-                                        onClick = { showCreateClutch = true },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp).testTag("pair_breeding_new_clutch_btn")
-                                    ) {
-                                        Icon(Icons.Rounded.Egg, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("New Clutch")
+                        // SEASON Row (Image 1)
+                        item {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "SEASON",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    letterSpacing = 1.4.sp
+                                )
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(seasons) { yr ->
+                                        val isSelected = selectedSeason == yr
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = if (isSelected) Color.Transparent else if (isDark) Color(0xFF1E1A2E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                            border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .then(
+                                                    if (isSelected) Modifier.background(
+                                                        Brush.horizontalGradient(listOf(Color(0xFF6366F1), Color(0xFFD946EF)))
+                                                    ) else Modifier
+                                                )
+                                                .clickable { selectedSeason = yr }
+                                                .testTag("season_chip_$yr")
+                                        ) {
+                                            Text(
+                                                text = yr,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                            )
+                                        }
                                     }
                                 }
+                                Box(
+                                    modifier = Modifier
+                                        .width(32.dp)
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            Brush.horizontalGradient(listOf(Color(0xFF6366F1), Color(0xFFD946EF)))
+                                        )
+                                )
+                            }
+                        }
+
+                        // Clutches & eggs header row
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Clutches & eggs",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                val countText = if (pairClutches.size == 1) "1 clutch" else "${pairClutches.size} clutches"
+                                Text(
+                                    text = countText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
 
@@ -832,60 +893,175 @@ fun PairDetailScreen(
                             item {
                                 EmptyStateCard(
                                     title = "No Clutches or Eggs Yet",
-                                    subtitle = "Tap Add Egg or New Clutch to start tracking incubation, candling, and hatching for ${pair.pairCode}."
+                                    subtitle = "Tap Add egg or Add new clutch to start tracking incubation, candling, and hatching for ${pair.pairCode}."
                                 )
                             }
                         } else {
                             items(pairClutches, key = { it.id }) { clutch ->
                                 val clutchEggs = pairEggs.filter { it.clutchId == clutch.id }
-                                val fPct = BreedingAnalytics.fertilityRatePct(clutchEggs)
-                                val hPct = BreedingAnalytics.hatchabilityRatePct(clutchEggs)
                                 Card(
-                                    shape = cardShape,
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                    border = outlineBorder,
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isDark) Color(0xFF141120) else MaterialTheme.colorScheme.surface
+                                    ),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.8f)),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        // Card Header
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(clutch.clutchCode, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            Column {
                                                 Text(
-                                                    "Started ${BreedingAnalytics.formatBirthDateDisplay(clutch.layingStartDate)} · ${clutch.incubationMode} · Fertility ${"%.0f".format(fPct)}% · Hatch ${"%.0f".format(hPct)}%",
+                                                    text = clutch.clutchCode.ifBlank { "Clutch" },
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "Season $selectedSeason · ${clutchEggs.size} eggs",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
-                                            StatusPill(clutch.status, toneForStatus(clutch.status))
-                                        }
-                                        if (data.canManageBreeding) {
-                                            OutlinedButton(
-                                                onClick = { addEggForClutch = clutch },
-                                                shape = RoundedCornerShape(12.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Icon(Icons.Rounded.Egg, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                                Text("Add Egg to ${clutch.clutchCode}")
+                                            if (data.canManageBreeding) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = if (isDark) Color(0xFF2C2245) else MaterialTheme.colorScheme.surfaceVariant,
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                                    modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clickable { addEggForClutch = clutch }
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            Icons.Rounded.Edit,
+                                                            contentDescription = "Edit clutch",
+                                                            tint = MaterialTheme.colorScheme.onSurface,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
-                                        clutchEggs.forEach { egg ->
-                                            PairEggCard(
-                                                egg = egg,
-                                                useMetric = data.useMetricUnits,
-                                                canManage = data.canManageBreeding,
-                                                onTurn = {
-                                                    val newLog = mapOf("timestamp" to "${BreedingAnalytics.todayIso()} turned")
-                                                    onSaveEgg(egg.copy(turningLogs = (egg.turningLogs + newLog).takeLast(200)))
-                                                },
-                                                onCandle = { candlingEgg = egg },
-                                                onHatch = { hatchingEgg = egg },
-                                                onEdit = { editingEgg = egg }
-                                            )
+
+                                        // Multi-Segment Clutch Progress Bar
+                                        ClutchMultiSegmentBar(eggs = clutchEggs)
+
+                                        // Egg list items inside Clutch Card
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            clutchEggs.forEachIndexed { idx, egg ->
+                                                val statusType = EggStatusType.from(egg.status)
+                                                val linkedChick = remember(egg.id, egg.chickId, data.chicks) {
+                                                    data.chicks.firstOrNull { it.eggId == egg.id || it.id == egg.chickId }
+                                                }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable { selectedEggDetail = egg }
+                                                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                                                        .testTag("egg_row_${egg.id}"),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(46.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.White.copy(alpha = if (isDark) 0.08f else 0.5f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        EggStatusGraphic(status = egg.status, size = 30.dp)
+                                                    }
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Column(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                    ) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Text(
+                                                                text = egg.eggNumber.ifBlank { "Egg ${idx + 1}" },
+                                                                style = MaterialTheme.typography.titleMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Surface(
+                                                                shape = RoundedCornerShape(50),
+                                                                color = statusType.badgeColor.copy(alpha = 0.16f),
+                                                                border = BorderStroke(1.dp, statusType.badgeColor.copy(alpha = 0.35f))
+                                                            ) {
+                                                                Row(
+                                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically
+                                                                ) {
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .size(5.dp)
+                                                                            .clip(CircleShape)
+                                                                            .background(statusType.badgeColor)
+                                                                    )
+                                                                    Spacer(Modifier.width(5.dp))
+                                                                    Text(
+                                                                        text = statusType.label,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        color = statusType.badgeColor
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Icon(
+                                                                Icons.Rounded.CalendarToday,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Spacer(Modifier.width(4.dp))
+                                                            val hatchNote = if (linkedChick != null) {
+                                                                " · ${linkedChick.chickCode}"
+                                                            } else if (egg.status.equals("Hatched", ignoreCase = true)) {
+                                                                " · CHICK ${idx + 1}"
+                                                            } else ""
+                                                            Text(
+                                                                text = "${BreedingAnalytics.formatBirthDateDisplay(egg.layingDate)}$hatchNote",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                    Icon(
+                                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                        contentDescription = "Details",
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                if (idx < clutchEggs.lastIndex) {
+                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                                }
+                                            }
+                                        }
+
+                                        // + Add egg inside Clutch card
+                                        if (data.canManageBreeding) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                            TextButton(
+                                                onClick = { activeEggForUpdate = Pair(null, clutch) },
+                                                modifier = Modifier.fillMaxWidth().testTag("add_egg_to_${clutch.id}")
+                                            ) {
+                                                Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("+ Add egg", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                            }
                                         }
                                     }
                                 }
@@ -895,28 +1071,90 @@ fun PairDetailScreen(
                             if (orphanEggs.isNotEmpty()) {
                                 item {
                                     Card(
-                                        shape = cardShape,
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                        border = outlineBorder,
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = if (isDark) Color(0xFF141120) else MaterialTheme.colorScheme.surface
+                                        ),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.8f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                             Text("Recorded Eggs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            orphanEggs.forEach { egg ->
-                                                PairEggCard(
-                                                    egg = egg,
-                                                    useMetric = data.useMetricUnits,
-                                                    canManage = data.canManageBreeding,
-                                                    onTurn = {
-                                                        val newLog = mapOf("timestamp" to "${BreedingAnalytics.todayIso()} turned")
-                                                        onSaveEgg(egg.copy(turningLogs = (egg.turningLogs + newLog).takeLast(200)))
-                                                    },
-                                                    onCandle = { candlingEgg = egg },
-                                                    onHatch = { hatchingEgg = egg },
-                                                    onEdit = { editingEgg = egg }
-                                                )
+                                            ClutchMultiSegmentBar(eggs = orphanEggs)
+                                            orphanEggs.forEachIndexed { idx, egg ->
+                                                val statusType = EggStatusType.from(egg.status)
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable { selectedEggDetail = egg }
+                                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(46.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.White.copy(alpha = if (isDark) 0.08f else 0.5f)),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        EggStatusGraphic(status = egg.status, size = 30.dp)
+                                                    }
+                                                    Spacer(Modifier.width(12.dp))
+                                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                                            Text(egg.eggNumber.ifBlank { "Egg ${idx + 1}" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                                            Spacer(Modifier.width(8.dp))
+                                                            StatusPill(statusType.label, toneForStatus(statusType.label))
+                                                        }
+                                                        Text(BreedingAnalytics.formatBirthDateDisplay(egg.layingDate), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                                }
+                                                if (idx < orphanEggs.lastIndex) {
+                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                                }
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Add new clutch button (Image 1)
+                        if (data.canManageBreeding) {
+                            item {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = if (isDark) Color(0xFF1B1629) else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 54.dp)
+                                        .clickable { showCreateClutch = true }
+                                        .testTag("pair_breeding_new_clutch_btn")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 14.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color.White.copy(alpha = if (isDark) 0.12f else 0.4f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            "Add new clutch",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                 }
                             }
@@ -1077,62 +1315,107 @@ fun PairDetailScreen(
         }
     }
 
-    if (addEggForClutch != null || editingEgg != null) {
-        val clutch = addEggForClutch ?: data.clutches.firstOrNull { it.id == editingEgg?.clutchId }
-        val existing = editingEgg
-        val sp = data.species.firstOrNull { it.id == (existing?.speciesId ?: clutch?.speciesId ?: pair?.speciesId) }
-        val incDays = sp?.incubationDays ?: 18L
+    if (showAddEggQuick) {
+        val targetClutch = pairClutches.firstOrNull()
+        activeEggForUpdate = Pair(null, targetClutch)
+        showAddEggQuick = false
+    }
 
-        var eggNumber by remember { mutableStateOf(existing?.eggNumber ?: "E${data.eggs.count { it.clutchId == clutch?.id } + 1}") }
-        var layingDate by remember { mutableStateOf(existing?.layingDate ?: BreedingAnalytics.todayIso()) }
-        var weight by remember { mutableStateOf(existing?.weightGrams?.toString() ?: "4.5") }
-        var condition by remember { mutableStateOf(existing?.condition ?: "Normal") }
-        var mode by remember { mutableStateOf(existing?.incubationMode ?: clutch?.incubationMode ?: "Natural") }
-        var status by remember { mutableStateOf(existing?.status ?: "Incubating") }
-        var photoPath by remember { mutableStateOf(existing?.photoPath.orEmpty()) }
-        val expectedHatch = BreedingAnalytics.calculateExpectedHatchDate(layingDate, incDays)
-
-        FormDialog(
-            title = if (existing == null) "Add Egg (${clutch?.clutchCode ?: pair?.pairCode})" else "Edit Egg #${existing.eggNumber}",
-            onDismiss = {
-                addEggForClutch = null
-                editingEgg = null
+    if (selectedEggDetail != null) {
+        val egg = selectedEggDetail!!
+        val clutch = pairClutches.firstOrNull { it.id == egg.clutchId }
+        EggDetailsBottomSheet(
+            egg = egg,
+            clutch = clutch,
+            pair = pair,
+            allPairs = data.pairs,
+            onDismiss = { selectedEggDetail = null },
+            onEditEgg = {
+                activeEggForUpdate = Pair(egg, clutch)
+                selectedEggDetail = null
             },
-            saveEnabled = eggNumber.isNotBlank(),
-            onSave = {
-                onSaveEgg(
-                    (existing ?: Egg()).copy(
-                        eggNumber = eggNumber.trim(),
-                        clutchId = clutch?.id ?: existing?.clutchId.orEmpty(),
-                        pairId = clutch?.pairId ?: pair?.id ?: existing?.pairId.orEmpty(),
-                        speciesId = clutch?.speciesId ?: pair?.speciesId ?: existing?.speciesId.orEmpty(),
-                        layingDate = layingDate.trim(),
-                        weightGrams = weight.toDoubleOrNull() ?: 0.0,
-                        condition = condition,
-                        photoPath = photoPath,
-                        incubationMode = mode,
-                        expectedHatchDate = expectedHatch,
-                        status = status
-                    )
-                )
-                addEggForClutch = null
-                editingEgg = null
+            onDeleteEgg = {
+                eggToDelete = egg
+                selectedEggDetail = null
+            },
+            onFosterEgg = { targetPair ->
+                onSaveEgg(egg.copy(pairId = targetPair.id))
+                selectedEggDetail = null
             }
-        ) {
-            OutlinedTextField(value = eggNumber, onValueChange = { eggNumber = it }, label = { Text("Egg Number *") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            DatePickerField(label = "Laying Date", value = layingDate, onDateSelected = { layingDate = it })
-            Text("Expected Hatch (${incDays}d): $expectedHatch", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Weight (grams)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            DropdownSelector("Condition", condition, listOf("Normal", "Thin Shell", "Slightly Cracked", "Dirty", "Double Yolk"), onSelect = { condition = it })
-            DropdownSelector("Status", status, listOf("Newly Laid", "Incubating", "Fertile", "Infertile", "Hatched", "Failed to Hatch", "Broken", "Removed"), onSelect = { status = it })
-            DropdownSelector("Incubation Mode", mode, listOf("Natural", "Incubator"), onSelect = { mode = it })
-            PhotoPickerRow(
-                photoPaths = listOfNotNull(photoPath.takeIf { it.isNotBlank() }),
-                onAddPhoto = { photoPath = it },
-                onRemovePhoto = { photoPath = "" },
-                label = "Egg Photo"
-            )
-        }
+        )
+    }
+
+    if (activeEggForUpdate != null) {
+        val (egg, clutch) = activeEggForUpdate!!
+        UpdateEggBottomSheet(
+            egg = egg,
+            clutch = clutch,
+            defaultSeason = selectedSeason,
+            onDismiss = { activeEggForUpdate = null },
+            onSave = { newStatus, newDate ->
+                if (egg != null) {
+                    val updatedHistory = egg.statusHistory + mapOf(
+                        "status" to newStatus,
+                        "date" to newDate,
+                        "timestamp" to BreedingAnalytics.todayIso()
+                    )
+                    val updatedEgg = egg.copy(
+                        status = newStatus,
+                        seasonLabel = selectedSeason,
+                        statusHistory = updatedHistory.take(50),
+                        actualHatchDate = if (newStatus == "Hatched") newDate else egg.actualHatchDate
+                    )
+                    onSaveEgg(updatedEgg)
+                    if (newStatus == "Hatched" && egg.chickId.isBlank()) {
+                        onHatchEggToChick(updatedEgg, newDate, 0.0, "", "CHICK-${egg.eggNumber}", "Parent fed")
+                    }
+                } else {
+                    val clutchId = clutch?.id.orEmpty()
+                    val existingCount = pairEggs.count { it.clutchId == clutchId }
+                    val eggNum = "Egg ${existingCount + 1}"
+                    val newEgg = Egg(
+                        eggNumber = eggNum,
+                        clutchId = clutchId,
+                        pairId = clutch?.pairId ?: pair.id,
+                        speciesId = clutch?.speciesId ?: pair.speciesId,
+                        layingDate = newDate,
+                        status = newStatus,
+                        seasonLabel = selectedSeason,
+                        statusHistory = listOf(mapOf("status" to newStatus, "date" to newDate, "timestamp" to BreedingAnalytics.todayIso()))
+                    )
+                    onAddEggToPair(pair, newEgg)
+                    if (newStatus == "Hatched") {
+                        onHatchEggToChick(newEgg, newDate, 0.0, "", "CHICK-$eggNum", "Parent fed")
+                    }
+                }
+                activeEggForUpdate = null
+            }
+        )
+    }
+
+    if (eggToDelete != null) {
+        val egg = eggToDelete!!
+        AlertDialog(
+            onDismissRequest = { eggToDelete = null },
+            title = { Text("Delete ${egg.eggNumber}?") },
+            text = { Text("Are you sure you want to delete this egg record from ${pair.pairCode}? This cannot be undone.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteEgg(egg)
+                        eggToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48))
+                ) {
+                    Text("Delete", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { eggToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (candlingEgg != null) {
@@ -1168,7 +1451,6 @@ fun PairDetailScreen(
         val egg = hatchingEgg!!
         var hatchDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
         var chickCode by remember { mutableStateOf("CHK-${egg.eggNumber}-${data.chicks.size + 1}") }
-        var birthWeight by remember { mutableStateOf("3.5") }
         var ring by remember { mutableStateOf("") }
         var schedule by remember { mutableStateOf("Every 3 hours formula / parent fed") }
         FormDialog(
@@ -1176,13 +1458,12 @@ fun PairDetailScreen(
             onDismiss = { hatchingEgg = null },
             saveLabel = "Hatch & Create Chick",
             onSave = {
-                onHatchEggToChick(egg, hatchDate, birthWeight.toDoubleOrNull() ?: 0.0, ring, chickCode, schedule)
+                onHatchEggToChick(egg, hatchDate, 0.0, ring, chickCode, schedule)
                 hatchingEgg = null
             }
         ) {
             OutlinedTextField(value = chickCode, onValueChange = { chickCode = it }, label = { Text("Chick Code *") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             DatePickerField(label = "Actual Hatch Date", value = hatchDate, onDateSelected = { hatchDate = it })
-            OutlinedTextField(value = birthWeight, onValueChange = { birthWeight = it }, label = { Text("Hatch Weight (grams)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = ring, onValueChange = { ring = it }, label = { Text("Leg Ring (optional)") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Feeding Schedule") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
         }

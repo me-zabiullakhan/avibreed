@@ -804,6 +804,7 @@ private fun AvibreedWorkspaceShell(
                                     onDeletePair = vm::deletePair,
                                     onSaveClutch = vm::saveClutch,
                                     onSaveEgg = vm::saveEgg,
+                                    onDeleteEgg = vm::deleteEgg,
                                     onAddEggToPair = vm::addEggToPair,
                                     onHatchEggToChick = vm::hatchEggToChick,
                                     onSaveIncome = vm::saveIncome,

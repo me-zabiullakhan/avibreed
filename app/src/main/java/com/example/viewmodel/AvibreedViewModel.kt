@@ -636,6 +636,12 @@ class AvibreedViewModel(
         }
     }
 
+    fun deleteEgg(egg: Egg) {
+        runAction("Deleted egg ${egg.eggNumber}") { aviary, _ ->
+            breedingRepo.deleteEgg(aviary, egg)
+        }
+    }
+
     fun hatchEggToChick(egg: Egg, hatchDate: String, weightGrams: Double, ringNumber: String, chickCode: String, schedule: String) {
         runAction("Hatched egg ${egg.eggNumber} into chick!") { aviary, data ->
             val pair = data.pairs.firstOrNull { it.id == egg.pairId }

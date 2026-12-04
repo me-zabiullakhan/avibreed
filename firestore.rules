@@ -281,7 +281,7 @@ service cloud.firestore {
              isValidId(data.pairId) &&
              isValidId(data.speciesId) &&
              data.layingDate is string && data.layingDate.size() >= 1 && data.layingDate.size() <= 32 &&
-             data.status in ['Newly Laid', 'Under Observation', 'Fertile', 'Infertile', 'Incubating', 'Hatched', 'Failed to Hatch', 'Broken', 'Removed'] &&
+             data.status in ['Incubation', 'Fertile', 'Infertile', 'Hatched', 'Broken', 'Dead in shell', 'Newly Laid', 'Under Observation', 'Incubating', 'Failed to Hatch', 'Removed'] &&
              isValidId(data.createdBy) &&
              (!('weightGrams' in data) || (data.weightGrams is number && data.weightGrams >= 0)) &&
              (!('condition' in data) || (data.condition is string && data.condition.size() <= 80)) &&
@@ -292,6 +292,8 @@ service cloud.firestore {
              (!('candlingResult' in data) || data.candlingResult in ['Pending', 'Fertile', 'Infertile', 'Uncertain']) &&
              (!('candlingPhotoPath' in data) || (data.candlingPhotoPath is string && data.candlingPhotoPath.size() <= 300)) &&
              (!('turningLogs' in data) || (data.turningLogs is list && data.turningLogs.size() <= 200)) &&
+             (!('statusHistory' in data) || (data.statusHistory is list && data.statusHistory.size() <= 50)) &&
+             (!('seasonLabel' in data) || (data.seasonLabel is string && data.seasonLabel.size() <= 40)) &&
              (!('expectedHatchDate' in data) || (data.expectedHatchDate is string && data.expectedHatchDate.size() <= 32)) &&
              (!('actualHatchDate' in data) || (data.actualHatchDate is string && data.actualHatchDate.size() <= 32)) &&
              (!('chickId' in data) || (data.chickId is string && data.chickId.size() <= 128)) &&
