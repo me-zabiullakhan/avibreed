@@ -1,11 +1,15 @@
 package com.example.util
 
+import android.app.DownloadManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.example.BuildConfig
@@ -34,6 +38,11 @@ enum class ApkInstallCheck {
     INVALID_ARCHIVE,
 }
 
+data class SavedApkResult(
+    val fileName: String,
+    val uri: Uri?,
+)
+
 object ApkUpdateManager {
     private const val LATEST_RELEASE_URL =
         "https://api.github.com/repos/me-zabiullakhan/avibreed/releases/latest"
@@ -60,15 +69,19 @@ object ApkUpdateManager {
             if (json.optBoolean("draft", false)) return@withContext null
             val assets = json.optJSONArray("assets") ?: return@withContext null
             var downloadUrl: String? = null
+            var fallbackApkUrl: String? = null
             for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)
                 val name = asset.optString("name")
-                if (name == "app-release.apk" || name.endsWith(".apk", ignoreCase = true)) {
-                    downloadUrl = asset.optString("browser_download_url")
+                val url = asset.optString("browser_download_url")
+                if (name.equals("app-release.apk", ignoreCase = true) && url.isNotBlank()) {
+                    downloadUrl = url
                     break
+                } else if (fallbackApkUrl == null && name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
+                    fallbackApkUrl = url
                 }
             }
-            val download = downloadUrl?.takeIf { it.isNotBlank() } ?: return@withContext null
+            val download = (downloadUrl ?: fallbackApkUrl)?.takeIf { it.isNotBlank() } ?: return@withContext null
 
             val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
             val currentCode = getVersionCode(packageInfo)
@@ -262,12 +275,106 @@ object ApkUpdateManager {
         return true
     }
 
+    fun suggestedApkFileName(versionName: String): String {
+        val cleanVersion = versionName.trim().trimStart('v')
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "latest" }
+        return "AVIBREED-v$cleanVersion.apk"
+    }
+
+    fun canAutoSaveToDownloads(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    /**
+     * Copies the downloaded APK to the public Downloads collection on Android 10+
+     * (zero permissions required) so it remains accessible after uninstalling the
+     * differently signed app build.
+     */
+    suspend fun saveApkToDownloads(
+        context: Context,
+        apk: File,
+        versionName: String,
+    ): SavedApkResult? = withContext(Dispatchers.IO) {
+        if (!apk.exists() || apk.length() <= 0L) return@withContext null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext null
+
+        val fileName = suggestedApkFileName(versionName)
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: return@withContext null
+
+        val copied = runCatching {
+            resolver.openOutputStream(uri)?.use { out ->
+                apk.inputStream().use { input ->
+                    input.copyTo(out)
+                }
+                out.flush()
+            } ?: error("Cannot open Downloads output stream")
+        }.isSuccess
+
+        if (!copied) {
+            runCatching { resolver.delete(uri, null, null) }
+            return@withContext null
+        }
+
+        runCatching {
+            val done = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            resolver.update(uri, done, null, null)
+        }
+
+        SavedApkResult(fileName = fileName, uri = uri)
+    }
+
+    suspend fun writeApkToUri(
+        context: Context,
+        apk: File,
+        targetUri: Uri,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!apk.exists() || apk.length() <= 0L) return@withContext false
+        runCatching {
+            context.contentResolver.openOutputStream(targetUri)?.use { out ->
+                apk.inputStream().use { input ->
+                    input.copyTo(out)
+                }
+                out.flush()
+            } ?: error("Cannot open target URI")
+        }.isSuccess
+    }
+
     fun openAppSettings(context: Context) {
         runCatching {
             val intent = Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.parse("package:${context.packageName}")
             ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun openDirectApkDownload(context: Context, downloadUrl: String, fallbackReleaseUrl: String = "") {
+        val target = downloadUrl.takeIf { it.isNotBlank() } ?: fallbackReleaseUrl
+        if (target.isBlank()) return
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun openDownloadsFolder(context: Context) {
+        runCatching {
+            val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
