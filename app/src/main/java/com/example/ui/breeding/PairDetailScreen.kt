@@ -72,6 +72,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
@@ -119,6 +120,12 @@ fun PairDetailScreen(
     onSaveExpense: (LedgerEntry) -> Unit,
 ) {
     val pair = data.pairs.firstOrNull { it.id == pairId }
+    val pairClutches = remember(pair?.id, data.clutches) {
+        if (pair != null) data.clutches.filter { it.pairId == pair.id } else emptyList()
+    }
+    val pairEggs = remember(pair?.id, data.eggs) {
+        if (pair != null) data.eggs.filter { it.pairId == pair.id }.sortedBy { it.eggNumber } else emptyList()
+    }
     val context = LocalContext.current
     val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
 
@@ -187,12 +194,6 @@ fun PairDetailScreen(
         }
         val incubationDays = species?.incubationDays ?: 18L
 
-        val pairClutches = remember(pair.id, data.clutches) {
-            data.clutches.filter { it.pairId == pair.id }
-        }
-        val pairEggs = remember(pair.id, data.eggs) {
-            data.eggs.filter { it.pairId == pair.id }.sortedBy { it.eggNumber }
-        }
         val pairChicks = remember(pair.id, data.chicks) {
             data.chicks.filter { it.pairId == pair.id }
         }
@@ -1315,13 +1316,7 @@ fun PairDetailScreen(
         }
     }
 
-    if (showAddEggQuick) {
-        val targetClutch = pairClutches.firstOrNull()
-        activeEggForUpdate = Pair(null, targetClutch)
-        showAddEggQuick = false
-    }
-
-    if (selectedEggDetail != null) {
+    if (selectedEggDetail != null && pair != null) {
         val egg = selectedEggDetail!!
         val clutch = pairClutches.firstOrNull { it.id == egg.clutchId }
         EggDetailsBottomSheet(
@@ -1345,7 +1340,7 @@ fun PairDetailScreen(
         )
     }
 
-    if (activeEggForUpdate != null) {
+    if (activeEggForUpdate != null && pair != null) {
         val (egg, clutch) = activeEggForUpdate!!
         UpdateEggBottomSheet(
             egg = egg,
@@ -1393,7 +1388,7 @@ fun PairDetailScreen(
         )
     }
 
-    if (eggToDelete != null) {
+    if (eggToDelete != null && pair != null) {
         val egg = eggToDelete!!
         AlertDialog(
             onDismissRequest = { eggToDelete = null },
