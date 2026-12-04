@@ -723,7 +723,7 @@ fun ProfileAndSettingsScreen(
                                         if (apk != null) {
                                             when (ApkUpdateManager.checkApkCompatibility(context, apk)) {
                                                 ApkInstallCheck.SIGNATURE_MISMATCH -> {
-                                                    updateStatus = "Conflict: installed build uses a different signing key. Uninstall it once, then install from GitHub Release."
+                                                    updateStatus = "This installed copy uses a different signing key. Download app-release.apk from the release page and confirm it is saved to Downloads before uninstalling. Then install the saved APK. Uninstalling removes this app's local data."
                                                     ApkUpdateManager.openReleasePage(context, updateInfo!!.releaseUrl)
                                                 }
                                                 ApkInstallCheck.VERSION_DOWNGRADE -> {

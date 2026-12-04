@@ -544,7 +544,7 @@ fun AvibreedRoot() {
                                     when (ApkUpdateManager.checkApkCompatibility(context, apk)) {
                                         ApkInstallCheck.SIGNATURE_MISMATCH -> {
                                             apkSignatureMismatch = true
-                                            updateDialogError = "This app conflicts with the currently installed build because they use different signing keys (e.g. a debug/test build vs GitHub Release). Uninstall the current app once from App Info, then install v${update.versionName} from Release — your data stays synced in the cloud and future GitHub updates will install directly."
+                                            updateDialogError = "This installed copy uses a different signing key than the GitHub release. First tap Download APK to open the release page, then download app-release.apk and confirm it is saved to Downloads. Only then uninstall this app from App Info and install the saved APK from Downloads. Uninstalling removes this app's local data. Future updates from the GitHub release should install normally."
                                         }
                                         ApkInstallCheck.VERSION_DOWNGRADE -> {
                                             updateDialogError = "Installed build is already newer than or equal to v${update.versionName}."
@@ -710,7 +710,7 @@ private fun StartupApkUpdateDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (update.releaseUrl.isNotBlank() && !isDownloading) {
                     TextButton(onClick = onOpenReleasePage) {
-                        Text("Release")
+                        Text(if (signatureMismatch) "Download APK" else "Release")
                     }
                 }
                 TextButton(
