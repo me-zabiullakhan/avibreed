@@ -66,6 +66,7 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.toneForStatus
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MutedInk
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -83,6 +84,7 @@ fun BirdsScreen(
     onBulkSaveBirds: (List<Bird>) -> Unit,
     onDeleteBird: (Bird) -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val alertBadgeCount = remember(data.notifications, data.incomingTransfers) {
         data.notifications.count { !it.read } + data.incomingTransfers.count { it.status == "Pending" }
@@ -142,7 +144,7 @@ fun BirdsScreen(
                 .fillMaxSize()
         ) {
             MinimalScreenHeader(
-                title = "Birds",
+                title = s.navBirds,
                 leftAction = if (onOpenProfile != null) {
                     {
                         HeaderCircleButton(
@@ -235,7 +237,7 @@ fun BirdsScreen(
                     SearchWithTuneBar(
                         query = search,
                         onQueryChange = { search = it },
-                        placeholder = "Search birds...",
+                        placeholder = s.searchPlaceholder,
                         tuneActive = showFilters || hasActiveFilter,
                         onTuneClick = { showFilters = !showFilters }
                     )
@@ -293,7 +295,7 @@ fun BirdsScreen(
                                     .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
                             )
                             Spacer(Modifier.height(6.dp))
-                            Text("${filtered.size} birds", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("${filtered.size} ${s.birds}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         }
                         Box {
                             Row(

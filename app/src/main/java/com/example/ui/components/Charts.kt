@@ -65,7 +65,7 @@ val ChartPalette = listOf(
     TerracottaAlert,
     SlateNeutral,
     Color(0xFF0E7490),
-    Color(0xFF7C3AED),
+    Color(0xFF0284C7),
 )
 
 @Composable

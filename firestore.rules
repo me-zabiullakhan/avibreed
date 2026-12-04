@@ -74,21 +74,21 @@ service cloud.firestore {
     function isValidUserProfile(data) {
       return (!('userId' in data) || isValidId(data.userId)) &&
              (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
-             (!('preferredCurrency' in data) || (data.preferredCurrency is string && data.preferredCurrency.size() <= 8)) &&
-             (!('useMetricUnits' in data) || data.useMetricUnits is bool) &&
-             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
-             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
-             (!('activeAviaryId' in data) || (data.activeAviaryId is string && data.activeAviaryId.size() <= 128)) &&
-             (!('dashboardWidgets' in data) || (data.dashboardWidgets is list && data.dashboardWidgets.size() <= 20)) &&
-             (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
-             (!('themeMode' in data) || data.themeMode in ['White', 'Black', 'Sunset', 'Auto']) &&
-             (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
-             (!('bio' in data) || (data.bio is string && data.bio.size() <= 300)) &&
-             (!('memberSince' in data) || (data.memberSince is string && data.memberSince.size() <= 32)) &&
-             (!('preferredLanguage' in data) || (data.preferredLanguage is string && data.preferredLanguage.size() <= 32)) &&
-             (!('emailVerified' in data) || data.emailVerified is bool) &&
-             (!('experienceMode' in data) || data.experienceMode in ['Simple', 'Advanced']) &&
-             (!('modeSelected' in data) || data.modeSelected is bool);
+             (!('preferredCurrency' in data) || data.preferredCurrency == null || (data.preferredCurrency is string && data.preferredCurrency.size() <= 8)) &&
+             (!('useMetricUnits' in data) || data.useMetricUnits == null || data.useMetricUnits is bool) &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 1000)) &&
+             (!('activeAviaryId' in data) || data.activeAviaryId == null || (data.activeAviaryId is string && data.activeAviaryId.size() <= 128)) &&
+             (!('dashboardWidgets' in data) || data.dashboardWidgets == null || (data.dashboardWidgets is list && data.dashboardWidgets.size() <= 20)) &&
+             (!('notificationsEnabled' in data) || data.notificationsEnabled == null || data.notificationsEnabled is bool) &&
+             (!('themeMode' in data) || data.themeMode == null || data.themeMode in ['White', 'Black', 'Sunset', 'Auto']) &&
+             (!('phoneNumber' in data) || data.phoneNumber == null || (data.phoneNumber is string && data.phoneNumber.size() <= 40)) &&
+             (!('bio' in data) || data.bio == null || (data.bio is string && data.bio.size() <= 300)) &&
+             (!('memberSince' in data) || data.memberSince == null || (data.memberSince is string && data.memberSince.size() <= 32)) &&
+             (!('preferredLanguage' in data) || data.preferredLanguage == null || (data.preferredLanguage is string && data.preferredLanguage.size() <= 32)) &&
+             (!('emailVerified' in data) || data.emailVerified == null || data.emailVerified is bool) &&
+             (!('experienceMode' in data) || data.experienceMode == null || data.experienceMode in ['Simple', 'Advanced']) &&
+             (!('modeSelected' in data) || data.modeSelected == null || data.modeSelected is bool);
     }
 
     function isValidAviary(data) {
@@ -624,9 +624,9 @@ service cloud.firestore {
                        isValidUserProfile(incoming()) &&
                        request.auth.uid == userId &&
                        (!('userId' in incoming()) || incoming().userId == request.auth.uid) &&
-                       (!('userId' in existing()) || existing().userId == request.auth.uid) &&
-                       (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt) &&
-                       (!('createdAt' in incoming()) || ('createdAt' in existing()) || isValidTimestamp(incoming().createdAt)) &&
+                       (!('userId' in existing()) || existing().userId == null || existing().userId == request.auth.uid) &&
+                       (!('createdAt' in existing()) || existing().createdAt == null || incoming().createdAt == existing().createdAt) &&
+                       (!('createdAt' in incoming()) || ('createdAt' in existing() && existing().createdAt != null) || isValidTimestamp(incoming().createdAt)) &&
                        (!('updatedAt' in incoming()) || isValidTimestamp(incoming().updatedAt)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']);
 

@@ -48,6 +48,7 @@ import com.example.data.model.Egg
 import com.example.data.model.Incubator
 import com.example.ui.components.HeaderCircleButton
 import com.example.ui.components.MinimalScreenHeader
+import com.example.ui.i18n.LocalAppStrings
 import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -76,6 +77,7 @@ fun BreedingScreen(
     onHatchEggToChick: (Egg, String, Double, String, String, String) -> Unit,
     onSaveIncubator: (Incubator) -> Unit,
 ) {
+    val s = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(if (isSimpleMode) 1 else initialTab) }
     var simpleShowClutches by remember { mutableStateOf(false) }
     var triggerCreatePair by remember { mutableStateOf(false) }
@@ -83,7 +85,7 @@ fun BreedingScreen(
     val alertBadgeCount = remember(data.notifications, data.incomingTransfers) {
         data.notifications.count { !it.read } + data.incomingTransfers.count { it.status == "Pending" }
     }
-    val tabs = listOf("Overview", "Pairs", "Clutches & Eggs", "Incubators")
+    val tabs = listOf("Overview", s.navPairs, s.clutchesAndEggsTitle, "Incubators")
 
     LaunchedEffect(initialTab, tabSelectionSeq, isSimpleMode) {
         selectedTab = if (isSimpleMode) 1 else initialTab
@@ -97,12 +99,12 @@ fun BreedingScreen(
     }
 
     val headerTitle = when {
-        isSimpleMode && simpleShowClutches -> "Clutches & Eggs"
-        isSimpleMode -> "Breeding Pairs"
-        selectedTab == 0 -> "Breeding"
+        isSimpleMode && simpleShowClutches -> s.clutchesAndEggsTitle
+        isSimpleMode -> s.breedingPairsTitle
+        selectedTab == 0 -> s.breeding
         else -> tabs[selectedTab]
     }
-    val topSelectorTabs = if (isSimpleMode) listOf("Pairs", "Clutches & Eggs") else tabs
+    val topSelectorTabs = if (isSimpleMode) listOf(s.navPairs, s.clutchesAndEggsTitle) else tabs
     val activeTopIndex = if (isSimpleMode) (if (simpleShowClutches) 1 else 0) else selectedTab
 
     Box(
@@ -188,8 +190,8 @@ fun BreedingScreen(
                     val isSelected = activeTopIndex == idx
                     val activeGradient = Brush.horizontalGradient(
                         listOf(
-                            Color(0xFF6D28D9),
-                            Color(0xFFEC4899)
+                            com.example.ui.theme.HeroIndigoStart,
+                            com.example.ui.theme.HeroPlumEnd
                         )
                     )
                     Box(

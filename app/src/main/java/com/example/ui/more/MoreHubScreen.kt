@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.BreedingAnalytics
 import com.example.ui.components.AvibreedTopBar
 import com.example.ui.components.SectionHeader
+import com.example.ui.i18n.LocalAppStrings
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -64,11 +65,12 @@ fun MoreHubScreen(
     onOpenTeam: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     Scaffold(
         topBar = {
             AvibreedTopBar(
-                title = "Aviary Operations",
-                subtitle = "${data.activeAviary?.name ?: "AVIBREED"} • Role: ${data.currentMember?.role ?: "Owner"}"
+                title = s.aviaryOperations,
+                subtitle = "${data.activeAviary?.name ?: "AVIBREED"} • ${data.currentMember?.role ?: "Owner"}"
             )
         }
     ) { innerPadding ->
@@ -78,12 +80,12 @@ fun MoreHubScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item { SectionHeader("Community & Notifications") }
+                item { SectionHeader(s.communityAndAlerts) }
                 item {
                     val unread = data.notifications.count { !it.read }
                     val pendingTransfers = data.incomingTransfers.count { it.status == "Pending" }
                     HubMenuItem(
-                        title = "Notifications & Transfers",
+                        title = s.notificationsAndTransfers,
                         subtitle = "$unread unread • $pendingTransfers incoming bird transfers • AI checklist",
                         icon = Icons.Rounded.NotificationsActive,
                         testTag = "hub_notifications_btn",
@@ -94,7 +96,7 @@ fun MoreHubScreen(
                     val vis = data.myShowcase?.visibility ?: "Off"
                     val itemCount = data.myShowcase?.items?.size ?: 0
                     HubMenuItem(
-                        title = "Aviary Showcase Sharing",
+                        title = s.showcaseSharing,
                         subtitle = "Visibility: $vis • $itemCount featured birds • Browse & Share",
                         icon = Icons.Rounded.Public,
                         testTag = "hub_showcase_btn",
@@ -102,10 +104,10 @@ fun MoreHubScreen(
                     )
                 }
 
-                item { SectionHeader("Tasks, Housing & Health") }
+                item { SectionHeader(s.tasksHousingHealth) }
                 item {
                     HubMenuItem(
-                        title = "Calendar, Tasks & Alerts",
+                        title = s.calendarTasksAlerts,
                         subtitle = "${data.metrics.todaysTasksCount} due today • ${data.notifications.count { !it.read }} unread alerts",
                         icon = Icons.Rounded.CalendarMonth,
                         testTag = "hub_calendar_btn",
@@ -114,7 +116,7 @@ fun MoreHubScreen(
                 }
                 item {
                     HubMenuItem(
-                        title = "Cages & Aviary Housing",
+                        title = s.cagesHousing,
                         subtitle = "${data.cages.size} cages • ${data.metrics.overcrowdedCages.size} overcrowded",
                         icon = Icons.Rounded.GridView,
                         testTag = "hub_cages_btn",
@@ -123,7 +125,7 @@ fun MoreHubScreen(
                 }
                 item {
                     HubMenuItem(
-                        title = "Feed, Inventory & Suppliers",
+                        title = s.feedInventory,
                         subtitle = "${data.inventory.size} items • ${data.metrics.lowStockItems.size} low stock • ${data.suppliers.size} suppliers",
                         icon = Icons.Rounded.Inventory2,
                         testTag = "hub_inventory_btn",
@@ -132,7 +134,7 @@ fun MoreHubScreen(
                 }
                 item {
                     HubMenuItem(
-                        title = "Health, Quarantine & Mortality",
+                        title = s.healthQuarantine,
                         subtitle = "${data.healthRecords.size} records • ${data.metrics.quarantinedCount} quarantined",
                         icon = Icons.Rounded.MedicalServices,
                         testTag = "hub_health_btn",
@@ -140,10 +142,10 @@ fun MoreHubScreen(
                     )
                 }
 
-                item { SectionHeader("Sales, Finance & Reports") }
+                item { SectionHeader(s.salesFinanceReports) }
                 item {
                     HubMenuItem(
-                        title = "Customers & Sales Invoices",
+                        title = s.customersInvoices,
                         subtitle = "${data.customers.size} customers • ${data.sales.size} sales completed",
                         icon = Icons.Rounded.Storefront,
                         testTag = "hub_customers_btn",
@@ -152,8 +154,8 @@ fun MoreHubScreen(
                 }
                 item {
                     HubMenuItem(
-                        title = "Financial Analytics & Ledger",
-                        subtitle = "Net Profit: ${BreedingAnalytics.formatCurrency(data.metrics.netProfit, data.currencyCode)}",
+                        title = s.financialLedger,
+                        subtitle = "${s.finance}: ${BreedingAnalytics.formatCurrency(data.metrics.netProfit, data.currencyCode)}",
                         icon = Icons.Rounded.AccountBalanceWallet,
                         testTag = "hub_finance_btn",
                         onClick = onOpenFinance
@@ -161,7 +163,7 @@ fun MoreHubScreen(
                 }
                 item {
                     HubMenuItem(
-                        title = "14 Exportable Reports (PDF/CSV/Excel)",
+                        title = s.exportableReports,
                         subtitle = "Date-filtered & consolidated aviary reports",
                         icon = Icons.Rounded.Assessment,
                         testTag = "hub_reports_btn",
@@ -169,10 +171,10 @@ fun MoreHubScreen(
                     )
                 }
 
-                item { SectionHeader("Catalog, Team & Profile") }
+                item { SectionHeader(s.catalogTeamProfile) }
                 item {
                     HubMenuItem(
-                        title = "Bird Species & Mutations Catalog",
+                        title = s.speciesCatalog,
                         subtitle = "${data.species.size} bird species (incl. Jumbo Finch)",
                         icon = Icons.Rounded.Category,
                         testTag = "hub_species_btn",
@@ -181,7 +183,7 @@ fun MoreHubScreen(
                 }
                 item {
                     HubMenuItem(
-                        title = "Team, Multi-Aviary & Activity Logs",
+                        title = s.teamMultiAviary,
                         subtitle = "${data.aviaries.size} aviaries • ${data.members.size} team members",
                         icon = Icons.Rounded.Group,
                         testTag = "hub_team_btn",
@@ -191,7 +193,7 @@ fun MoreHubScreen(
                 item {
                     val activeAlarms = data.alarms.count { it.enabled }
                     HubMenuItem(
-                        title = "Profile, Custom Alarms & Settings",
+                        title = s.profileAlarmsSettings,
                         subtitle = "${data.currencyCode} • $activeAlarms alarms • ${data.userProfile?.themeMode ?: "White"} theme",
                         icon = Icons.Rounded.Settings,
                         testTag = "hub_settings_btn",

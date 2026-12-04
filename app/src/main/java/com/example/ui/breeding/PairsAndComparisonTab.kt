@@ -320,14 +320,14 @@ fun PairsAndComparisonTab(
                         else -> MaterialTheme.colorScheme.primary
                     }
                     val cardBg = if (isDarkTheme) {
-                        Color(0xFF1E1A29)
+                        MaterialTheme.colorScheme.surface
                     } else {
                         when (pair.status) {
-                            "Breeding", "Egg Laying", "Incubating", "Hatching" -> Color(0xFFFDF2F8)
+                            "Breeding", "Egg Laying", "Incubating", "Hatching" -> Color(0xFFF0FDF9)
                             "Feeding Chicks" -> Color(0xFFECFDF5)
                             "Newly Paired", "Bonding" -> Color(0xFFF0F9FF)
                             "Resting" -> Color(0xFFFFFBEB)
-                            else -> Color(0xFFF7F4FE)
+                            else -> Color(0xFFFFFFFF)
                         }
                     }
 
@@ -463,7 +463,7 @@ fun PairsAndComparisonTab(
                             // 3-Column Colorful Metrics Strip: Box | Clutches | Eggs
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (isDarkTheme) Color(0xFF282335) else Color.White.copy(alpha = 0.88f),
+                                color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceVariant else Color.White.copy(alpha = 0.88f),
                                 border = BorderStroke(1.dp, pairAccent.copy(alpha = 0.22f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

@@ -84,19 +84,24 @@ import com.example.data.model.StaffInvite
 import com.example.domain.BreedingAnalytics
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Tune
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.FormDialog
 import com.example.ui.components.JoinAviaryAsStaffDialog
 import com.example.ui.components.MinimalScreenHeader
 import com.example.ui.components.avibreedFieldColors
+import com.example.ui.components.rememberAppUpdateController
 import com.example.ui.dashboard.AccentSectionHeader
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.SUPPORTED_LANGUAGES
+import com.example.ui.i18n.languageDisplayLabel
+import com.example.ui.i18n.normalizeLanguageKey
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
 import com.example.ui.theme.TerracottaAlert
 import com.example.util.AlarmScheduler
-import com.example.util.ApkInstallCheck
 import com.example.util.ApkUpdateManager
 import com.example.util.ApkUpdateInfo
 import com.example.util.NotificationHelper
@@ -132,6 +137,7 @@ fun ProfileAndSettingsScreen(
     onDeleteAccount: (() -> Unit) -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val context = LocalContext.current
     val profile = data.userProfile
     val displayName = profile?.displayName?.ifBlank { "Aviary Keeper" } ?: "Aviary Keeper"
@@ -157,6 +163,7 @@ fun ProfileAndSettingsScreen(
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var isCheckingForUpdate by remember { mutableStateOf(false) }
     val updateScope = rememberCoroutineScope()
+    val appUpdateController = rememberAppUpdateController()
 
     LaunchedEffect(Unit) {
         isCheckingForUpdate = true
@@ -209,7 +216,7 @@ fun ProfileAndSettingsScreen(
                 .widthIn(max = 760.dp)
                 .fillMaxSize()
         ) {
-            MinimalScreenHeader(title = "Profile", onBack = onBack)
+            MinimalScreenHeader(title = s.profile, onBack = onBack)
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -312,7 +319,7 @@ fun ProfileAndSettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                                Text("Edit profile", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text(s.editProfile, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -371,7 +378,7 @@ fun ProfileAndSettingsScreen(
                 }
 
                 // Preferences Section
-                item { AccentSectionHeader("Preferences") }
+                item { AccentSectionHeader(s.preferences) }
                 item {
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -383,12 +390,12 @@ fun ProfileAndSettingsScreen(
                             // Appearance row with 4 segmented pills: White / Black / Sunset / Auto
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    ProfileLeadingBadge(Icons.Rounded.BrightnessMedium, Color(0xFFEDE9FE), Color(0xFF6D28D9))
+                                    ProfileLeadingBadge(Icons.Rounded.BrightnessMedium, Color(0xFFD1FAE5), Color(0xFF065F46))
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Appearance", style = MaterialTheme.typography.titleSmall)
+                                        Text(s.appearance, style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            "Auto shifts Day (White) · Evening (Sunset) · Night (Black)",
+                                            s.appearanceHint,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -402,7 +409,12 @@ fun ProfileAndSettingsScreen(
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    listOf("White", "Black", "Sunset", "Auto").forEach { mode ->
+                                    listOf(
+                                        "White" to s.themeWhite,
+                                        "Black" to s.themeBlack,
+                                        "Sunset" to s.themeSunset,
+                                        "Auto" to s.themeAuto
+                                    ).forEach { (mode, label) ->
                                         val selected = currentThemeMode == mode
                                         Surface(
                                             shape = RoundedCornerShape(50),
@@ -418,7 +430,7 @@ fun ProfileAndSettingsScreen(
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
-                                                    text = mode,
+                                                    text = label,
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -435,9 +447,9 @@ fun ProfileAndSettingsScreen(
                                     ProfileLeadingBadge(Icons.Rounded.Tune, Color(0xFFDCFCE7), Color(0xFF15803D))
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Workspace Mode", style = MaterialTheme.typography.titleSmall)
+                                        Text(s.workspaceMode, style = MaterialTheme.typography.titleSmall)
                                         Text(
-                                            "Simple shows Birds, Pairs & Chicks · Advanced unlocks full tools",
+                                            s.workspaceModeHint,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -451,7 +463,7 @@ fun ProfileAndSettingsScreen(
                                         .padding(4.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    listOf("Simple" to "Simplified", "Advanced" to "Advanced").forEach { (modeKey, label) ->
+                                    listOf("Simple" to s.modeSimplified, "Advanced" to s.modeAdvanced).forEach { (modeKey, label) ->
                                         val selected = currentExperienceMode == modeKey
                                         Surface(
                                             shape = RoundedCornerShape(50),
@@ -481,10 +493,11 @@ fun ProfileAndSettingsScreen(
 
                             ProfileActionRow(
                                 icon = Icons.Rounded.Language,
-                                badgeBg = Color(0xFFFCE7F3),
-                                badgeTint = Color(0xFFBE185D),
-                                title = "Language",
-                                trailingText = profile?.preferredLanguage ?: "English",
+                                badgeBg = Color(0xFFE0F2FE),
+                                badgeTint = Color(0xFF0E7490),
+                                title = s.language,
+                                trailingText = languageDisplayLabel(profile?.preferredLanguage),
+                                testTag = "profile_language_button",
                                 onClick = { showLanguageDialog = true }
                             )
                             ProfileDivider()
@@ -493,7 +506,7 @@ fun ProfileAndSettingsScreen(
                                 icon = Icons.Rounded.AttachMoney,
                                 badgeBg = Color(0xFFFEF3C7),
                                 badgeTint = AmberGold,
-                                title = "Currency",
+                                title = s.currency,
                                 trailingText = data.currencyCode,
                                 onClick = { showCurrencyDialog = true }
                             )
@@ -508,7 +521,7 @@ fun ProfileAndSettingsScreen(
                                 ProfileLeadingBadge(Icons.Rounded.Straighten, Color(0xFFE0F2FE), Color(0xFF0284C7))
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Measurement units", style = MaterialTheme.typography.titleSmall)
+                                    Text(s.measurementUnits, style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         if (data.useMetricUnits) "Metric (g, °C, cm)" else "Imperial (oz, °F)",
                                         style = MaterialTheme.typography.bodySmall,
@@ -533,9 +546,9 @@ fun ProfileAndSettingsScreen(
                                 ProfileLeadingBadge(Icons.Rounded.NotificationsNone, Color(0xFFD1FAE5), EmeraldSuccess)
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("Notifications & AI checklist", style = MaterialTheme.typography.titleSmall)
+                                    Text(s.notificationsAiChecklist, style = MaterialTheme.typography.titleSmall)
                                     Text(
-                                        if (profile?.notificationsEnabled != false) "All on" else "Muted",
+                                        if (profile?.notificationsEnabled != false) s.allOn else s.muted,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -551,9 +564,9 @@ fun ProfileAndSettingsScreen(
 
                             ProfileActionRow(
                                 icon = Icons.Rounded.Alarm,
-                                badgeBg = Color(0xFFEDE9FE),
-                                badgeTint = Color(0xFF5B21B6),
-                                title = "Custom alarms (set alarm for anything)",
+                                badgeBg = Color(0xFFE0F2FE),
+                                badgeTint = Color(0xFF0E7490),
+                                title = s.customAlarms,
                                 trailingText = "${data.alarms.count { it.enabled }} active",
                                 onClick = { showAlarmsDialog = true },
                                 testTag = "open_custom_alarms_button"
@@ -569,7 +582,7 @@ fun ProfileAndSettingsScreen(
                             ) {
                                 ProfileLeadingBadge(Icons.Rounded.Security, Color(0xFFE2E8F0), Color(0xFF334155))
                                 Spacer(Modifier.width(12.dp))
-                                Text("Manage permissions", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                Text(s.managePermissions, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
                                     repeat(4) { i ->
                                         Box(
@@ -589,7 +602,7 @@ fun ProfileAndSettingsScreen(
                 }
 
                 // Account & help
-                item { AccentSectionHeader("Account & help") }
+                item { AccentSectionHeader(s.accountAndHelp) }
                 item {
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -600,9 +613,9 @@ fun ProfileAndSettingsScreen(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             ProfileActionRow(
                                 icon = Icons.Rounded.Group,
-                                badgeBg = Color(0xFFEDE9FE),
-                                badgeTint = Color(0xFF6D28D9),
-                                title = "Team & multi-aviary management",
+                                badgeBg = Color(0xFFD1FAE5),
+                                badgeTint = Color(0xFF065F46),
+                                title = s.teamAndMultiAviary,
                                 trailingText = "${data.aviaries.size} aviaries",
                                 onClick = onOpenTeam
                             )
@@ -611,7 +624,7 @@ fun ProfileAndSettingsScreen(
                                 icon = Icons.Rounded.Key,
                                 badgeBg = Color(0xFFDCFCE7),
                                 badgeTint = Color(0xFF15803D),
-                                title = "Join owner aviary (Staff email & password)",
+                                title = s.joinOwnerAviary,
                                 trailingText = if (data.myPendingStaffInvites.isNotEmpty()) "${data.myPendingStaffInvites.size} invite" else "Enter code",
                                 testTag = "profile_join_staff_button",
                                 onClick = {
@@ -622,9 +635,9 @@ fun ProfileAndSettingsScreen(
                             ProfileDivider()
                             ProfileActionRow(
                                 icon = Icons.Rounded.HelpOutline,
-                                badgeBg = Color(0xFFFCE7F3),
-                                badgeTint = Color(0xFFBE185D),
-                                title = "Contact support & aviary guide",
+                                badgeBg = Color(0xFFFEF3C7),
+                                badgeTint = AmberGold,
+                                title = s.contactSupport,
                                 onClick = { showSupportDialog = true }
                             )
                         }
@@ -632,7 +645,7 @@ fun ProfileAndSettingsScreen(
                 }
 
                 // Data & privacy
-                item { AccentSectionHeader("Data & privacy") }
+                item { AccentSectionHeader(s.dataAndPrivacy) }
                 item {
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -645,7 +658,7 @@ fun ProfileAndSettingsScreen(
                                 icon = Icons.Rounded.Backup,
                                 badgeBg = Color(0xFFD1FAE5),
                                 badgeTint = EmeraldSuccess,
-                                title = "Download my data (JSON backup)",
+                                title = s.downloadDataBackup,
                                 onClick = {
                                     onExportBackup { json ->
                                         pendingBackupJson = json
@@ -659,7 +672,7 @@ fun ProfileAndSettingsScreen(
                                 icon = Icons.Rounded.Restore,
                                 badgeBg = Color(0xFFE0F2FE),
                                 badgeTint = Color(0xFF0284C7),
-                                title = "Restore aviary backup (JSON)",
+                                title = s.restoreBackup,
                                 onClick = { openFileLauncher.launch(arrayOf("application/json", "*/*")) },
                                 testTag = "restore_backup_btn"
                             )
@@ -668,7 +681,7 @@ fun ProfileAndSettingsScreen(
                                 icon = Icons.Rounded.DeleteForever,
                                 badgeBg = Color(0xFFFEE2E2),
                                 badgeTint = TerracottaAlert,
-                                title = "Delete account",
+                                title = s.deleteAccount,
                                 titleColor = TerracottaAlert,
                                 onClick = { showDeleteAccountDialog = true },
                                 testTag = "delete_account_button"
@@ -696,7 +709,7 @@ fun ProfileAndSettingsScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                "Sign out",
+                                s.signOut,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = TerracottaAlert
@@ -707,45 +720,20 @@ fun ProfileAndSettingsScreen(
                             .versionName
                         OutlinedButton(
                             onClick = {
-                                updateScope.launch {
-                                    if (updateInfo == null) {
+                                val existingUpdate = updateInfo
+                                if (existingUpdate != null) {
+                                    appUpdateController.openForUpdate(existingUpdate)
+                                } else {
+                                    updateScope.launch {
                                         isCheckingForUpdate = true
                                         updateStatus = null
-                                        updateInfo = ApkUpdateManager.checkForUpdate(context)
+                                        val checked = runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()
+                                        updateInfo = checked
                                         isCheckingForUpdate = false
-                                        if (updateInfo == null) updateStatus = "You are using the latest version"
-                                    } else {
-                                        updateStatus = "Downloading update..."
-                                        val apk = ApkUpdateManager.downloadUpdate(
-                                            context,
-                                            updateInfo!!.downloadUrl
-                                        )
-                                        if (apk != null) {
-                                            when (ApkUpdateManager.checkApkCompatibility(context, apk)) {
-                                                ApkInstallCheck.SIGNATURE_MISMATCH -> {
-                                                    updateStatus = "This installed copy uses a different signing key. Download app-release.apk from the release page and confirm it is saved to Downloads before uninstalling. Then install the saved APK. Uninstalling removes this app's local data."
-                                                    ApkUpdateManager.openReleasePage(context, updateInfo!!.releaseUrl)
-                                                }
-                                                ApkInstallCheck.VERSION_DOWNGRADE -> {
-                                                    updateStatus = "Installed version is already newer than v${updateInfo!!.versionName}."
-                                                }
-                                                ApkInstallCheck.INVALID_ARCHIVE -> {
-                                                    apk.delete()
-                                                    updateStatus = "Downloaded APK was incomplete. Please try again."
-                                                }
-                                                ApkInstallCheck.READY -> {
-                                                    val installed = runCatching {
-                                                        ApkUpdateManager.installUpdate(context, apk)
-                                                    }.getOrElse { false }
-                                                    updateStatus = if (installed) {
-                                                        "Opening Android installer..."
-                                                    } else {
-                                                        "Enable 'Install unknown apps' in Settings, then tap again."
-                                                    }
-                                                }
-                                            }
+                                        if (checked != null) {
+                                            appUpdateController.openForUpdate(checked)
                                         } else {
-                                            updateStatus = "Download failed. Check your connection."
+                                            updateStatus = "You are using the latest version"
                                         }
                                     }
                                 }
@@ -760,9 +748,9 @@ fun ProfileAndSettingsScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (isCheckingForUpdate) "Checking..."
+                                if (isCheckingForUpdate) s.checking
                                 else if (updateInfo != null) "Update to ${updateInfo!!.versionName}"
-                                else "Check for update"
+                                else s.checkForUpdate
                             )
                         }
                         updateStatus?.let {
@@ -787,10 +775,10 @@ fun ProfileAndSettingsScreen(
         var nameInput by remember(profile) { mutableStateOf(profile?.displayName.orEmpty()) }
         var phoneInput by remember(profile) { mutableStateOf(profile?.phoneNumber.orEmpty()) }
         var bioInput by remember(profile) { mutableStateOf(profile?.bio.orEmpty()) }
-        var langInput by remember(profile) { mutableStateOf(profile?.preferredLanguage ?: "English") }
+        var langInput by remember(profile) { mutableStateOf(languageDisplayLabel(profile?.preferredLanguage)) }
 
         FormDialog(
-            title = "Edit Profile",
+            title = s.editProfile,
             onDismiss = { showEditProfile = false },
             saveEnabled = nameInput.isNotBlank(),
             onSave = {
@@ -799,7 +787,7 @@ fun ProfileAndSettingsScreen(
                     phoneInput.trim(),
                     bioInput.trim(),
                     profile?.photoUrl.orEmpty(),
-                    langInput
+                    normalizeLanguageKey(langInput)
                 )
                 showEditProfile = false
             }
@@ -829,24 +817,24 @@ fun ProfileAndSettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             DropdownSelector(
-                "Language",
+                s.language,
                 langInput,
-                listOf("English", "Hindi", "Kannada", "Tamil", "Telugu", "Marathi"),
+                SUPPORTED_LANGUAGES.map { it.displayLabel },
                 onSelect = { langInput = it }
             )
         }
     }
 
     if (showLanguageDialog) {
-        var lang by remember(profile) { mutableStateOf(profile?.preferredLanguage ?: "English") }
+        var lang by remember(profile) { mutableStateOf(languageDisplayLabel(profile?.preferredLanguage)) }
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
-            title = { Text("Select Language") },
+            title = { Text(s.selectLanguage) },
             text = {
                 DropdownSelector(
-                    "Preferred Language",
+                    s.preferredLanguage,
                     lang,
-                    listOf("English", "Hindi", "Kannada", "Tamil", "Telugu", "Marathi"),
+                    SUPPORTED_LANGUAGES.map { it.displayLabel },
                     onSelect = { lang = it }
                 )
             },
@@ -857,16 +845,18 @@ fun ProfileAndSettingsScreen(
                         profile?.phoneNumber.orEmpty(),
                         profile?.bio.orEmpty(),
                         profile?.photoUrl.orEmpty(),
-                        lang
+                        normalizeLanguageKey(lang)
                     )
                     showLanguageDialog = false
-                }) { Text("Save") }
+                }) { Text(s.save) }
             },
             dismissButton = {
-                TextButton(onClick = { showLanguageDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showLanguageDialog = false }) { Text(s.cancel) }
             }
         )
     }
+
+    AppUpdateDialog(controller = appUpdateController)
 
     if (showCurrencyDialog) {
         var cur by remember(data.currencyCode) { mutableStateOf(data.currencyCode) }

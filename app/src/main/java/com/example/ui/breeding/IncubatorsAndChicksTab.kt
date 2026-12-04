@@ -101,7 +101,7 @@ fun IncubatorsTab(
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isDark) Color(0xFF1F1C2A) else Color(0xFFFFF8F1)
+                        containerColor = if (isDark) MaterialTheme.colorScheme.surface else Color(0xFFFFFBF4)
                     ),
                     border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()

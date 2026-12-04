@@ -168,7 +168,7 @@ fun ClutchesAndEggsTab(
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isDark) Color(0xFF1D1B2B) else Color(0xFFFDF7FF)
+                        containerColor = if (isDark) MaterialTheme.colorScheme.surface else Color(0xFFF6FEF9)
                     ),
                     border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                     modifier = Modifier.fillMaxWidth()

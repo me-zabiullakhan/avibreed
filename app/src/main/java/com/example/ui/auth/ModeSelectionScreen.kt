@@ -62,6 +62,8 @@ import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.TileBlueStart
 import com.example.ui.theme.TileEmeraldStart
 
+import com.example.ui.i18n.LocalAppStrings
+
 @Composable
 fun ModeSelectionScreen(
     userName: String,
@@ -77,6 +79,7 @@ fun ModeSelectionScreen(
         onDone: (Result<StaffInvite>) -> Unit,
     ) -> Unit = { _, _, _, _, _ -> },
 ) {
+    val s = LocalAppStrings.current
     var chosenMode by remember { mutableStateOf("Simple") }
     var showJoinStaffDialog by remember { mutableStateOf(false) }
     var selectedInvite by remember { mutableStateOf<StaffInvite?>(null) }
@@ -125,7 +128,7 @@ fun ModeSelectionScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "WELCOME TO AVIBREED",
+                                text = s.welcomeToAvibreed,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -133,13 +136,13 @@ fun ModeSelectionScreen(
                         }
                     }
                     Text(
-                        text = "Choose your workspace mode${if (userName.isNotBlank()) ", $userName" else ""}",
+                        text = "${s.chooseWorkspaceMode}${if (userName.isNotBlank()) ", $userName" else ""}",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Text(
-                        text = "Pick the view that fits how you manage your aviary. You can switch anytime from Profile settings.",
+                        text = s.modeSwitchHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.86f)
                     )
@@ -147,13 +150,13 @@ fun ModeSelectionScreen(
             }
 
             ModeOptionCard(
-                title = "Simplified Mode",
-                badge = "Recommended for fast daily breeding",
-                description = "Focused 3-tab layout with only Birds, Pairs (with Clutches & Eggs), and Chicks. Clean, distraction-free breeding management.",
+                title = s.simplifiedMode,
+                badge = s.simplifiedBadge,
+                description = s.simplifiedDesc,
                 highlights = listOf(
-                    Icons.Rounded.Pets to "Birds registry & pedigree",
-                    Icons.Rounded.Favorite to "Breeding pairs, clutches & eggs",
-                    Icons.Rounded.Eco to "Chicks nursery & weaning"
+                    Icons.Rounded.Pets to s.birdsAndPedigree,
+                    Icons.Rounded.Favorite to s.breedingSub,
+                    Icons.Rounded.Eco to s.chicks
                 ),
                 accentColor = TileEmeraldStart,
                 selected = chosenMode == "Simple",
@@ -163,12 +166,12 @@ fun ModeSelectionScreen(
             )
 
             ModeOptionCard(
-                title = "Advanced Mode",
-                badge = "Full Aviary OS",
-                description = "Unlock the complete workspace: Dashboard insights, Finance ledger, Sales & Invoices, Cages, Feed Stock, Health, Reports & AI Checklists.",
+                title = s.advancedMode,
+                badge = s.advancedBadge,
+                description = s.advancedDesc,
                 highlights = listOf(
-                    Icons.Rounded.DashboardCustomize to "Dashboard, breeding insights & charts",
-                    Icons.Rounded.AutoAwesome to "Sales, expenses, cages & health logs"
+                    Icons.Rounded.DashboardCustomize to s.yourAviary,
+                    Icons.Rounded.AutoAwesome to s.salesAndBuyersSub
                 ),
                 accentColor = TileBlueStart,
                 selected = chosenMode == "Advanced",
@@ -234,13 +237,13 @@ fun ModeSelectionScreen(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        text = "Saving mode...",
+                        text = s.savingMode,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                 } else {
                     Text(
-                        text = if (chosenMode == "Simple") "Start in Simplified Mode" else "Start in Advanced Mode",
+                        text = if (chosenMode == "Simple") s.startSimplified else s.startAdvanced,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -261,7 +264,7 @@ fun ModeSelectionScreen(
             ) {
                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Staff Member? Join Owner's Aviary", fontWeight = FontWeight.SemiBold)
+                Text(s.staffJoinOwner, fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -144,6 +144,39 @@ test("User profile: owner create, partial update, cross-user isolation, and ghos
   await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ displayName: "Hacked", updatedAt: pastTime(500) }));
 });
 
+test("User profile: legacy doc with null optional fields & null createdAt can select mode and update", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "ZABIULLA KHAN",
+      email: "owner@example.com",
+      phoneNumber: null,
+      photoUrl: null,
+      bio: null,
+      preferredLanguage: null,
+      activeAviaryId: null,
+      createdAt: null,
+      updatedAt: null,
+    });
+  });
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      experienceMode: "Advanced",
+      modeSelected: true,
+      createdAt: pastTime(2000),
+      updatedAt: pastTime(1000),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      preferredLanguage: "Urdu",
+      phoneNumber: "+91 9876543210",
+      updatedAt: pastTime(500),
+    })
+  );
+});
+
 test("Aviary & Species & Birds: Kotlin-aligned create, partial update, query alignment, and cross-user denial", async () => {
   await seedAviaryWithMembers([ALICE_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();

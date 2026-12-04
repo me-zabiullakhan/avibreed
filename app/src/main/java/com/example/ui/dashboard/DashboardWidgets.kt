@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.domain.BreedingAnalytics
 import com.example.ui.components.PhotoThumbnail
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CanopyGreen
 import com.example.ui.theme.EmeraldContainer
@@ -115,12 +116,13 @@ fun DashboardGreetingHeader(
     onOpenProfile: () -> Unit = {},
     onOpenCalendarAlerts: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
     val (greeting, greetIcon) = when (hour) {
-        in 5..11 -> "Good morning" to Icons.Rounded.WbSunny
-        in 12..16 -> "Good afternoon" to Icons.Rounded.WbSunny
-        in 17..19 -> "Good evening" to Icons.Rounded.WbTwilight
-        else -> "Good night" to Icons.Rounded.NightsStay
+        in 5..11 -> s.goodMorning to Icons.Rounded.WbSunny
+        in 12..16 -> s.goodAfternoon to Icons.Rounded.WbSunny
+        in 17..19 -> s.goodEvening to Icons.Rounded.WbTwilight
+        else -> s.goodNight to Icons.Rounded.NightsStay
     }
     val initials = displayName.trim().split(" ")
         .filter { it.isNotBlank() }
@@ -242,10 +244,10 @@ fun DashboardGreetingHeader(
                 }
                 DropdownMenu(expanded = showThemeMenu, onDismissRequest = { showThemeMenu = false }) {
                     listOf(
-                        Triple("White", "White (Default)", Icons.Rounded.WbSunny),
-                        Triple("Black", "Black (Night)", Icons.Rounded.DarkMode),
-                        Triple("Sunset", "Sunset (Evening)", Icons.Rounded.WbTwilight),
-                        Triple("Auto", "Auto (Day · Sunset · Night)", Icons.Rounded.BrightnessAuto),
+                        Triple("White", s.themeWhite, Icons.Rounded.WbSunny),
+                        Triple("Black", s.themeBlack, Icons.Rounded.DarkMode),
+                        Triple("Sunset", s.themeSunset, Icons.Rounded.WbTwilight),
+                        Triple("Auto", s.themeAuto, Icons.Rounded.BrightnessAuto),
                     ).forEach { (mode, label, icon) ->
                         DropdownMenuItem(
                             text = {
@@ -307,6 +309,7 @@ fun HeroFinanceFlockCard(
     onOpenSales: () -> Unit,
     onAviaryPillClick: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val m = data.metrics
     val cur = data.currencyCode
     val resolved = LocalResolvedVisualTheme.current
@@ -345,7 +348,7 @@ fun HeroFinanceFlockCard(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "FINANCE · NET",
+                            text = s.financeNet,
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -426,12 +429,12 @@ fun HeroFinanceFlockCard(
                             }
                             drawPath(
                                 path,
-                                brush = Brush.horizontalGradient(listOf(Color(0xFF93C5FD), Color(0xFFF472B6))),
+                                brush = Brush.horizontalGradient(listOf(Color(0xFF93C5FD), Color(0xFF6EE7B7))),
                                 style = Stroke(width = 4f, cap = StrokeCap.Round)
                             )
                         }
                     }
-                    Text("Lifetime", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                    Text(s.lifetime, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
                 }
             }
 
@@ -440,11 +443,11 @@ fun HeroFinanceFlockCard(
             Spacer(Modifier.height(12.dp))
 
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                HeroStatColumn(m.totalBirds.toString(), "Birds", Modifier.weight(1f), onOpenBirds)
+                HeroStatColumn(m.totalBirds.toString(), s.birds, Modifier.weight(1f), onOpenBirds)
                 Box(modifier = Modifier.width(1.dp).height(28.dp).background(Color.White.copy(alpha = 0.2f)))
-                HeroStatColumn(m.totalPairs.toString(), "Pairs", Modifier.weight(1f), onOpenBreeding)
+                HeroStatColumn(m.totalPairs.toString(), s.pairs, Modifier.weight(1f), onOpenBreeding)
                 Box(modifier = Modifier.width(1.dp).height(28.dp).background(Color.White.copy(alpha = 0.2f)))
-                HeroStatColumn(m.availableForSale.toString(), "For Sale", Modifier.weight(1f), onOpenSales)
+                HeroStatColumn(m.availableForSale.toString(), s.forSale, Modifier.weight(1f), onOpenSales)
             }
         }
     }
@@ -504,6 +507,7 @@ fun BentoAviaryGrid(
     onOpenSales: () -> Unit,
     onOpenFinance: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
     val baseSurface = MaterialTheme.colorScheme.surface
     fun tileTint(lightTint: Color, darkAccent: Color): Color =
@@ -512,17 +516,17 @@ fun BentoAviaryGrid(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BentoActionTile(
-                title = "Breeding",
-                subtitle = "Pairs, clutches & chicks",
+                title = s.breeding,
+                subtitle = s.breedingSub,
                 icon = Icons.Rounded.Favorite,
                 iconGradient = listOf(TilePlumStart, TilePlumEnd),
-                cardTint = tileTint(Color(0xFFFDF2F6), TilePlumEnd),
+                cardTint = tileTint(Color(0xFFF0FDF9), TilePlumEnd),
                 onClick = onOpenBreeding,
                 modifier = Modifier.weight(1f).testTag("bento_breeding")
             )
             BentoActionTile(
-                title = "Birds & Pedigree",
-                subtitle = "Registry & lineage tree",
+                title = s.birdsAndPedigree,
+                subtitle = s.birdsAndPedigreeSub,
                 icon = Icons.Rounded.AccountTree,
                 iconGradient = listOf(TileBlueStart, TileBlueEnd),
                 cardTint = tileTint(Color(0xFFF1F5FD), TileBlueEnd),
@@ -532,8 +536,8 @@ fun BentoAviaryGrid(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BentoActionTile(
-                title = "Sales & Buyers",
-                subtitle = "Buy and sell birds",
+                title = s.salesAndBuyers,
+                subtitle = s.salesAndBuyersSub,
                 icon = Icons.Rounded.Sell,
                 iconGradient = listOf(TileOrangeStart, TileOrangeEnd),
                 cardTint = tileTint(Color(0xFFFFF5F0), TileOrangeEnd),
@@ -541,8 +545,8 @@ fun BentoAviaryGrid(
                 modifier = Modifier.weight(1f).testTag("bento_sales")
             )
             BentoActionTile(
-                title = "Finance",
-                subtitle = "Income and expenses",
+                title = s.finance,
+                subtitle = s.financeSub,
                 icon = Icons.Rounded.PieChart,
                 iconGradient = listOf(TileEmeraldStart, TileEmeraldEnd),
                 cardTint = tileTint(Color(0xFFF0FAF5), TileEmeraldEnd),
@@ -596,6 +600,7 @@ private fun BentoActionTile(
 
 @Composable
 fun InsightsRingsCard(data: AviaryWorkspaceData, onOpenBreeding: () -> Unit, onOpenFinance: () -> Unit) {
+    val s = LocalAppStrings.current
     val m = data.metrics
     val cur = data.currencyCode
     val hatchPct = (m.hatchabilityRatePct.toFloat() / 100f).coerceIn(0f, 1f)
@@ -616,9 +621,9 @@ fun InsightsRingsCard(data: AviaryWorkspaceData, onOpenBreeding: () -> Unit, onO
                 progress = hatchPct,
                 ringColor = MaterialTheme.colorScheme.primary,
                 centerIcon = Icons.Rounded.Egg,
-                label = "Hatch rate · lifetime",
+                label = "${s.hatchRate} · ${s.lifetime}",
                 primaryValue = "${"%.0f".format(m.hatchabilityRatePct)}%",
-                subtitle = "${m.totalEggs} laid · ${m.hatchedEggs} hatched",
+                subtitle = "${m.totalEggs} · ${m.hatchedEggs}",
                 barValues = m.monthlySeries.map { it.eggsHatched.toFloat() },
                 barColor = MaterialTheme.colorScheme.primary,
                 onClick = onOpenBreeding
@@ -628,9 +633,9 @@ fun InsightsRingsCard(data: AviaryWorkspaceData, onOpenBreeding: () -> Unit, onO
                 progress = netRatio,
                 ringColor = if (netPositive) EmeraldSuccess else ForestAccent,
                 centerIcon = Icons.Rounded.PieChart,
-                label = "Net · lifetime",
+                label = "${s.finance} · ${s.lifetime}",
                 primaryValue = (if (m.netProfit < 0) "-" else "") + BreedingAnalytics.formatCurrency(kotlin.math.abs(m.netProfit), cur),
-                subtitle = "${BreedingAnalytics.formatCurrency(m.totalRevenue, cur)} in · ${BreedingAnalytics.formatCurrency(m.totalExpenses, cur)} out",
+                subtitle = "${BreedingAnalytics.formatCurrency(m.totalRevenue, cur)} / ${BreedingAnalytics.formatCurrency(m.totalExpenses, cur)}",
                 barValues = m.monthlySeries.map { kotlin.math.abs(it.income - it.expenses).toFloat() },
                 barColor = if (netPositive) EmeraldSuccess else ForestAccent,
                 onClick = onOpenFinance
@@ -640,9 +645,9 @@ fun InsightsRingsCard(data: AviaryWorkspaceData, onOpenBreeding: () -> Unit, onO
                 progress = survPct,
                 ringColor = MossGreen,
                 centerIcon = Icons.Rounded.Pets,
-                label = "Chick survival · lifetime",
+                label = "${s.chicks} · ${s.lifetime}",
                 primaryValue = "${"%.0f".format(m.chickSurvivalRatePct)}%",
-                subtitle = "${m.totalChicks} chicks · ${data.chicks.count { it.status != "Deceased" }} surviving",
+                subtitle = "${m.totalChicks} ${s.chicks} · ${data.chicks.count { it.status != "Deceased" }}",
                 barValues = m.monthlySeries.map { it.chicksHatched.toFloat() },
                 barColor = MossGreen,
                 onClick = onOpenBreeding
@@ -722,6 +727,7 @@ fun AviaryStatisticsCard(
     onOpenPairs: () -> Unit = onOpenBreeding,
     onOpenClutches: () -> Unit = onOpenBreeding,
 ) {
+    val s = LocalAppStrings.current
     val m = data.metrics
     val healthScore = if (m.totalBirds == 0) 100 else {
         val healthyRatio = ((m.totalBirds - m.birdsRequiringAttention).coerceAtLeast(0).toFloat() / m.totalBirds.coerceAtLeast(1))
@@ -733,16 +739,16 @@ fun AviaryStatisticsCard(
     Card(
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isDark) Color(0xFF1B1B27) else Color(0xFFFAFAFE)
+            containerColor = if (isDark) MaterialTheme.colorScheme.surface else Color(0xFFFFFFFF)
         ),
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF2E2E3E) else Color(0xFFE6E6F2)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(76.dp), contentAlignment = Alignment.Center) {
-                    val track = if (isDark) Color(0xFF2B293A) else Color(0xFFE9E6F5)
+                    val track = if (isDark) Color(0xFF1E322D) else Color(0xFFE6F4F1)
                     Canvas(Modifier.size(76.dp)) {
                         drawArc(track, 0f, 360f, false, style = Stroke(width = 14f))
                         drawArc(
@@ -764,14 +770,14 @@ fun AviaryStatisticsCard(
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "Aviary health",
+                        s.aviaryHealth,
                         fontSize = 19.sp,
                         lineHeight = 23.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        "Hatch rate, active nests and chicks, rolled into one weekly score.",
+                        s.aviaryHealthSub,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -824,14 +830,14 @@ fun AviaryStatisticsCard(
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text("Birds", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(s.birds, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val totalSex = (m.maleCount + m.femaleCount).coerceAtLeast(1)
                         val maleFrac = (m.maleCount.toFloat() / totalSex).coerceIn(0f, 1f)
                         Row(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(PinkFemaleRose)) {
                             Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(maleFrac).background(SkyMaleBlue))
                         }
                         Text(
-                            text = "${m.maleCount} male · ${m.femaleCount} female",
+                            text = "${m.maleCount} ${s.male} · ${m.femaleCount} ${s.female}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -839,13 +845,13 @@ fun AviaryStatisticsCard(
                     }
                 }
 
-                // Colored Active Pairs Card (Soft Royal Violet)
+                // Colored Active Pairs Card (Soft Jade Teal)
                 Card(
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isDark) Color(0xFF281432) else Color(0xFFFAF0FF)
+                        containerColor = if (isDark) Color(0xFF0D2823) else Color(0xFFECFDF5)
                     ),
-                    border = BorderStroke(1.dp, if (isDark) Color(0xFF4C2158) else Color(0xFFF0D5FF)),
+                    border = BorderStroke(1.dp, if (isDark) Color(0xFF115E59) else Color(0xFFA7F3D0)),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     modifier = Modifier.weight(1f).clickable(onClick = onOpenPairs).testTag("stats_active_pairs_card")
                 ) {
@@ -857,7 +863,7 @@ fun AviaryStatisticsCard(
                             ) {
                                 Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
                             }
-                            Icon(Icons.Rounded.ArrowOutward, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.ArrowOutward, contentDescription = null, tint = MossGreen, modifier = Modifier.size(16.dp))
                         }
                         Text(
                             text = m.activePairs.toString(),
@@ -866,13 +872,13 @@ fun AviaryStatisticsCard(
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text("Active pairs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(s.activePairs, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val pairFrac = if (m.totalPairs > 0) (m.activePairs.toFloat() / m.totalPairs).coerceIn(0f, 1f) else 0f
                         Box(modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.outlineVariant)) {
                             Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(pairFrac).background(Brush.horizontalGradient(listOf(HeroIndigoStart, HeroPlumEnd))))
                         }
                         Text(
-                            text = "${m.activePairs} breeding now",
+                            text = "${m.activePairs} ${s.breedingNow}",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -881,25 +887,25 @@ fun AviaryStatisticsCard(
                 }
             }
 
-            // Colored Pipeline Summary Card (Soft Lavender)
+            // Colored Pipeline Summary Card (Soft Ocean Mist)
             Surface(
-                color = if (isDark) Color(0xFF1E192D) else Color(0xFFF7F4FE),
+                color = if (isDark) Color(0xFF11222A) else Color(0xFFF0F9FF),
                 shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF342A50) else Color(0xFFE9DEFF)),
+                border = BorderStroke(1.dp, if (isDark) Color(0xFF164E63) else Color(0xFFBAE6FD)),
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenClutches).testTag("stats_pipeline_card")
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        PipelineStageDot(Color(0xFF8B5CF6), data.clutches.size.toString(), "Clutches")
+                        PipelineStageDot(Color(0xFF0D9488), data.clutches.size.toString(), s.clutches)
                         Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                        PipelineStageDot(Color(0xFF3B82F6), m.totalEggs.toString(), "Eggs")
+                        PipelineStageDot(Color(0xFF0284C7), m.totalEggs.toString(), s.eggs)
                         Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                        PipelineStageDot(AmberGold, m.incubatingEggs.toString(), "Incubating")
+                        PipelineStageDot(AmberGold, m.incubatingEggs.toString(), s.incubating)
                         Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                        PipelineStageDot(EmeraldSuccess, m.totalChicks.toString(), "Chicks")
+                        PipelineStageDot(EmeraldSuccess, m.totalChicks.toString(), s.chicks)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Hatch rate", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(s.hatchRate, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${"%.0f".format(m.hatchabilityRatePct)}%", fontSize = 20.sp, color = EmeraldSuccess, fontWeight = FontWeight.ExtraBold)
                     }
                     Box(modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
@@ -1024,7 +1030,7 @@ fun EggPipelineCard(data: AviaryWorkspaceData) {
                                         .width(22.dp)
                                         .height(hLaid.dp)
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFFC4B5FD))
+                                        .background(Color(0xFF7DD3FC))
                                 )
                             }
                             if (pt.eggsHatched > 0) {
@@ -1049,11 +1055,12 @@ fun EggPipelineCard(data: AviaryWorkspaceData) {
 
 @Composable
 fun TopPairsAndFlockMixCards(data: AviaryWorkspaceData, onOpenBreeding: () -> Unit, onOpenBirds: () -> Unit) {
+    val s = LocalAppStrings.current
     val m = data.metrics
     val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (m.pairRankings.isNotEmpty()) {
-            AccentSectionHeader("Top pairs", "All pairs >", onOpenBreeding)
+            AccentSectionHeader(s.topPairs, s.allPairs, onOpenBreeding)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 m.pairRankings.take(3).forEach { rank ->
                     val malePhoto = data.birds.firstOrNull { it.id == rank.pair.maleBirdId }?.photoPaths?.firstOrNull().orEmpty()
@@ -1112,7 +1119,7 @@ fun TopPairsAndFlockMixCards(data: AviaryWorkspaceData, onOpenBreeding: () -> Un
         }
 
         if (m.totalBirds > 0) {
-            AccentSectionHeader("Flock mix", "All birds >", onOpenBirds)
+            AccentSectionHeader(s.flockMix, s.allBirds, onOpenBirds)
             Card(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1121,8 +1128,8 @@ fun TopPairsAndFlockMixCards(data: AviaryWorkspaceData, onOpenBreeding: () -> Un
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Male ${m.maleCount}", style = MaterialTheme.typography.labelLarge, color = SkyMaleBlue)
-                        Text("Female ${m.femaleCount}", style = MaterialTheme.typography.labelLarge, color = PinkFemaleRose)
+                        Text("${s.male} ${m.maleCount}", style = MaterialTheme.typography.labelLarge, color = SkyMaleBlue)
+                        Text("${s.female} ${m.femaleCount}", style = MaterialTheme.typography.labelLarge, color = PinkFemaleRose)
                     }
                     val totalSex = (m.maleCount + m.femaleCount).coerceAtLeast(1)
                     val maleFrac = (m.maleCount.toFloat() / totalSex).coerceIn(0f, 1f)
@@ -1152,6 +1159,7 @@ fun TodayTasksPreviewCard(
     data: AviaryWorkspaceData,
     onOpenCalendar: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val today = BreedingAnalytics.todayIso()
     val todayManual = data.tasks.filter { !it.completed && it.dueDate <= today }
         .sortedBy { it.dueDate }
@@ -1161,7 +1169,7 @@ fun TodayTasksPreviewCard(
     val todayItems = (todayManual + todayAuto).take(3)
     val openCount = data.tasks.count { !it.completed } + data.metrics.autoMilestones.size
 
-    AccentSectionHeader("Today's tasks", "$openCount open tasks", onOpenCalendar)
+    AccentSectionHeader(s.todaysTasks, "$openCount ${s.openTasks}", onOpenCalendar)
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1170,7 +1178,7 @@ fun TodayTasksPreviewCard(
     ) {
         if (todayItems.isEmpty()) {
             Text(
-                "All caught up! No pending tasks or milestones due today.",
+                s.allCaughtUp,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp)
@@ -1237,8 +1245,9 @@ fun ThisWeekPreviewCard(
         .take(3)
     if (weekItems.isEmpty()) return
 
+    val s = LocalAppStrings.current
     val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
-    AccentSectionHeader("This week", "Calendar >", onOpenCalendar)
+    AccentSectionHeader(s.thisWeek, s.calendar, onOpenCalendar)
     Card(
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

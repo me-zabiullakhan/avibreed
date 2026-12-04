@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -27,25 +28,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,14 +63,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.UiState
@@ -91,7 +88,13 @@ import com.example.ui.breeding.ChicksScreen
 import com.example.ui.breeding.PairDetailScreen
 import com.example.ui.calendar.CalendarScreen
 import com.example.ui.calendar.NotificationsScreen
+import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.rememberAppUpdateController
 import com.example.ui.dashboard.DashboardScreen
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.appStringsFor
+import com.example.ui.i18n.layoutDirectionForLanguage
+import com.example.ui.i18n.normalizeLanguageKey
 import com.example.ui.more.CagesScreen
 import com.example.ui.more.CustomersAndSalesScreen
 import com.example.ui.more.FinanceScreen
@@ -110,9 +113,6 @@ import com.example.ui.theme.LocalResolvedVisualTheme
 import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.SunsetHeroEnd
 import com.example.ui.theme.SunsetHeroStart
-import androidx.compose.material3.OutlinedButton
-import com.example.util.ApkInstallCheck
-import com.example.util.ApkUpdateInfo
 import com.example.util.ApkUpdateManager
 import com.example.util.NotificationHelper
 import com.example.util.configureAppCheck
@@ -126,7 +126,6 @@ import com.google.firebase.auth.auth
 import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import java.io.File
 
 sealed interface AppDestination {
     data object Dashboard : AppDestination
@@ -203,6 +202,7 @@ fun AvibreedRoot() {
         return
     }
 
+    val prefs = remember(context) { context.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
     var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
     var authChecked by remember { mutableStateOf(false) }
@@ -211,16 +211,13 @@ fun AvibreedRoot() {
     var aviaryProvisionedUid by remember { mutableStateOf<String?>(null) }
     var provisioningError by remember { mutableStateOf<String?>(null) }
     var activeThemeMode by remember { mutableStateOf("White") }
+    var activeLanguage by remember {
+        mutableStateOf(normalizeLanguageKey(prefs.getString("preferred_language", "English")))
+    }
+    var pendingPhoneNumber by remember { mutableStateOf("") }
     var holdAuthScreenForFlow by remember { mutableStateOf(false) }
 
-    var startupUpdateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
-    var updateDialogDismissed by remember { mutableStateOf(false) }
-    var isDownloadingUpdate by remember { mutableStateOf(false) }
-    var downloadProgressPct by remember { mutableStateOf<Int?>(null) }
-    var updateDialogError by remember { mutableStateOf<String?>(null) }
-    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
-    var waitingForInstallPermission by remember { mutableStateOf(false) }
-    val lifecycleOwner = LocalLifecycleOwner.current
+    val startupUpdateController = rememberAppUpdateController()
 
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -234,25 +231,11 @@ fun AvibreedRoot() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    DisposableEffect(lifecycleOwner, waitingForInstallPermission, downloadedApkFile) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && waitingForInstallPermission) {
-                val apk = downloadedApkFile
-                if (apk != null && apk.exists() && ApkUpdateManager.canInstallPackages(context)) {
-                    waitingForInstallPermission = false
-                    updateDialogError = null
-                    runCatching { ApkUpdateManager.installUpdate(context, apk) }
-                        .onFailure { updateDialogError = "Could not open package installer." }
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     LaunchedEffect(Unit) {
         launch {
-            startupUpdateInfo = runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()
+            runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()?.let { info ->
+                startupUpdateController.openForUpdate(info)
+            }
         }
         if (currentUser == null) {
             currentUser = CredentialAuthManager.attemptAutoSignIn(context)
@@ -266,472 +249,291 @@ fun AvibreedRoot() {
             provisioningError = null
             val db = FirestoreProvider.getDatabase(context)
             val coreRepo = AviaryCoreRepository(db)
-            coreRepo.ensureUserAndDefaultAviary(user)
-                .onSuccess { aviaryProvisionedUid = user.uid }
+            coreRepo.ensureUserAndDefaultAviary(user, pendingPhoneNumber)
+                .onSuccess {
+                    aviaryProvisionedUid = user.uid
+                    pendingPhoneNumber = ""
+                }
                 .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
         }
     }
 
-    AvibreedTheme(themeMode = activeThemeMode) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            val user = currentUser
-            when {
-                !authChecked -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-                user == null || holdAuthScreenForFlow -> {
-                    AuthScreen(
-                        isLoading = signInLoading,
-                        errorMessage = authError,
-                        onGoogleSignIn = {
-                            scope.launch {
-                                signInLoading = true
-                                authError = null
-                                holdAuthScreenForFlow = false
-                                when (val res = CredentialAuthManager.onGoogleSignInClicked(context)) {
-                                    is AuthResult.Success -> currentUser = res.user
-                                    AuthResult.Cancelled -> Unit
-                                    is AuthResult.Error -> authError = res.message
-                                }
-                                signInLoading = false
-                            }
-                        },
-                        onEmailSignIn = { email, pass, onDone ->
-                            scope.launch {
-                                signInLoading = true
-                                authError = null
-                                holdAuthScreenForFlow = false
-                                val res = CredentialAuthManager.signInWithEmail(email, pass)
-                                when (res) {
-                                    is AuthResult.Success -> {
-                                        currentUser = res.user
-                                        onDone(Result.success(res.user))
-                                    }
-                                    AuthResult.Cancelled -> Unit
-                                    is AuthResult.Error -> {
-                                        authError = res.message
-                                        onDone(Result.failure(Exception(res.message)))
-                                    }
-                                }
-                                signInLoading = false
-                            }
-                        },
-                        onEmailSignUp = { name, email, pass, onDone ->
-                            scope.launch {
-                                signInLoading = true
-                                authError = null
-                                holdAuthScreenForFlow = true
-                                val res = CredentialAuthManager.signUpWithEmail(name, email, pass)
-                                when (res) {
-                                    is AuthResult.Success -> {
-                                        currentUser = res.user
-                                        onDone(Result.success(res.user))
-                                    }
-                                    AuthResult.Cancelled -> {
-                                        holdAuthScreenForFlow = false
-                                    }
-                                    is AuthResult.Error -> {
-                                        holdAuthScreenForFlow = false
-                                        authError = res.message
-                                        onDone(Result.failure(Exception(res.message)))
-                                    }
-                                }
-                                signInLoading = false
-                            }
-                        },
-                        onForgotPassword = { email, onDone ->
-                            scope.launch {
-                                val res = CredentialAuthManager.sendPasswordReset(email)
-                                onDone(res)
-                            }
-                        },
-                        onStaffSignIn = { aviaryCode, email, pass, onDone ->
-                            scope.launch {
-                                signInLoading = true
-                                authError = null
-                                holdAuthScreenForFlow = true
-                                when (val authRes = CredentialAuthManager.signInOrRegisterStaffWithEmail(email, pass)) {
-                                    is StaffAuthResult.Error -> {
-                                        holdAuthScreenForFlow = false
-                                        authError = authRes.message
-                                        onDone(Result.failure(Exception(authRes.message)))
-                                    }
-                                    is StaffAuthResult.Success -> {
-                                        val authUser = authRes.user
-                                        runCatching { authUser.getIdToken(true).await() }
-                                        val db = FirestoreProvider.getDatabase(context)
-                                        val coreRepo = AviaryCoreRepository(db)
-                                        val claimRes = coreRepo.claimStaffInviteWithCredentials(aviaryCode, email, pass)
-                                        claimRes.onSuccess { invite ->
-                                            if (authUser.displayName.isNullOrBlank() && invite.displayName.isNotBlank()) {
-                                                runCatching {
-                                                    authUser.updateProfile(
-                                                        userProfileChangeRequest { displayName = invite.displayName }
-                                                    ).await()
-                                                }
-                                            }
-                                            coreRepo.ensureUserAndDefaultAviary(authUser)
-                                                .onSuccess { aviaryProvisionedUid = authUser.uid }
-                                                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
-                                            currentUser = authUser
-                                            holdAuthScreenForFlow = false
-                                            onDone(Result.success(Unit))
-                                        }.onFailure { err ->
-                                            if (authRes.createdNewUser) {
-                                                runCatching { authUser.delete().await() }
-                                            }
-                                            CredentialAuthManager.signOut(context)
-                                            currentUser = null
-                                            val friendly = err.toUserFriendlyMessage()
-                                            authError = friendly
-                                            holdAuthScreenForFlow = false
-                                            onDone(Result.failure(Exception(friendly)))
-                                        }
-                                    }
-                                }
-                                signInLoading = false
-                            }
-                        },
-                        onStaffGoogleSignIn = { aviaryCode, email, pass, onDone ->
-                            scope.launch {
-                                signInLoading = true
-                                authError = null
-                                holdAuthScreenForFlow = true
-                                when (val gRes = CredentialAuthManager.onGoogleSignInClicked(context)) {
-                                    is AuthResult.Cancelled -> {
-                                        holdAuthScreenForFlow = false
-                                    }
-                                    is AuthResult.Error -> {
-                                        holdAuthScreenForFlow = false
-                                        authError = gRes.message
-                                        onDone(Result.failure(Exception(gRes.message)))
-                                    }
-                                    is AuthResult.Success -> {
-                                        val authUser = gRes.user
-                                        runCatching { authUser.getIdToken(true).await() }
-                                        val db = FirestoreProvider.getDatabase(context)
-                                        val coreRepo = AviaryCoreRepository(db)
-                                        val claimRes = coreRepo.claimStaffInviteWithCredentials(aviaryCode, email, pass)
-                                        claimRes.onSuccess {
-                                            coreRepo.ensureUserAndDefaultAviary(authUser)
-                                                .onSuccess { aviaryProvisionedUid = authUser.uid }
-                                                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
-                                            currentUser = authUser
-                                            holdAuthScreenForFlow = false
-                                            onDone(Result.success(Unit))
-                                        }.onFailure { err ->
-                                            CredentialAuthManager.signOut(context)
-                                            currentUser = null
-                                            val friendly = err.toUserFriendlyMessage()
-                                            authError = friendly
-                                            holdAuthScreenForFlow = false
-                                            onDone(Result.failure(Exception(friendly)))
-                                        }
-                                    }
-                                }
-                                signInLoading = false
-                            }
-                        },
-                        onOtpVerificationComplete = {
-                            holdAuthScreenForFlow = false
+    CompositionLocalProvider(
+        LocalAppStrings provides appStringsFor(activeLanguage),
+        LocalLayoutDirection provides layoutDirectionForLanguage(activeLanguage),
+    ) {
+        AvibreedTheme(themeMode = activeThemeMode) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                val user = currentUser
+                when {
+                    !authChecked -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
                         }
-                    )
-                }
-                provisioningError != null -> {
-                    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.widthIn(max = 420.dp)
-                        ) {
-                            Text("Unable to initialize aviary", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(8.dp))
-                            Text(provisioningError.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                            Spacer(Modifier.height(16.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Button(onClick = {
-                                    scope.launch {
-                                        provisioningError = null
-                                        val db = FirestoreProvider.getDatabase(context)
-                                        AviaryCoreRepository(db).ensureUserAndDefaultAviary(user)
-                                            .onSuccess { aviaryProvisionedUid = user.uid }
-                                            .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                    }
+                    user == null || holdAuthScreenForFlow -> {
+                        AuthScreen(
+                            isLoading = signInLoading,
+                            errorMessage = authError,
+                            selectedLanguage = activeLanguage,
+                            onSelectLanguage = { lang ->
+                                val norm = normalizeLanguageKey(lang)
+                                activeLanguage = norm
+                                prefs.edit().putString("preferred_language", norm).apply()
+                            },
+                            onGoogleSignIn = { phone ->
+                                scope.launch {
+                                    signInLoading = true
+                                    authError = null
+                                    pendingPhoneNumber = phone
+                                    holdAuthScreenForFlow = false
+                                    when (val res = CredentialAuthManager.onGoogleSignInClicked(context)) {
+                                        is AuthResult.Success -> currentUser = res.user
+                                        AuthResult.Cancelled -> Unit
+                                        is AuthResult.Error -> authError = res.message
                                     }
-                                }) {
-                                    Text("Retry")
+                                    signInLoading = false
                                 }
-                                OutlinedButton(onClick = {
+                            },
+                            onEmailSignIn = { email, pass, phone, onDone ->
+                                scope.launch {
+                                    signInLoading = true
+                                    authError = null
+                                    pendingPhoneNumber = phone
+                                    holdAuthScreenForFlow = false
+                                    val res = CredentialAuthManager.signInWithEmail(email, pass)
+                                    when (res) {
+                                        is AuthResult.Success -> {
+                                            currentUser = res.user
+                                            onDone(Result.success(res.user))
+                                        }
+                                        AuthResult.Cancelled -> Unit
+                                        is AuthResult.Error -> {
+                                            authError = res.message
+                                            onDone(Result.failure(Exception(res.message)))
+                                        }
+                                    }
+                                    signInLoading = false
+                                }
+                            },
+                            onEmailSignUp = { name, email, pass, phone, onDone ->
+                                scope.launch {
+                                    signInLoading = true
+                                    authError = null
+                                    pendingPhoneNumber = phone
+                                    holdAuthScreenForFlow = true
+                                    val res = CredentialAuthManager.signUpWithEmail(name, email, pass)
+                                    when (res) {
+                                        is AuthResult.Success -> {
+                                            currentUser = res.user
+                                            onDone(Result.success(res.user))
+                                        }
+                                        AuthResult.Cancelled -> {
+                                            holdAuthScreenForFlow = false
+                                        }
+                                        is AuthResult.Error -> {
+                                            holdAuthScreenForFlow = false
+                                            authError = res.message
+                                            onDone(Result.failure(Exception(res.message)))
+                                        }
+                                    }
+                                    signInLoading = false
+                                }
+                            },
+                            onForgotPassword = { email, onDone ->
+                                scope.launch {
+                                    val res = CredentialAuthManager.sendPasswordReset(email)
+                                    onDone(res)
+                                }
+                            },
+                            onStaffSignIn = { aviaryCode, email, pass, onDone ->
+                                scope.launch {
+                                    signInLoading = true
+                                    authError = null
+                                    holdAuthScreenForFlow = true
+                                    when (val authRes = CredentialAuthManager.signInOrRegisterStaffWithEmail(email, pass)) {
+                                        is StaffAuthResult.Error -> {
+                                            holdAuthScreenForFlow = false
+                                            authError = authRes.message
+                                            onDone(Result.failure(Exception(authRes.message)))
+                                        }
+                                        is StaffAuthResult.Success -> {
+                                            val authUser = authRes.user
+                                            runCatching { authUser.getIdToken(true).await() }
+                                            val db = FirestoreProvider.getDatabase(context)
+                                            val coreRepo = AviaryCoreRepository(db)
+                                            val claimRes = coreRepo.claimStaffInviteWithCredentials(aviaryCode, email, pass)
+                                            claimRes.onSuccess { invite ->
+                                                if (authUser.displayName.isNullOrBlank() && invite.displayName.isNotBlank()) {
+                                                    runCatching {
+                                                        authUser.updateProfile(
+                                                            userProfileChangeRequest { displayName = invite.displayName }
+                                                        ).await()
+                                                    }
+                                                }
+                                                coreRepo.ensureUserAndDefaultAviary(authUser, pendingPhoneNumber)
+                                                    .onSuccess {
+                                                        aviaryProvisionedUid = authUser.uid
+                                                        pendingPhoneNumber = ""
+                                                    }
+                                                    .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                                currentUser = authUser
+                                                holdAuthScreenForFlow = false
+                                                onDone(Result.success(Unit))
+                                            }.onFailure { err ->
+                                                if (authRes.createdNewUser) {
+                                                    runCatching { authUser.delete().await() }
+                                                }
+                                                CredentialAuthManager.signOut(context)
+                                                currentUser = null
+                                                val friendly = err.toUserFriendlyMessage()
+                                                authError = friendly
+                                                holdAuthScreenForFlow = false
+                                                onDone(Result.failure(Exception(friendly)))
+                                            }
+                                        }
+                                    }
+                                    signInLoading = false
+                                }
+                            },
+                            onStaffGoogleSignIn = { aviaryCode, email, pass, onDone ->
+                                scope.launch {
+                                    signInLoading = true
+                                    authError = null
+                                    holdAuthScreenForFlow = true
+                                    when (val gRes = CredentialAuthManager.onGoogleSignInClicked(context)) {
+                                        is AuthResult.Cancelled -> {
+                                            holdAuthScreenForFlow = false
+                                        }
+                                        is AuthResult.Error -> {
+                                            holdAuthScreenForFlow = false
+                                            authError = gRes.message
+                                            onDone(Result.failure(Exception(gRes.message)))
+                                        }
+                                        is AuthResult.Success -> {
+                                            val authUser = gRes.user
+                                            runCatching { authUser.getIdToken(true).await() }
+                                            val db = FirestoreProvider.getDatabase(context)
+                                            val coreRepo = AviaryCoreRepository(db)
+                                            val claimRes = coreRepo.claimStaffInviteWithCredentials(aviaryCode, email, pass)
+                                            claimRes.onSuccess {
+                                                coreRepo.ensureUserAndDefaultAviary(authUser, pendingPhoneNumber)
+                                                    .onSuccess {
+                                                        aviaryProvisionedUid = authUser.uid
+                                                        pendingPhoneNumber = ""
+                                                    }
+                                                    .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                                currentUser = authUser
+                                                holdAuthScreenForFlow = false
+                                                onDone(Result.success(Unit))
+                                            }.onFailure { err ->
+                                                CredentialAuthManager.signOut(context)
+                                                currentUser = null
+                                                val friendly = err.toUserFriendlyMessage()
+                                                authError = friendly
+                                                holdAuthScreenForFlow = false
+                                                onDone(Result.failure(Exception(friendly)))
+                                            }
+                                        }
+                                    }
+                                    signInLoading = false
+                                }
+                            },
+                            onOtpVerificationComplete = {
+                                holdAuthScreenForFlow = false
+                            }
+                        )
+                    }
+                    provisioningError != null -> {
+                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.widthIn(max = 420.dp)
+                            ) {
+                                Text("Unable to initialize aviary", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(8.dp))
+                                Text(provisioningError.orEmpty(), style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.height(16.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(onClick = {
+                                        scope.launch {
+                                            provisioningError = null
+                                            val db = FirestoreProvider.getDatabase(context)
+                                            AviaryCoreRepository(db).ensureUserAndDefaultAviary(user, pendingPhoneNumber)
+                                                .onSuccess {
+                                                    aviaryProvisionedUid = user.uid
+                                                    pendingPhoneNumber = ""
+                                                }
+                                                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                        }
+                                    }) {
+                                        Text("Retry")
+                                    }
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            CredentialAuthManager.signOut(context)
+                                            currentUser = null
+                                            provisioningError = null
+                                            aviaryProvisionedUid = null
+                                            activeThemeMode = "White"
+                                        }
+                                    }) {
+                                        Text("Sign out")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    aviaryProvisionedUid != user.uid -> {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.height(12.dp))
+                                Text("Preparing your AVIBREED workspace...", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                    else -> {
+                        key(user.uid) {
+                            val vm: AvibreedViewModel = viewModel(factory = AvibreedViewModel.factory(context, user.uid))
+                            AvibreedWorkspaceShell(
+                                vm = vm,
+                                onThemeResolved = { mode -> activeThemeMode = mode },
+                                onLanguageResolved = { lang ->
+                                    val norm = normalizeLanguageKey(lang)
+                                    activeLanguage = norm
+                                    prefs.edit().putString("preferred_language", norm).apply()
+                                },
+                                onSignOut = {
                                     scope.launch {
                                         CredentialAuthManager.signOut(context)
                                         currentUser = null
-                                        provisioningError = null
                                         aviaryProvisionedUid = null
                                         activeThemeMode = "White"
                                     }
-                                }) {
-                                    Text("Sign out")
                                 }
-                            }
+                            )
                         }
                     }
                 }
-                aviaryProvisionedUid != user.uid -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator()
-                            Spacer(Modifier.height(12.dp))
-                            Text("Preparing your AVIBREED workspace...", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-                else -> {
-                    key(user.uid) {
-                        val vm: AvibreedViewModel = viewModel(factory = AvibreedViewModel.factory(context, user.uid))
-                        AvibreedWorkspaceShell(
-                            vm = vm,
-                            onThemeResolved = { mode -> activeThemeMode = mode },
-                            onSignOut = {
-                                scope.launch {
-                                    CredentialAuthManager.signOut(context)
-                                    currentUser = null
-                                    aviaryProvisionedUid = null
-                                    activeThemeMode = "White"
-                                }
-                            }
-                        )
-                    }
-                }
-            }
 
-            val update = startupUpdateInfo
-            if (update != null && !updateDialogDismissed) {
-                var apkSignatureMismatch by remember(update.versionName) { mutableStateOf(false) }
-                StartupApkUpdateDialog(
-                    update = update,
-                    isDownloading = isDownloadingUpdate,
-                    progressPct = downloadProgressPct,
-                    errorMessage = updateDialogError,
-                    hasDownloadedApk = downloadedApkFile?.exists() == true,
-                    signatureMismatch = apkSignatureMismatch,
-                    onUpdateNow = {
-                        if (!isDownloadingUpdate) {
-                            scope.launch {
-                                updateDialogError = null
-                                apkSignatureMismatch = false
-                                val cachedApk = downloadedApkFile
-                                val apk = if (cachedApk != null && cachedApk.exists()) {
-                                    cachedApk
-                                } else {
-                                    isDownloadingUpdate = true
-                                    downloadProgressPct = 0
-                                    val result = runCatching {
-                                        ApkUpdateManager.downloadUpdate(
-                                            context = context,
-                                            downloadUrl = update.downloadUrl,
-                                            onProgress = { pct -> downloadProgressPct = pct }
-                                        )
-                                    }.getOrNull()
-                                    isDownloadingUpdate = false
-                                    result?.also { downloadedApkFile = it }
-                                }
-                                if (apk == null) {
-                                    updateDialogError = "Download failed. Check your connection or open the release page."
-                                } else {
-                                    when (ApkUpdateManager.checkApkCompatibility(context, apk)) {
-                                        ApkInstallCheck.SIGNATURE_MISMATCH -> {
-                                            apkSignatureMismatch = true
-                                            updateDialogError = "This installed copy uses a different signing key than the GitHub release. First tap Download APK to open the release page, then download app-release.apk and confirm it is saved to Downloads. Only then uninstall this app from App Info and install the saved APK from Downloads. Uninstalling removes this app's local data. Future updates from the GitHub release should install normally."
-                                        }
-                                        ApkInstallCheck.VERSION_DOWNGRADE -> {
-                                            updateDialogError = "Installed build is already newer than or equal to v${update.versionName}."
-                                        }
-                                        ApkInstallCheck.INVALID_ARCHIVE -> {
-                                            apk.delete()
-                                            downloadedApkFile = null
-                                            updateDialogError = "Downloaded APK was incomplete. Tap Update Now to download again."
-                                        }
-                                        ApkInstallCheck.READY -> {
-                                            val launched = runCatching { ApkUpdateManager.installUpdate(context, apk) }.getOrElse { false }
-                                            if (!launched) {
-                                                waitingForInstallPermission = true
-                                                updateDialogError = "Enable \"Install unknown apps\" in Settings, then return to install."
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    onOpenAppSettings = {
-                        ApkUpdateManager.openAppSettings(context)
-                    },
-                    onOpenReleasePage = {
-                        ApkUpdateManager.openReleasePage(context, update.releaseUrl)
-                    },
-                    onDismiss = {
-                        if (!isDownloadingUpdate) {
-                            updateDialogDismissed = true
-                        }
-                    }
-                )
+                AppUpdateDialog(controller = startupUpdateController)
             }
         }
     }
-}
-
-@Composable
-private fun StartupApkUpdateDialog(
-    update: ApkUpdateInfo,
-    isDownloading: Boolean,
-    progressPct: Int?,
-    errorMessage: String?,
-    hasDownloadedApk: Boolean,
-    signatureMismatch: Boolean,
-    onUpdateNow: () -> Unit,
-    onOpenAppSettings: () -> Unit,
-    onOpenReleasePage: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = Icons.Rounded.SystemUpdate,
-                contentDescription = "App update available",
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        title = {
-            Text(
-                text = "Update Available",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                ) {
-                    Text(
-                        text = "New: v${update.versionName}  •  Installed: v${update.currentVersionName.ifBlank { "1.0" }}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-                Text(
-                    text = "A newer AVIBREED release is available. Update now to get the latest fixes and features.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                if (update.isDebugBuild && !signatureMismatch) {
-                    Text(
-                        text = "Note: If updating from a debug/test build to a GitHub Release APK, Android may ask you to uninstall the old build once.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (update.releaseNotes.isNotBlank()) {
-                    Text(
-                        text = update.releaseNotes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 4,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (isDownloading) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (progressPct != null) {
-                            LinearProgressIndicator(
-                                progress = { (progressPct / 100f).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                text = "Downloading APK... $progressPct%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            Text(
-                                text = "Downloading APK...",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-                if (!errorMessage.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.errorContainer
-                    ) {
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (signatureMismatch) {
-                Button(
-                    onClick = onOpenAppSettings,
-                    modifier = Modifier.testTag("update_app_settings_button")
-                ) {
-                    Text("App Info (Uninstall)")
-                }
-            } else {
-                Button(
-                    onClick = onUpdateNow,
-                    enabled = !isDownloading,
-                    modifier = Modifier.testTag("update_now_button")
-                ) {
-                    Text(
-                        when {
-                            isDownloading -> "Downloading..."
-                            hasDownloadedApk -> "Install Update"
-                            else -> "Update Now"
-                        }
-                    )
-                }
-            }
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (update.releaseUrl.isNotBlank() && !isDownloading) {
-                    TextButton(onClick = onOpenReleasePage) {
-                        Text(if (signatureMismatch) "Download APK" else "Release")
-                    }
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    enabled = !isDownloading,
-                    modifier = Modifier.testTag("update_later_button")
-                ) {
-                    Text("Later")
-                }
-            }
-        },
-        modifier = Modifier.testTag("app_update_dialog")
-    )
 }
 
 @Composable
 private fun AvibreedWorkspaceShell(
     vm: AvibreedViewModel,
     onThemeResolved: (String) -> Unit,
+    onLanguageResolved: (String) -> Unit,
     onSignOut: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     val aiChecklistLoading by vm.aiChecklistLoading.collectAsStateWithLifecycle()
     val weatherState by vm.weatherState.collectAsStateWithLifecycle()
@@ -739,11 +541,23 @@ private fun AvibreedWorkspaceShell(
 
     val resolvedData = (uiState as? UiState.Success<AviaryWorkspaceData>)?.data
     val resolvedThemeMode = resolvedData?.userProfile?.themeMode ?: "White"
+    val rawProfileLang = resolvedData?.userProfile?.preferredLanguage
     val needsModeSelection = resolvedData?.userProfile != null && !resolvedData.userProfile.modeSelected
     val isSimpleMode = resolvedData?.userProfile?.experienceMode == "Simple"
 
     LaunchedEffect(resolvedThemeMode) {
         onThemeResolved(resolvedThemeMode)
+    }
+
+    var syncedProfileLang by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(rawProfileLang) {
+        if (!rawProfileLang.isNullOrBlank()) {
+            val norm = normalizeLanguageKey(rawProfileLang)
+            if (syncedProfileLang != null || norm != "English") {
+                onLanguageResolved(norm)
+            }
+            syncedProfileLang = norm
+        }
     }
 
     LaunchedEffect(vm) {
@@ -814,17 +628,17 @@ private fun AvibreedWorkspaceShell(
 
     val tabs = if (isSimpleMode) {
         listOf(
-            TopTab(AppDestination.Birds, "Birds", Icons.Rounded.Pets, "nav_birds"),
-            TopTab(AppDestination.Breeding, "Pairs", Icons.Rounded.Favorite, "nav_breeding"),
-            TopTab(AppDestination.Chicks, "Chicks", Icons.Rounded.Eco, "nav_chicks"),
+            TopTab(AppDestination.Birds, s.navBirds, Icons.Rounded.Pets, "nav_birds"),
+            TopTab(AppDestination.Breeding, s.navPairs, Icons.Rounded.Favorite, "nav_breeding"),
+            TopTab(AppDestination.Chicks, s.navChicks, Icons.Rounded.Eco, "nav_chicks"),
         )
     } else {
         listOf(
-            TopTab(AppDestination.Dashboard, "Home", Icons.Rounded.Home, "nav_dashboard"),
-            TopTab(AppDestination.Birds, "Birds", Icons.Rounded.Pets, "nav_birds"),
-            TopTab(AppDestination.Breeding, "Pairs", Icons.Rounded.Favorite, "nav_breeding"),
-            TopTab(AppDestination.Chicks, "Chicks", Icons.Rounded.Eco, "nav_chicks"),
-            TopTab(AppDestination.More, "More", Icons.Rounded.GridView, "nav_more"),
+            TopTab(AppDestination.Dashboard, s.navHome, Icons.Rounded.Home, "nav_dashboard"),
+            TopTab(AppDestination.Birds, s.navBirds, Icons.Rounded.Pets, "nav_birds"),
+            TopTab(AppDestination.Breeding, s.navPairs, Icons.Rounded.Favorite, "nav_breeding"),
+            TopTab(AppDestination.Chicks, s.navChicks, Icons.Rounded.Eco, "nav_chicks"),
+            TopTab(AppDestination.More, s.navMenu, Icons.Rounded.Menu, "nav_more"),
         )
     }
     val isTopTab = !needsModeSelection && tabs.any { it.dest == currentDest }

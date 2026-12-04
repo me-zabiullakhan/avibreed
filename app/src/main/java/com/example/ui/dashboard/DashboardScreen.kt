@@ -62,6 +62,7 @@ import com.example.ui.components.KpiMetricCard
 import com.example.ui.components.PillTone
 import com.example.ui.components.SearchFilterBar
 import com.example.ui.components.StatusPill
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CanopyGreen
 import com.example.ui.theme.EmeraldSuccess
@@ -93,6 +94,7 @@ fun DashboardScreen(
     onOpenCustomers: () -> Unit,
     onOpenReports: () -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val metrics = data.metrics
     val currency = data.currencyCode
     var showGlobalSearch by remember { mutableStateOf(false) }
@@ -177,7 +179,7 @@ fun DashboardScreen(
                             Icon(Icons.Rounded.Search, contentDescription = "Global Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "Search ring, bird, pair, cage, buyer...",
+                                s.searchPlaceholder,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -232,7 +234,7 @@ fun DashboardScreen(
             }
 
             item {
-                AccentSectionHeader("Your aviary")
+                AccentSectionHeader(s.yourAviary)
             }
 
             item {
@@ -251,10 +253,10 @@ fun DashboardScreen(
                 ) {
                     FilterChip(selected = false, onClick = onOpenShowcase, label = { Text("Showcase") }, modifier = Modifier.testTag("quick_showcase_btn"))
                     FilterChip(selected = false, onClick = onOpenNotifications, label = { Text("AI Checklist") }, modifier = Modifier.testTag("quick_notifications_btn"))
-                    FilterChip(selected = false, onClick = onOpenSpecies, label = { Text("Species (${data.species.size})") }, modifier = Modifier.testTag("quick_species_btn"))
-                    FilterChip(selected = false, onClick = onOpenCages, label = { Text("Cages (${data.cages.size})") })
-                    FilterChip(selected = false, onClick = onOpenInventory, label = { Text("Feed Stock") })
-                    FilterChip(selected = false, onClick = onOpenHealth, label = { Text("Health") })
+                    FilterChip(selected = false, onClick = onOpenSpecies, label = { Text("${s.speciesCatalog.substringBefore(" ")} (${data.species.size})") }, modifier = Modifier.testTag("quick_species_btn"))
+                    FilterChip(selected = false, onClick = onOpenCages, label = { Text("${s.cagesHousing.substringBefore(" ")} (${data.cages.size})") })
+                    FilterChip(selected = false, onClick = onOpenInventory, label = { Text(s.feedInventory.substringBefore(",")) })
+                    FilterChip(selected = false, onClick = onOpenHealth, label = { Text(s.healthQuarantine.substringBefore(",")) })
                     FilterChip(selected = false, onClick = onOpenReports, label = { Text("14 Reports") }, modifier = Modifier.testTag("quick_reports_btn"))
                 }
             }

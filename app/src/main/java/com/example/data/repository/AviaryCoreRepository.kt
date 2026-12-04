@@ -139,7 +139,7 @@ class AviaryCoreRepository(
         observeAviaryCollection<ActivityLog>(aviaryId, uid, "activity_logs")
             .map { list -> list.sortedByDescending { it.createdAt?.seconds ?: 0L } }
 
-    suspend fun ensureUserAndDefaultAviary(user: FirebaseUser): Result<String> {
+    suspend fun ensureUserAndDefaultAviary(user: FirebaseUser, pendingPhoneNumber: String = ""): Result<String> {
         val uid = user.uid
         var currentOp = OperationType.GET
         var currentPath = "users/$uid"
@@ -152,7 +152,7 @@ class AviaryCoreRepository(
                     ?: user.phoneNumber?.trim()?.takeIf { it.isNotBlank() }
                     ?: "Aviary Keeper"
                 val cleanEmail = user.email.orEmpty().trim().take(120)
-                val cleanPhone = user.phoneNumber.orEmpty().trim().take(40)
+                val cleanPhone = pendingPhoneNumber.trim().ifBlank { user.phoneNumber.orEmpty().trim() }.take(40)
 
                 val userRef = db.collection("users").document(uid)
                 currentOp = OperationType.GET
@@ -181,6 +181,7 @@ class AviaryCoreRepository(
                         ownerId = uid,
                         memberUids = listOf(uid),
                         name = aviaryName,
+                        contactPhone = cleanPhone,
                         contactEmail = cleanEmail,
                         currencyCode = "USD",
                         useMetricUnits = true,
@@ -285,7 +286,9 @@ class AviaryCoreRepository(
                     if (user.isEmailVerified && userSnap.getBoolean("emailVerified") != true) {
                         updates["emailVerified"] = true
                     }
-                    if (cleanPhone.isNotBlank() && userSnap.getString("phoneNumber").isNullOrBlank()) {
+                    if (pendingPhoneNumber.trim().isNotBlank() && pendingPhoneNumber.trim().take(40) != userSnap.getString("phoneNumber")) {
+                        updates["phoneNumber"] = pendingPhoneNumber.trim().take(40)
+                    } else if (cleanPhone.isNotBlank() && userSnap.getString("phoneNumber").isNullOrBlank()) {
                         updates["phoneNumber"] = cleanPhone
                     }
                     if (updates.isNotEmpty()) {
@@ -319,6 +322,22 @@ class AviaryCoreRepository(
         }
     }
 
+    private suspend fun <T> withUserRetry(user: FirebaseUser, block: suspend () -> T): T {
+        return try {
+            block()
+        } catch (firstErr: FirebaseFirestoreException) {
+            if (firstErr.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+                firstErr.code == FirebaseFirestoreException.Code.UNAUTHENTICATED
+            ) {
+                delay(250)
+                runCatching { user.getIdToken(true).await() }
+                block()
+            } else {
+                throw firstErr
+            }
+        }
+    }
+
     suspend fun updateUserPreferences(
         preferredCurrency: String,
         useMetricUnits: Boolean,
@@ -327,21 +346,25 @@ class AviaryCoreRepository(
         notificationsEnabled: Boolean? = null,
         themeMode: String? = null,
     ): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+        val uid = user.uid
         val path = "users/$uid"
         return try {
-            val updates = mutableMapOf<String, Any>(
-                "preferredCurrency" to preferredCurrency.ifBlank { "USD" }.take(8),
-                "useMetricUnits" to useMetricUnits,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (activeAviaryId != null) updates["activeAviaryId"] = activeAviaryId
-            if (dashboardWidgets != null) updates["dashboardWidgets"] = dashboardWidgets.take(20)
-            if (notificationsEnabled != null) updates["notificationsEnabled"] = notificationsEnabled
-            if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
-                updates["themeMode"] = themeMode
+            withUserRetry(user) {
+                val userRef = db.collection("users").document(uid)
+                val snap = userRef.get().await()
+                val updates = if (snap.exists()) buildUserProfileRepairUpdates(snap, user) else mutableMapOf()
+                updates["preferredCurrency"] = preferredCurrency.ifBlank { "USD" }.take(8)
+                updates["useMetricUnits"] = useMetricUnits
+                updates["updatedAt"] = FieldValue.serverTimestamp()
+                if (activeAviaryId != null) updates["activeAviaryId"] = activeAviaryId
+                if (dashboardWidgets != null) updates["dashboardWidgets"] = dashboardWidgets.take(20)
+                if (notificationsEnabled != null) updates["notificationsEnabled"] = notificationsEnabled
+                if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
+                    updates["themeMode"] = themeMode
+                }
+                userRef.update(updates).await()
             }
-            db.collection("users").document(uid).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -375,13 +398,36 @@ class AviaryCoreRepository(
         if (snap.getBoolean("useMetricUnits") == null) {
             updates["useMetricUnits"] = true
         }
-        val existingPhoto = snap.getString("photoUrl").orEmpty()
-        if (existingPhoto.length > 900) {
-            updates["photoUrl"] = existingPhoto.take(900)
+        if (snap.contains("photoUrl") && snap.get("photoUrl") == null) {
+            updates["photoUrl"] = ""
+        } else {
+            val existingPhoto = snap.getString("photoUrl").orEmpty()
+            if (existingPhoto.length > 900) {
+                updates["photoUrl"] = existingPhoto.take(900)
+            }
         }
-        val existingEmail = snap.getString("email").orEmpty()
-        if (existingEmail.length > 120) {
-            updates["email"] = existingEmail.take(120)
+        if (snap.contains("email") && snap.get("email") == null) {
+            updates["email"] = user.email.orEmpty().trim().take(120)
+        } else {
+            val existingEmail = snap.getString("email").orEmpty()
+            if (existingEmail.length > 120) {
+                updates["email"] = existingEmail.take(120)
+            }
+        }
+        if (snap.contains("activeAviaryId") && snap.get("activeAviaryId") == null) {
+            updates["activeAviaryId"] = ""
+        }
+        if (snap.contains("notificationsEnabled") && snap.getBoolean("notificationsEnabled") == null) {
+            updates["notificationsEnabled"] = true
+        }
+        if (snap.contains("emailVerified") && snap.getBoolean("emailVerified") == null) {
+            updates["emailVerified"] = user.isEmailVerified
+        }
+        if (snap.contains("modeSelected") && snap.getBoolean("modeSelected") == null) {
+            updates["modeSelected"] = false
+        }
+        if (snap.contains("dashboardWidgets") && snap.get("dashboardWidgets") !is List<*>) {
+            updates["dashboardWidgets"] = UserProfile.DEFAULT_WIDGETS
         }
         val existingTheme = snap.getString("themeMode")
         if (snap.contains("themeMode") && existingTheme !in listOf("White", "Black", "Sunset", "Auto")) {
@@ -391,17 +437,32 @@ class AviaryCoreRepository(
         if (snap.contains("experienceMode") && existingExperienceMode !in listOf("Simple", "Advanced")) {
             updates["experienceMode"] = "Advanced"
         }
-        val existingLang = snap.getString("preferredLanguage")
-        if (existingLang != null && existingLang.length > 32) {
-            updates["preferredLanguage"] = existingLang.take(32)
+        if (snap.contains("preferredLanguage") && snap.get("preferredLanguage") == null) {
+            updates["preferredLanguage"] = "English"
+        } else {
+            val existingLang = snap.getString("preferredLanguage")
+            if (existingLang != null && existingLang.length > 32) {
+                updates["preferredLanguage"] = existingLang.take(32)
+            }
         }
-        val existingBio = snap.getString("bio")
-        if (existingBio != null && existingBio.length > 300) {
-            updates["bio"] = existingBio.take(300)
+        if (snap.contains("bio") && snap.get("bio") == null) {
+            updates["bio"] = ""
+        } else {
+            val existingBio = snap.getString("bio")
+            if (existingBio != null && existingBio.length > 300) {
+                updates["bio"] = existingBio.take(300)
+            }
         }
-        val existingPhone = snap.getString("phoneNumber")
-        if (existingPhone != null && existingPhone.length > 40) {
-            updates["phoneNumber"] = existingPhone.take(40)
+        if (snap.contains("memberSince") && snap.get("memberSince") == null) {
+            updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+        }
+        if (snap.contains("phoneNumber") && snap.get("phoneNumber") == null) {
+            updates["phoneNumber"] = ""
+        } else {
+            val existingPhone = snap.getString("phoneNumber")
+            if (existingPhone != null && existingPhone.length > 40) {
+                updates["phoneNumber"] = existingPhone.take(40)
+            }
         }
         if (snap.get("createdAt") == null) {
             updates["createdAt"] = FieldValue.serverTimestamp()
@@ -415,31 +476,33 @@ class AviaryCoreRepository(
         val path = "users/$uid"
         return try {
             val normalized = if (mode == "Simple") "Simple" else "Advanced"
-            val userRef = db.collection("users").document(uid)
-            val snap = userRef.get().await()
-            if (!snap.exists()) {
-                val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
-                val profile = UserProfile(
-                    userId = uid,
-                    displayName = user.displayName?.trim()?.takeIf { it.isNotBlank() }
-                        ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
-                        ?: "Aviary Keeper",
-                    email = user.email.orEmpty(),
-                    memberSince = monthYear,
-                    emailVerified = user.isEmailVerified,
-                    photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
-                    preferredCurrency = "USD",
-                    useMetricUnits = true,
-                    experienceMode = normalized,
-                    modeSelected = true,
-                )
-                userRef.set(profile.toCreateMap()).await()
-            } else {
-                val updates = buildUserProfileRepairUpdates(snap, user)
-                updates["experienceMode"] = normalized
-                updates["modeSelected"] = true
-                updates["updatedAt"] = FieldValue.serverTimestamp()
-                userRef.update(updates).await()
+            withUserRetry(user) {
+                val userRef = db.collection("users").document(uid)
+                val snap = userRef.get().await()
+                if (!snap.exists()) {
+                    val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                    val profile = UserProfile(
+                        userId = uid,
+                        displayName = user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                            ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                            ?: "Aviary Keeper",
+                        email = user.email.orEmpty(),
+                        memberSince = monthYear,
+                        emailVerified = user.isEmailVerified,
+                        photoUrl = user.photoUrl?.toString()?.take(900).orEmpty(),
+                        preferredCurrency = "USD",
+                        useMetricUnits = true,
+                        experienceMode = normalized,
+                        modeSelected = true,
+                    )
+                    userRef.set(profile.toCreateMap()).await()
+                } else {
+                    val updates = buildUserProfileRepairUpdates(snap, user)
+                    updates["experienceMode"] = normalized
+                    updates["modeSelected"] = true
+                    updates["updatedAt"] = FieldValue.serverTimestamp()
+                    userRef.update(updates).await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -457,19 +520,23 @@ class AviaryCoreRepository(
         photoUrl: String,
         preferredLanguage: String,
     ): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+        val uid = user.uid
         val path = "users/$uid"
         return try {
             require(displayName.trim().isNotEmpty()) { "Display name cannot be empty" }
-            val updates = mapOf(
-                "displayName" to displayName.trim().take(80),
-                "phoneNumber" to phoneNumber.trim().take(40),
-                "bio" to bio.trim().take(300),
-                "photoUrl" to photoUrl.trim().take(500),
-                "preferredLanguage" to preferredLanguage.ifBlank { "English" }.take(32),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            db.collection("users").document(uid).update(updates).await()
+            withUserRetry(user) {
+                val userRef = db.collection("users").document(uid)
+                val snap = userRef.get().await()
+                val updates = if (snap.exists()) buildUserProfileRepairUpdates(snap, user) else mutableMapOf()
+                updates["displayName"] = displayName.trim().take(80)
+                updates["phoneNumber"] = phoneNumber.trim().take(40)
+                updates["bio"] = bio.trim().take(300)
+                updates["photoUrl"] = photoUrl.trim().take(900)
+                updates["preferredLanguage"] = preferredLanguage.ifBlank { "English" }.take(32)
+                updates["updatedAt"] = FieldValue.serverTimestamp()
+                userRef.update(updates).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

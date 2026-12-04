@@ -132,7 +132,7 @@ private fun rememberHeaderGradient(): Brush {
         if (resolved == ResolvedVisualTheme.SUNSET) {
             Brush.horizontalGradient(listOf(SunsetHeroStart, SunsetHeroMid, SunsetHeroEnd))
         } else {
-            Brush.horizontalGradient(listOf(Color(0xFF6D28D9), Color(0xFF9333EA), Color(0xFFEC4899)))
+            Brush.horizontalGradient(listOf(HeroIndigoStart, HeroVioletMid, HeroPlumEnd))
         }
     }
 }

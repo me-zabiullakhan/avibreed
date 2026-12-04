@@ -89,6 +89,13 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.avibreedFieldColors
+import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.i18n.SUPPORTED_LANGUAGES
+import com.example.ui.i18n.languageDisplayLabel
+import com.example.ui.i18n.normalizeLanguageKey
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -173,6 +180,9 @@ object CredentialAuthManager {
         }
     }
 
+    private fun activeProjectId(): String =
+        runCatching { Firebase.auth.app.options.projectId }.getOrNull().orEmpty().ifBlank { "default" }
+
     suspend fun signInWithEmail(email: String, pass: String): AuthResult = withContext(Dispatchers.IO) {
         try {
             val cleanEmail = email.trim()
@@ -180,11 +190,12 @@ object CredentialAuthManager {
             val user = result.user ?: return@withContext AuthResult.Error("Sign in succeeded but no user session returned.")
             AuthResult.Success(user)
         } catch (e: FirebaseAuthException) {
+            Log.w("CredentialAuthManager", "signInWithEmail failed [${e.errorCode}] project=${activeProjectId()}: ${e.localizedMessage}")
             val msg = when (e.errorCode) {
                 "ERROR_OPERATION_NOT_ALLOWED" ->
-                    "Email/Password sign-in is disabled in your Firebase Console. Please enable 'Email/Password' under Firebase Console > Authentication > Sign-in method, or continue with Google."
+                    "Email/Password sign-in is disabled on Firebase project '${activeProjectId()}'. Enable 'Email/Password' under Firebase Console > Authentication > Sign-in method for this project, or tap Continue with Google."
                 "ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD" ->
-                    "Incorrect password or email. Please check your credentials or tap 'Forgot Password?' to reset."
+                    "Incorrect email or password. If you previously signed in with Google, tap 'Continue with Google' below or use 'Forgot Password?' to create an email password."
                 "ERROR_USER_NOT_FOUND" ->
                     "No account found with this email. Please check spelling or switch to Sign Up."
                 "ERROR_INVALID_EMAIL" ->
@@ -193,10 +204,11 @@ object CredentialAuthManager {
                     "This account has been disabled."
                 "ERROR_TOO_MANY_REQUESTS" ->
                     "Too many failed login attempts. Please wait a moment or reset your password."
-                else -> e.localizedMessage ?: "Sign-in failed. Please try again."
+                else -> "${e.localizedMessage ?: "Sign-in failed."} (${e.errorCode})"
             }
             AuthResult.Error(msg)
         } catch (e: Exception) {
+            Log.w("CredentialAuthManager", "signInWithEmail error: ${e.localizedMessage}", e)
             AuthResult.Error(e.localizedMessage ?: "Sign-in failed.")
         }
     }
@@ -219,19 +231,21 @@ object CredentialAuthManager {
 
             AuthResult.Success(user)
         } catch (e: FirebaseAuthException) {
+            Log.w("CredentialAuthManager", "signUpWithEmail failed [${e.errorCode}] project=${activeProjectId()}: ${e.localizedMessage}")
             val msg = when (e.errorCode) {
                 "ERROR_OPERATION_NOT_ALLOWED" ->
-                    "Email/Password provider is not yet enabled in your Firebase Console. Please enable 'Email/Password' under Firebase Console > Authentication > Sign-in method, or continue with Google."
+                    "Email/Password provider is not enabled on Firebase project '${activeProjectId()}'. Enable 'Email/Password' in Firebase Console > Authentication > Sign-in method for this project, or continue with Google."
                 "ERROR_EMAIL_ALREADY_IN_USE" ->
-                    "An account with this email already exists. Please switch to Sign In or tap 'Forgot Password?'."
+                    "An account with this email already exists. Switch to Sign In, tap 'Forgot Password?' if you previously joined via Google, or use Continue with Google."
                 "ERROR_WEAK_PASSWORD" ->
                     "Password is too weak. Please use at least 6 characters."
                 "ERROR_INVALID_EMAIL" ->
                     "Invalid email address format."
-                else -> e.localizedMessage ?: "Sign-up failed. Please try again."
+                else -> "${e.localizedMessage ?: "Sign-up failed."} (${e.errorCode})"
             }
             AuthResult.Error(msg)
         } catch (e: Exception) {
+            Log.w("CredentialAuthManager", "signUpWithEmail error: ${e.localizedMessage}", e)
             AuthResult.Error(e.localizedMessage ?: "Sign-up failed.")
         }
     }
@@ -337,22 +351,29 @@ object CredentialAuthManager {
 fun AuthScreen(
     isLoading: Boolean,
     errorMessage: String?,
-    onGoogleSignIn: () -> Unit,
-    onEmailSignIn: (email: String, pass: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _ -> },
-    onEmailSignUp: (name: String, email: String, pass: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _, _ -> },
+    selectedLanguage: String = "English",
+    onSelectLanguage: (String) -> Unit = {},
+    onGoogleSignIn: (phone: String) -> Unit,
+    onEmailSignIn: (email: String, pass: String, phone: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _, _ -> },
+    onEmailSignUp: (name: String, email: String, pass: String, phone: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _, _, _ -> },
     onForgotPassword: (email: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _ -> },
     onStaffSignIn: (aviaryCode: String, email: String, pass: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _, _, _ -> },
     onStaffGoogleSignIn: (aviaryCode: String, email: String, pass: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _, _, _ -> },
     onOtpVerificationComplete: () -> Unit = {},
 ) {
+    val s = LocalAppStrings.current
+    var showLanguageMenu by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Sign In, 1: Sign Up, 2: Staff Login
 
+    var selectedCountry by remember { mutableStateOf(defaultCountryDialCode()) }
     var signInEmail by remember { mutableStateOf("") }
+    var signInPhone by remember { mutableStateOf("") }
     var signInPassword by remember { mutableStateOf("") }
     var signInPasswordVisible by remember { mutableStateOf(false) }
 
     var signUpName by remember { mutableStateOf("") }
     var signUpEmail by remember { mutableStateOf("") }
+    var signUpPhone by remember { mutableStateOf("") }
     var signUpPassword by remember { mutableStateOf("") }
     var signUpConfirmPassword by remember { mutableStateOf("") }
     var signUpPasswordVisible by remember { mutableStateOf(false) }
@@ -393,6 +414,60 @@ fun AuthScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .clickable { showLanguageMenu = true }
+                                    .testTag("auth_language_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Language,
+                                        contentDescription = s.language,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Text(
+                                        text = languageDisplayLabel(selectedLanguage),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showLanguageMenu,
+                                onDismissRequest = { showLanguageMenu = false }
+                            ) {
+                                SUPPORTED_LANGUAGES.forEach { opt ->
+                                    val active = normalizeLanguageKey(selectedLanguage) == opt.key
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = if (active) "✓ ${opt.displayLabel}" else opt.displayLabel,
+                                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        },
+                                        onClick = {
+                                            showLanguageMenu = false
+                                            onSelectLanguage(opt.key)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Image(
                         painter = painterResource(id = R.drawable.img_aviary_hero),
                         contentDescription = "AVIBREED botanical aviary illustration",
@@ -419,7 +494,7 @@ fun AuthScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "AVIBREED AVIARY LEDGER",
+                                text = s.authTagline,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -427,7 +502,7 @@ fun AuthScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Bird Breeding & Aviary Management",
+                        text = s.authHeadline,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -449,7 +524,7 @@ fun AuthScreen(
                                 selectedTab = 0
                                 localError = null
                             },
-                            text = { Text("Sign In", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            text = { Text(s.signIn, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_sign_in")
                         )
                         Tab(
@@ -458,7 +533,7 @@ fun AuthScreen(
                                 selectedTab = 1
                                 localError = null
                             },
-                            text = { Text("Sign Up", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            text = { Text(s.signUp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_sign_up")
                         )
                         Tab(
@@ -467,7 +542,7 @@ fun AuthScreen(
                                 selectedTab = 2
                                 localError = null
                             },
-                            text = { Text("Staff", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            text = { Text(s.staff, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_staff_login")
                         )
                     }
@@ -499,7 +574,7 @@ fun AuthScreen(
                                 signInEmail = it
                                 localError = null
                             },
-                            label = { Text("Email Address") },
+                            label = { Text(s.emailLabel) },
                             placeholder = { Text("name@example.com") },
                             leadingIcon = {
                                 Icon(Icons.Rounded.Email, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -513,13 +588,26 @@ fun AuthScreen(
                                 .testTag("sign_in_email_input")
                         )
                         Spacer(Modifier.height(10.dp))
+                        CountryPhoneNumberField(
+                            selectedCountry = selectedCountry,
+                            onCountrySelected = { selectedCountry = it },
+                            phoneNumber = signInPhone,
+                            onPhoneNumberChange = {
+                                signInPhone = it
+                                localError = null
+                            },
+                            label = s.mobileOptionalLabel,
+                            testTagPrefix = "sign_in",
+                            imeAction = ImeAction.Next
+                        )
+                        Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = signInPassword,
                             onValueChange = {
                                 signInPassword = it
                                 localError = null
                             },
-                            label = { Text("Password") },
+                            label = { Text(s.passwordLabel) },
                             leadingIcon = {
                                 Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             },
@@ -553,7 +641,7 @@ fun AuthScreen(
                                 },
                                 modifier = Modifier.testTag("forgot_password_btn")
                             ) {
-                                Text("Forgot Password?", style = MaterialTheme.typography.labelMedium)
+                                Text(s.forgotPassword, style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
@@ -561,15 +649,20 @@ fun AuthScreen(
                             onClick = {
                                 focusManager.clearFocus()
                                 val cleanEmail = signInEmail.trim()
+                                val formattedPhone = formatFullPhoneNumber(selectedCountry, signInPhone)
                                 if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
                                     localError = "Please enter a valid email address."
+                                    return@Button
+                                }
+                                if (signInPhone.isNotBlank() && signInPhone.count(Char::isDigit) < 6) {
+                                    localError = "Please enter a valid mobile number (at least 6 digits)."
                                     return@Button
                                 }
                                 if (signInPassword.length < 6) {
                                     localError = "Password must be at least 6 characters."
                                     return@Button
                                 }
-                                onEmailSignIn(cleanEmail, signInPassword) { res ->
+                                onEmailSignIn(cleanEmail, signInPassword, formattedPhone) { res ->
                                     res.onFailure { err ->
                                         localError = err.localizedMessage ?: "Sign-in failed."
                                     }
@@ -588,7 +681,7 @@ fun AuthScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text("Signing in...")
                             } else {
-                                Text("Sign In with Email", fontWeight = FontWeight.Bold)
+                                Text(s.signInWithEmail, fontWeight = FontWeight.Bold)
                             }
                         }
                     } else if (selectedTab == 1) {
@@ -599,7 +692,7 @@ fun AuthScreen(
                                 signUpName = it
                                 localError = null
                             },
-                            label = { Text("Your Full Name") },
+                            label = { Text(s.fullNameLabel) },
                             placeholder = { Text("Aviary Owner / Breeder") },
                             leadingIcon = {
                                 Icon(Icons.Rounded.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -619,7 +712,7 @@ fun AuthScreen(
                                 signUpEmail = it
                                 localError = null
                             },
-                            label = { Text("Email Address") },
+                            label = { Text(s.emailLabel) },
                             placeholder = { Text("name@example.com") },
                             leadingIcon = {
                                 Icon(Icons.Rounded.Email, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -633,13 +726,26 @@ fun AuthScreen(
                                 .testTag("sign_up_email_input")
                         )
                         Spacer(Modifier.height(10.dp))
+                        CountryPhoneNumberField(
+                            selectedCountry = selectedCountry,
+                            onCountrySelected = { selectedCountry = it },
+                            phoneNumber = signUpPhone,
+                            onPhoneNumberChange = {
+                                signUpPhone = it
+                                localError = null
+                            },
+                            label = s.mobileRequiredLabel,
+                            testTagPrefix = "sign_up",
+                            imeAction = ImeAction.Next
+                        )
+                        Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = signUpPassword,
                             onValueChange = {
                                 signUpPassword = it
                                 localError = null
                             },
-                            label = { Text("Password (min 6 characters)") },
+                            label = { Text("${s.passwordLabel} (min 6)") },
                             leadingIcon = {
                                 Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             },
@@ -667,7 +773,7 @@ fun AuthScreen(
                                 signUpConfirmPassword = it
                                 localError = null
                             },
-                            label = { Text("Confirm Password") },
+                            label = { Text(s.confirmPasswordLabel) },
                             leadingIcon = {
                                 Icon(Icons.Rounded.LockReset, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             },
@@ -687,12 +793,17 @@ fun AuthScreen(
                                 focusManager.clearFocus()
                                 val cleanName = signUpName.trim()
                                 val cleanEmail = signUpEmail.trim()
+                                val formattedPhone = formatFullPhoneNumber(selectedCountry, signUpPhone)
                                 if (cleanName.isBlank()) {
                                     localError = "Please enter your name."
                                     return@Button
                                 }
                                 if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
                                     localError = "Please enter a valid email address."
+                                    return@Button
+                                }
+                                if (signUpPhone.count(Char::isDigit) < 6) {
+                                    localError = "Please enter a valid mobile number with your country code."
                                     return@Button
                                 }
                                 if (signUpPassword.length < 6) {
@@ -703,7 +814,7 @@ fun AuthScreen(
                                     localError = "Passwords do not match."
                                     return@Button
                                 }
-                                onEmailSignUp(cleanName, cleanEmail, signUpPassword) { res ->
+                                onEmailSignUp(cleanName, cleanEmail, signUpPassword, formattedPhone) { res ->
                                     res.onSuccess { user ->
                                         pendingVerificationUser = user
                                         otpTargetEmail = cleanEmail
@@ -726,7 +837,7 @@ fun AuthScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Text("Creating Account...")
                             } else {
-                                Text("Sign Up & Verify Email", fontWeight = FontWeight.Bold)
+                                Text(s.signUpVerifyEmail, fontWeight = FontWeight.Bold)
                             }
                         }
                     } else {
@@ -909,7 +1020,7 @@ fun AuthScreen(
                         ) {
                             HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
                             Text(
-                                text = "  OR  ",
+                                text = "  ${s.orLabel}  ",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -919,7 +1030,10 @@ fun AuthScreen(
 
                         // Instant Google Sign In
                         Button(
-                            onClick = onGoogleSignIn,
+                            onClick = {
+                                val enteredPhone = if (selectedTab == 0) signInPhone else signUpPhone
+                                onGoogleSignIn(formatFullPhoneNumber(selectedCountry, enteredPhone))
+                            },
                             enabled = !isLoading,
                             shape = MaterialTheme.shapes.medium,
                             colors = ButtonDefaults.buttonColors(
@@ -937,7 +1051,7 @@ fun AuthScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("Continue with Google", fontWeight = FontWeight.SemiBold)
+                            Text(s.continueWithGoogle, fontWeight = FontWeight.SemiBold)
                         }
 
                         Spacer(Modifier.height(8.dp))
@@ -950,7 +1064,7 @@ fun AuthScreen(
                         ) {
                             Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Are you a staff member? Login as Staff", fontWeight = FontWeight.SemiBold)
+                            Text(s.staffMemberPrompt, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -1190,12 +1304,30 @@ fun AuthScreen(
                             showOtpDialog = false
                             onOtpVerificationComplete()
                         } else {
-                            verificationNotice = "Click the link in your inbox and tap 'Check Link Status', or tap 'Skip for Now' to continue."
+                            scope.launch {
+                                isCheckingVerification = true
+                                val refreshed = CredentialAuthManager.reloadUser()
+                                isCheckingVerification = false
+                                if (refreshed?.isEmailVerified == true) {
+                                    isEmailVerified = true
+                                    showOtpDialog = false
+                                    onOtpVerificationComplete()
+                                } else {
+                                    verificationNotice = "Click the link in your email inbox, then tap Verify & Continue (or tap 'Skip for Now' to enter)."
+                                }
+                            }
                         }
                     },
+                    enabled = !isCheckingVerification,
                     modifier = Modifier.testTag("verify_otp_continue_button")
                 ) {
-                    Text(if (isEmailVerified) "Continue to Workspace" else "Verify & Continue")
+                    if (isCheckingVerification) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Checking...")
+                    } else {
+                        Text(if (isEmailVerified) "Continue to Workspace" else "Verify & Continue")
+                    }
                 }
             },
             dismissButton = {

@@ -78,6 +78,7 @@ import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
+import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.MutedInk
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -92,6 +93,7 @@ fun ChicksScreen(
     onSaveChick: (Chick) -> Unit,
     onPromoteChick: (Chick, String, String, String, Double) -> Unit,
 ) {
+    val s = LocalAppStrings.current
     val alertBadgeCount = remember(data.notifications, data.incomingTransfers) {
         data.notifications.count { !it.read } + data.incomingTransfers.count { it.status == "Pending" }
     }
@@ -135,7 +137,7 @@ fun ChicksScreen(
                 .fillMaxSize()
         ) {
             MinimalScreenHeader(
-                title = "Chicks",
+                title = s.chicks,
                 leftAction = if (onOpenProfile != null) ({
                     HeaderCircleButton(
                         icon = Icons.Rounded.Person,
@@ -226,7 +228,7 @@ fun ChicksScreen(
                                     .background(Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
                             )
                             Spacer(Modifier.height(6.dp))
-                            Text("${filteredChicks.size} chicks", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("${filteredChicks.size} ${s.chicks}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         }
                         Box {
                             Row(

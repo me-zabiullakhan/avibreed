@@ -64,12 +64,12 @@ private val WhiteLightScheme = lightColorScheme(
 
 private val BlackDarkScheme = darkColorScheme(
     primary = BlackNightPrimary,
-    onPrimary = Color(0xFF240B52),
+    onPrimary = Color(0xFF022C22),
     primaryContainer = BlackNightPrimaryContainer,
     onPrimaryContainer = SoftSage,
-    secondary = Color(0xFFF472B6),
-    onSecondary = Color(0xFF4A0626),
-    secondaryContainer = Color(0xFF5C153B),
+    secondary = Color(0xFF38BDF8),
+    onSecondary = Color(0xFF082F49),
+    secondaryContainer = Color(0xFF0C4A6E),
     onSecondaryContainer = SageTint,
     tertiary = Color(0xFFFBBF24),
     onTertiary = Color(0xFF2E1A00),
@@ -85,8 +85,8 @@ private val BlackDarkScheme = darkColorScheme(
     onSurface = BlackNightInk,
     surfaceVariant = BlackNightSurfaceVariant,
     onSurfaceVariant = BlackNightMutedInk,
-    outline = Color(0xFF2E2E3E),
-    outlineVariant = Color(0xFF222230),
+    outline = Color(0xFF243B35),
+    outlineVariant = Color(0xFF1C2E29),
 )
 
 private val SunsetEveningScheme = darkColorScheme(
@@ -94,10 +94,10 @@ private val SunsetEveningScheme = darkColorScheme(
     onPrimary = Color(0xFF2C1200),
     primaryContainer = SunsetEveningPrimaryContainer,
     onPrimaryContainer = Color(0xFFFFEDD5),
-    secondary = Color(0xFFF472B6),
-    onSecondary = Color(0xFF3B0721),
-    secondaryContainer = Color(0xFF58183A),
-    onSecondaryContainer = SageTint,
+    secondary = Color(0xFF2DD4BF),
+    onSecondary = Color(0xFF042F2E),
+    secondaryContainer = Color(0xFF134E4A),
+    onSecondaryContainer = SoftSage,
     tertiary = Color(0xFFFBBF24),
     onTertiary = Color(0xFF2E1A00),
     tertiaryContainer = Color(0xFF4B2E05),
@@ -112,8 +112,8 @@ private val SunsetEveningScheme = darkColorScheme(
     onSurface = SunsetEveningInk,
     surfaceVariant = SunsetEveningSurfaceVariant,
     onSurfaceVariant = SunsetEveningMutedInk,
-    outline = Color(0xFF543247),
-    outlineVariant = Color(0xFF412637),
+    outline = Color(0xFF4A3321),
+    outlineVariant = Color(0xFF3A2718),
 )
 
 val AvibreedShapes = Shapes(
