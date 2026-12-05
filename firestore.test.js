@@ -732,6 +732,40 @@ test("AviaryDirectory, Selected-Aviary Showcase, and Cross-Aviary Bird Transfers
   );
 });
 
+test("Firebase UIDs containing punctuation can provision an aviary and update user preferences", async () => {
+  const UID = "user.with:provider+punctuation";
+  const db = testEnv.authenticatedContext(UID).firestore();
+  const ts = pastTime(10000);
+
+  await assertSucceeds(
+    db.collection("aviaries").doc("punctuation_aviary").set({
+      ownerId: UID,
+      memberUids: [UID],
+      name: "Punctuation Aviary",
+      currencyCode: "USD",
+      useMetricUnits: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    db.collection("users").doc(UID).set({
+      userId: UID,
+      displayName: "Punctuation User",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    db.collection("users").doc(UID).update({
+      experienceMode: "Simple",
+      themeMode: "Black",
+      modeSelected: true,
+      updatedAt: pastTime(5000),
+    })
+  );
+});
+
 test("User profile registration & mode selection: succeeds for fresh registration and legacy profiles missing fields", async () => {
   const FRESH_UID = "fresh_owner_1";
   const LEGACY_UID = "legacy_user_1";
