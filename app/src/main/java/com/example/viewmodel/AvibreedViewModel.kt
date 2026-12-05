@@ -422,22 +422,19 @@ class AvibreedViewModel(
     }
 
     fun updateThemeMode(themeMode: String) {
-        val data = currentData() ?: return
         viewModelScope.launch {
-            coreRepo.updateUserPreferences(
-                preferredCurrency = data.currencyCode,
-                useMetricUnits = data.useMetricUnits,
-                themeMode = themeMode
-            ).onSuccess {
-                val label = when (themeMode) {
-                    "White" -> "White theme"
-                    "Black" -> "Black theme"
-                    "Sunset" -> "Sunset theme"
-                    "Auto" -> "Auto (Day · Sunset · Night)"
-                    else -> themeMode
+            coreRepo.updateThemeMode(themeMode)
+                .onSuccess {
+                    val label = when (themeMode) {
+                        "White" -> "White theme"
+                        "Black" -> "Black theme"
+                        "Sunset" -> "Sunset theme"
+                        "Auto" -> "Auto (Day · Sunset · Night)"
+                        else -> themeMode
+                    }
+                    emitMessage("Theme: $label")
                 }
-                emitMessage("Theme: $label")
-            }.onFailure { emitMessage(it.toUserFriendlyMessage()) }
+                .onFailure { emitMessage(it.toUserFriendlyMessage()) }
         }
     }
 
@@ -658,6 +655,10 @@ class AvibreedViewModel(
 
     fun saveChick(chick: Chick) {
         runAction("Saved chick ${chick.chickCode}") { aviary, _ -> breedingRepo.saveChick(aviary, chick) }
+    }
+
+    fun deleteChick(chick: Chick) {
+        runAction("Deleted ${chick.chickCode}") { aviary, _ -> breedingRepo.deleteChick(aviary, chick) }
     }
 
     fun promoteChick(chick: Chick, birdCode: String, cageId: String, cageLabel: String, sellingPrice: Double) {

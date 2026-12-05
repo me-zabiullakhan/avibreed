@@ -84,7 +84,9 @@ import com.example.ui.theme.LightAccent
 import com.example.ui.theme.LightPrimary
 import com.example.ui.theme.LightSecondary
 import com.example.ui.theme.LocalAviBreedColors
+import com.example.ui.theme.LocalResolvedVisualTheme
 import com.example.ui.theme.PinkFemaleRose
+import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.SkyMaleBlue
 import com.example.ui.theme.SlateNeutral
 import com.example.ui.theme.SunsetPrimary
@@ -505,6 +507,8 @@ fun BentoAviaryGrid(
     val s = LocalAppStrings.current
     val isDark = isDarkTheme()
     val ext = LocalAviBreedColors.current
+    val resolvedTheme = LocalResolvedVisualTheme.current
+    val isSunset = resolvedTheme == ResolvedVisualTheme.SUNSET
     val baseSurface = MaterialTheme.colorScheme.surface
     fun tileTint(lightTint: Color, darkAccent: Color): Color =
         if (isDark) lerp(baseSurface, darkAccent, 0.16f) else lightTint
@@ -515,7 +519,7 @@ fun BentoAviaryGrid(
                 title = s.breeding,
                 subtitle = s.breedingSub,
                 icon = Icons.Rounded.Favorite,
-                iconGradient = listOf(MaterialTheme.colorScheme.primary, Color(0xFFFFB46B)),
+                iconGradient = if (isSunset) listOf(SunsetPrimary, Color(0xFFFF9860)) else listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
                 cardTint = tileTint(ext.secondarySurface, DarkPrimary),
                 onClick = onOpenBreeding,
                 modifier = Modifier.weight(1f).testTag("bento_breeding")
@@ -535,8 +539,8 @@ fun BentoAviaryGrid(
                 title = s.salesAndBuyers,
                 subtitle = s.salesAndBuyersSub,
                 icon = Icons.Rounded.Sell,
-                iconGradient = listOf(SunsetPrimary, Color(0xFFFF9860)),
-                cardTint = tileTint(ext.secondarySurface, SunsetPrimary),
+                iconGradient = if (isSunset) listOf(SunsetPrimary, Color(0xFFFF9860)) else listOf(MaterialTheme.colorScheme.primary, ext.accent),
+                cardTint = tileTint(ext.secondarySurface, if (isSunset) SunsetPrimary else LightPrimary),
                 onClick = onOpenSales,
                 modifier = Modifier.weight(1f).testTag("bento_sales")
             )
@@ -746,10 +750,12 @@ fun AviaryStatisticsCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(76.dp), contentAlignment = Alignment.Center) {
                     val track = ext.secondarySurface
+                    val ringPrimary = MaterialTheme.colorScheme.primary
+                    val ringSecondary = MaterialTheme.colorScheme.secondary
                     Canvas(Modifier.size(76.dp)) {
                         drawArc(track, 0f, 360f, false, style = Stroke(width = 14f))
                         drawArc(
-                            brush = Brush.sweepGradient(listOf(LightPrimary, LightSecondary, ext.accent, LightPrimary)),
+                            brush = Brush.sweepGradient(listOf(ringPrimary, ringSecondary, ext.accent, ringPrimary)),
                             startAngle = -90f,
                             sweepAngle = 360f * (healthScore / 100f),
                             useCenter = false,

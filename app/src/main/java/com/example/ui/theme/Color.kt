@@ -6,22 +6,22 @@ import androidx.compose.ui.graphics.Color
 // AviBreed Centralized 3-Theme Color System (Light, Dark, Sunset)
 // =============================================================================
 
-// 1. LIGHT MODE ("White")
-val LightPrimary = Color(0xFFFC8019)
+// 1. LIGHT MODE ("White") — Purple Accent & Crisp White
+val LightPrimary = Color(0xFF6D28D9)
 val LightSecondary = Color(0xFF3D1766)
 val LightAccent = Color(0xFF16A085)
 val LightBackground = Color(0xFFFFFFFF)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSecondarySurface = Color(0xFFFFF2E8)
+val LightSecondarySurface = Color(0xFFF3EEFF)
 val LightPrimaryText = Color(0xFF242424)
 val LightSecondaryText = Color(0xFF757575)
-val LightDivider = Color(0xFFEEEEEE)
+val LightDivider = Color(0xFFEBE4F7)
 
 val LightTopGradientStops = listOf(
-    Color(0xFFFC8019),
-    Color(0xFFFFB46B),
-    Color(0xFFFFD6AE),
-    Color(0xFFFFF0E2),
+    Color(0xFF5B21B6),
+    Color(0xFF8B5CF6),
+    Color(0xFFC4B5FD),
+    Color(0xFFF3EEFF),
     Color(0xFFFFFFFF),
 )
 
@@ -43,7 +43,7 @@ val DarkTopGradientStops = listOf(
     Color(0xFF17131E),
 )
 
-// 3. SUNSET MODE ("Sunset")
+// 3. SUNSET MODE ("Sunset") — Warm Orange Glow
 val SunsetPrimary = Color(0xFFF05B3D)
 val SunsetSecondary = Color(0xFF713B69)
 val SunsetAccent = Color(0xFF278C7C)
@@ -71,8 +71,8 @@ val MutedInk = LightSecondaryText
 
 val EmeraldSuccess = LightAccent              // #16A085 (Positive / Healthy / Hatched)
 val EmeraldContainer = Color(0xFFE0F5F0)
-val AmberGold = LightPrimary                  // #FC8019 (Warning / Incubating / Pending)
-val AmberContainer = LightSecondarySurface    // #FFF2E8
+val AmberGold = Color(0xFFF59E0B)             // Warning / Incubating / Pending
+val AmberContainer = Color(0xFFFFF6E5)
 val TerracottaAlert = Color(0xFFE53935)       // Alert / Critical / Error
 val TerracottaContainer = Color(0xFFFFEBEE)
 val SlateNeutral = Color(0xFF6B6574)
@@ -92,8 +92,8 @@ val SageSurfaceVariant = LightSecondarySurface
 val CrispOutline = LightDivider
 
 val HeroIndigoStart = LightSecondary          // #3D1766
-val HeroVioletMid = Color(0xFF7D2E5D)
-val HeroPlumEnd = LightPrimary                // #FC8019
+val HeroVioletMid = Color(0xFF5B21B6)
+val HeroPlumEnd = LightPrimary                // #6D28D9
 
 val SunsetHeroStart = SunsetSecondary         // #713B69
 val SunsetHeroMid = Color(0xFFB54B53)
@@ -103,7 +103,7 @@ val TilePlumStart = LightSecondary
 val TilePlumEnd = Color(0xFF6A2B91)
 val TileBlueStart = LightAccent
 val TileBlueEnd = DarkAccent
-val TileOrangeStart = LightPrimary
-val TileOrangeEnd = Color(0xFFFFB46B)
+val TileOrangeStart = SunsetPrimary
+val TileOrangeEnd = Color(0xFFFF9860)
 val TileEmeraldStart = SunsetSecondary
 val TileEmeraldEnd = SunsetPrimary

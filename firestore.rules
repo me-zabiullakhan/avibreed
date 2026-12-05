@@ -322,15 +322,20 @@ service cloud.firestore {
              isValidId(data.speciesId) &&
              data.speciesName is string && data.speciesName.size() >= 1 && data.speciesName.size() <= 80 &&
              data.hatchDate is string && data.hatchDate.size() >= 1 && data.hatchDate.size() <= 32 &&
-             data.status in ['Newly Hatched', 'Hand Feeding', 'Parent Raised', 'Growing', 'Weaning', 'Juvenile', 'Adult', 'Sold', 'Deceased'] &&
+             data.status in ['Newly Hatched', 'Hand Feeding', 'Parent Raised', 'Growing', 'Weaning', 'Weaned', 'Juvenile', 'Adult', 'Sold', 'Deceased'] &&
              isValidId(data.createdBy) &&
              (!('eggId' in data) || (data.eggId is string && data.eggId.size() <= 128)) &&
              (!('clutchId' in data) || (data.clutchId is string && data.clutchId.size() <= 128)) &&
              (!('pairId' in data) || (data.pairId is string && data.pairId.size() <= 128)) &&
              (!('fatherId' in data) || (data.fatherId is string && data.fatherId.size() <= 128)) &&
              (!('motherId' in data) || (data.motherId is string && data.motherId.size() <= 128)) &&
+             (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 80)) &&
+             (!('motherName' in data) || (data.motherName is string && data.motherName.size() <= 80)) &&
              (!('gender' in data) || data.gender in ['Male', 'Female', 'Unknown']) &&
              (!('ringNumber' in data) || (data.ringNumber is string && data.ringNumber.size() <= 40)) &&
+             (!('mutation' in data) || (data.mutation is string && data.mutation.size() <= 80)) &&
+             (!('splitFor' in data) || (data.splitFor is string && data.splitFor.size() <= 120)) &&
+             (!('acquiredFrom' in data) || (data.acquiredFrom is string && data.acquiredFrom.size() <= 120)) &&
              (!('birthWeightGrams' in data) || (data.birthWeightGrams is number && data.birthWeightGrams >= 0)) &&
              (!('currentWeightGrams' in data) || (data.currentWeightGrams is number && data.currentWeightGrams >= 0)) &&
              (!('growthLogs' in data) || (data.growthLogs is list && data.growthLogs.size() <= 300)) &&
@@ -340,6 +345,11 @@ service cloud.firestore {
              (!('mortalityReason' in data) || (data.mortalityReason is string && data.mortalityReason.size() <= 300)) &&
              (!('mortalityDate' in data) || (data.mortalityDate is string && data.mortalityDate.size() <= 32)) &&
              (!('photoPaths' in data) || (data.photoPaths is list && data.photoPaths.size() <= 20)) &&
+             (!('dnaReportLabel' in data) || (data.dnaReportLabel is string && data.dnaReportLabel.size() <= 80)) &&
+             (!('dnaReportPath' in data) || (data.dnaReportPath is string && data.dnaReportPath.size() <= 300)) &&
+             (!('documentPaths' in data) || (data.documentPaths is list && data.documentPaths.size() <= 20)) &&
+             (!('publicCode' in data) || (data.publicCode is string && data.publicCode.size() <= 32)) &&
+             (!('publicPageEnabled' in data) || data.publicPageEnabled is bool) &&
              (!('adultBirdId' in data) || (data.adultBirdId is string && data.adultBirdId.size() <= 128)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 1500));
     }
@@ -623,13 +633,12 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
-                       isValidUserProfile(incoming()) &&
                        request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
                        (!('userId' in incoming().diff(existing()).affectedKeys()) || incoming().userId == request.auth.uid) &&
-                       (!('createdAt' in existing()) || existing().createdAt == null || incoming().createdAt == existing().createdAt) &&
-                       (!('createdAt' in incoming().diff(existing()).affectedKeys()) || !('createdAt' in existing()) || existing().createdAt == null) &&
+                       (!('createdAt' in incoming().diff(existing()).affectedKeys()) || !('createdAt' in existing()) || existing().createdAt == null || !(existing().createdAt is timestamp)) &&
                        (!('createdAt' in incoming().diff(existing()).affectedKeys()) || isValidTimestamp(incoming().createdAt)) &&
-                       (!('updatedAt' in incoming()) || isValidTimestamp(incoming().updatedAt)) &&
+                       (!('updatedAt' in incoming()) || incoming().updatedAt == null || isValidTimestamp(incoming().updatedAt)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -1057,7 +1066,7 @@ service cloud.firestore {
                          incoming().createdBy == request.auth.uid &&
                          isValidMemberUids(incoming().memberUids) &&
                          incoming().keys().hasAll(['aviaryId', 'memberUids', 'eggNumber', 'clutchId', 'pairId', 'speciesId', 'layingDate', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'eggNumber', 'clutchId', 'pairId', 'speciesId', 'layingDate', 'weightGrams', 'condition', 'photoPath', 'incubationMode', 'incubatorId', 'candlingDate', 'candlingResult', 'candlingPhotoPath', 'turningLogs', 'expectedHatchDate', 'actualHatchDate', 'status', 'chickId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'eggNumber', 'clutchId', 'pairId', 'speciesId', 'layingDate', 'weightGrams', 'condition', 'photoPath', 'incubationMode', 'incubatorId', 'candlingDate', 'candlingResult', 'candlingPhotoPath', 'turningLogs', 'statusHistory', 'seasonLabel', 'expectedHatchDate', 'actualHatchDate', 'status', 'chickId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
                          isValidTimestamp(incoming().createdAt) &&
                          isValidTimestamp(incoming().updatedAt) &&
                          isAviaryMember(aviaryId) &&
@@ -1071,7 +1080,7 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          isValidTimestamp(incoming().updatedAt) &&
                          (
-                           (incoming().diff(existing()).affectedKeys().hasOnly(['eggNumber', 'layingDate', 'weightGrams', 'condition', 'photoPath', 'incubationMode', 'incubatorId', 'candlingDate', 'candlingResult', 'candlingPhotoPath', 'turningLogs', 'expectedHatchDate', 'actualHatchDate', 'status', 'chickId', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['eggNumber', 'layingDate', 'weightGrams', 'condition', 'photoPath', 'incubationMode', 'incubatorId', 'candlingDate', 'candlingResult', 'candlingPhotoPath', 'turningLogs', 'statusHistory', 'seasonLabel', 'expectedHatchDate', 'actualHatchDate', 'status', 'chickId', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
                            (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
                          );
 
@@ -1123,7 +1132,7 @@ service cloud.firestore {
                          incoming().createdBy == request.auth.uid &&
                          isValidMemberUids(incoming().memberUids) &&
                          incoming().keys().hasAll(['aviaryId', 'memberUids', 'chickCode', 'speciesId', 'speciesName', 'hatchDate', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'chickCode', 'eggId', 'clutchId', 'pairId', 'fatherId', 'motherId', 'speciesId', 'speciesName', 'hatchDate', 'gender', 'ringNumber', 'birthWeightGrams', 'currentWeightGrams', 'growthLogs', 'feedingSchedule', 'weaningDate', 'healthStatus', 'mortalityReason', 'mortalityDate', 'photoPaths', 'status', 'adultBirdId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['aviaryId', 'memberUids', 'chickCode', 'eggId', 'clutchId', 'pairId', 'fatherId', 'motherId', 'fatherName', 'motherName', 'speciesId', 'speciesName', 'hatchDate', 'gender', 'ringNumber', 'mutation', 'splitFor', 'acquiredFrom', 'birthWeightGrams', 'currentWeightGrams', 'growthLogs', 'feedingSchedule', 'weaningDate', 'healthStatus', 'mortalityReason', 'mortalityDate', 'photoPaths', 'dnaReportLabel', 'dnaReportPath', 'documentPaths', 'publicCode', 'publicPageEnabled', 'status', 'adultBirdId', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
                          isValidTimestamp(incoming().createdAt) &&
                          isValidTimestamp(incoming().updatedAt) &&
                          isAviaryMember(aviaryId) &&
@@ -1137,7 +1146,7 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          isValidTimestamp(incoming().updatedAt) &&
                          (
-                           (incoming().diff(existing()).affectedKeys().hasOnly(['chickCode', 'gender', 'ringNumber', 'birthWeightGrams', 'currentWeightGrams', 'growthLogs', 'feedingSchedule', 'weaningDate', 'healthStatus', 'mortalityReason', 'mortalityDate', 'photoPaths', 'status', 'adultBirdId', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['chickCode', 'fatherId', 'motherId', 'fatherName', 'motherName', 'speciesId', 'speciesName', 'hatchDate', 'gender', 'ringNumber', 'mutation', 'splitFor', 'acquiredFrom', 'birthWeightGrams', 'currentWeightGrams', 'growthLogs', 'feedingSchedule', 'weaningDate', 'healthStatus', 'mortalityReason', 'mortalityDate', 'photoPaths', 'dnaReportLabel', 'dnaReportPath', 'documentPaths', 'publicCode', 'publicPageEnabled', 'status', 'adultBirdId', 'notes', 'updatedAt']) && canWriteOperations(aviaryId)) ||
                            (incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt']) && canManageTeam(aviaryId))
                          );
 

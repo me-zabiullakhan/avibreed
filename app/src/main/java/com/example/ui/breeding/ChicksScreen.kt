@@ -92,6 +92,7 @@ fun ChicksScreen(
     onOpenProfile: (() -> Unit)? = null,
     onOpenShowcase: (() -> Unit)? = null,
     onOpenNotifications: (() -> Unit)? = null,
+    onOpenChickDetail: (String) -> Unit = {},
     onSaveChick: (Chick) -> Unit,
     onPromoteChick: (Chick, String, String, String, Double) -> Unit,
 ) {
@@ -106,10 +107,6 @@ fun ChicksScreen(
     var showSeasonMenu by remember { mutableStateOf(false) }
 
     var showCreateChick by remember { mutableStateOf(false) }
-    var selectedChickDetail by remember { mutableStateOf<Chick?>(null) }
-    var weighChick by remember { mutableStateOf<Chick?>(null) }
-    var editChick by remember { mutableStateOf<Chick?>(null) }
-    var promoteTarget by remember { mutableStateOf<Chick?>(null) }
 
     val availableSeasons = remember(data.chicks) {
         val years = data.chicks.mapNotNull { it.hatchDate.take(4).takeIf { y -> y.length == 4 } }.distinct().sortedDescending()
@@ -209,7 +206,7 @@ fun ChicksScreen(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            listOf("All", "Newly Hatched", "Growing", "Weaned", "Juvenile", "Sold", "Deceased").forEach { st ->
+                            listOf("All", "Newly Hatched", "Growing", "Weaning", "Juvenile", "Sold", "Deceased").forEach { st ->
                                 FilterChip(selected = statusFilter == st, onClick = { statusFilter = st }, label = { Text(st) })
                             }
                         }
@@ -267,58 +264,13 @@ fun ChicksScreen(
                         ChickNurseryCard(
                             chick = chick,
                             useMetric = data.useMetricUnits,
-                            onClick = { selectedChickDetail = chick }
+                            onClick = { onOpenChickDetail(chick.id) }
                         )
                     }
                 }
             }
         }
     }
-    }
-
-    if (selectedChickDetail != null) {
-        val chick = selectedChickDetail!!
-        AlertDialog(
-            onDismissRequest = { selectedChickDetail = null },
-            title = { Text("${chick.chickCode} • ${chick.speciesName}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatusPill(chick.status, toneForStatus(chick.status))
-                    Text(
-                        "Hatched: ${chick.hatchDate}\nRing: ${chick.ringNumber.ifBlank { "No ring" }} • Sex: ${chick.gender}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (data.canManageBreeding) {
-                        OutlinedButton(
-                            onClick = {
-                                selectedChickDetail = null
-                                editChick = chick
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Update Chick")
-                        }
-                        if (chick.adultBirdId.isBlank() && chick.status != "Deceased" && chick.status != "Sold") {
-                            Button(
-                                onClick = {
-                                    selectedChickDetail = null
-                                    promoteTarget = chick
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.Upgrade, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Graduate to Bird Registry")
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedChickDetail = null }) { Text("Close") }
-            }
-        )
     }
 
     if (showCreateChick) {
@@ -343,6 +295,8 @@ fun ChicksScreen(
                         pairId = pair?.id.orEmpty(),
                         fatherId = pair?.maleBirdId.orEmpty(),
                         motherId = pair?.femaleBirdId.orEmpty(),
+                        fatherName = pair?.maleLabel.orEmpty(),
+                        motherName = pair?.femaleLabel.orEmpty(),
                         hatchDate = hatchDate.trim(),
                         ringNumber = ring.trim(),
                         status = "Newly Hatched"
@@ -360,95 +314,6 @@ fun ChicksScreen(
             }
             DatePickerField(label = "Hatch Date", value = hatchDate, onDateSelected = { hatchDate = it })
             OutlinedTextField(value = ring, onValueChange = { ring = it }, label = { Text("Ring Number (Optional)") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-        }
-    }
-
-    if (weighChick != null) {
-        val chick = weighChick!!
-        var date by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
-        var weight by remember { mutableStateOf(chick.currentWeightGrams.toString()) }
-        var note by remember { mutableStateOf("Routine weigh-in") }
-        FormDialog(
-            title = "Log Weight (${chick.chickCode})",
-            onDismiss = { weighChick = null },
-            onSave = {
-                val w = weight.toDoubleOrNull() ?: chick.currentWeightGrams
-                val entry = mapOf("date" to date, "weight" to w.toString(), "note" to note)
-                onSaveChick(
-                    chick.copy(
-                        currentWeightGrams = w,
-                        growthLogs = (chick.growthLogs + entry).takeLast(300),
-                        status = if (chick.status == "Newly Hatched") "Growing" else chick.status
-                    )
-                )
-                weighChick = null
-            }
-        ) {
-            DatePickerField(label = "Weigh Date", value = date, onDateSelected = { date = it })
-            OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Weight (grams)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-        }
-    }
-
-    if (editChick != null) {
-        val chick = editChick!!
-        var status by remember { mutableStateOf(chick.status) }
-        var gender by remember { mutableStateOf(chick.gender) }
-        var ring by remember { mutableStateOf(chick.ringNumber) }
-        var weaning by remember { mutableStateOf(chick.weaningDate) }
-        var schedule by remember { mutableStateOf(chick.feedingSchedule) }
-        var mortalityReason by remember { mutableStateOf(chick.mortalityReason) }
-        var photos by remember { mutableStateOf(chick.photoPaths) }
-        FormDialog(
-            title = "Update Chick ${chick.chickCode}",
-            onDismiss = { editChick = null },
-            onSave = {
-                onSaveChick(
-                    chick.copy(
-                        status = status,
-                        gender = gender,
-                        ringNumber = ring,
-                        weaningDate = weaning,
-                        feedingSchedule = schedule,
-                        mortalityReason = mortalityReason,
-                        mortalityDate = if (status == "Deceased") chick.mortalityDate.ifBlank { BreedingAnalytics.todayIso() } else chick.mortalityDate,
-                        photoPaths = photos
-                    )
-                )
-                editChick = null
-            }
-        ) {
-            DropdownSelector("Stage / Status", status, listOf("Newly Hatched", "Growing", "Weaned", "Juvenile", "Adult", "Sold", "Deceased"), onSelect = { status = it })
-            DropdownSelector("Gender", gender, listOf("Unknown", "Male", "Female"), onSelect = { gender = it })
-            OutlinedTextField(value = ring, onValueChange = { ring = it }, label = { Text("Ring Number") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            DatePickerField(label = "Weaning Date", value = weaning, onDateSelected = { weaning = it }, optional = true, placeholder = "Optional")
-            OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Feeding Schedule") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            if (status == "Deceased") {
-                OutlinedTextField(value = mortalityReason, onValueChange = { mortalityReason = it }, label = { Text("Mortality Reason") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            }
-            PhotoPickerRow(photos, onAddPhoto = { photos = photos + it }, onRemovePhoto = { photos = photos - it })
-        }
-    }
-
-    if (promoteTarget != null) {
-        val chick = promoteTarget!!
-        var birdCode by remember { mutableStateOf(chick.chickCode) }
-        var cageLabel by remember { mutableStateOf(data.cages.firstOrNull()?.cageNumber.orEmpty()) }
-        var price by remember { mutableStateOf("0") }
-        FormDialog(
-            title = "Graduate ${chick.chickCode} to Bird Registry",
-            onDismiss = { promoteTarget = null },
-            onSave = {
-                val cage = data.cages.firstOrNull { it.cageNumber == cageLabel }
-                onPromoteChick(chick, birdCode, cage?.id.orEmpty(), cage?.cageNumber ?: cageLabel, price.toDoubleOrNull() ?: 0.0)
-                promoteTarget = null
-            }
-        ) {
-            OutlinedTextField(value = birdCode, onValueChange = { birdCode = it }, label = { Text("Adult Bird Code") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            if (data.cages.isNotEmpty()) {
-                DropdownSelector("Assign Cage", cageLabel, data.cages.map { it.cageNumber }, onSelect = { cageLabel = it })
-            }
-            OutlinedTextField(value = price, onValueChange = { price = it }, label = { Text("Selling Price (${data.currencyCode})") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
         }
     }
 }

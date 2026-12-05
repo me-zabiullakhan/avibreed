@@ -335,10 +335,25 @@ class BreedingRepository(
         return try {
             val uid = requireUserId()
             val pairClutches = existingClutches.filter { it.pairId == pair.id }
-            val existingClutch = pairClutches
-                .sortedByDescending { it.createdAt?.seconds ?: 0L }
-                .firstOrNull { it.status == "Active" }
-                ?: pairClutches.maxByOrNull { it.createdAt?.seconds ?: 0L }
+            val resolvedSeasonYear = Regex("(19|20)\\d{2}").find(egg.seasonLabel)?.value
+                ?: egg.layingDate.trim().take(4).takeIf { it.length == 4 && it.all { c -> c.isDigit() } }
+                ?: Regex("(19|20)\\d{2}").find(pair.seasonLabel)?.value
+                ?: pair.seasonLabel
+            val explicitClutch = egg.clutchId.takeIf { it.isNotBlank() }?.let { cid ->
+                pairClutches.firstOrNull { it.id == cid }
+            }
+            val seasonMatchingClutches = if (resolvedSeasonYear.isNotBlank()) {
+                pairClutches.filter { c ->
+                    val cYear = Regex("(19|20)\\d{2}").find(c.seasonLabel)?.value
+                        ?: c.layingStartDate.trim().take(4).takeIf { it.length == 4 && it.all { ch -> ch.isDigit() } }
+                    cYear == resolvedSeasonYear
+                }
+            } else pairClutches
+            val existingClutch = explicitClutch
+                ?: seasonMatchingClutches
+                    .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                    .firstOrNull { it.status == "Active" }
+                ?: seasonMatchingClutches.maxByOrNull { it.createdAt?.seconds ?: 0L }
             val creatingClutch = existingClutch == null
             val clutchRef = if (existingClutch == null) {
                 aviaryRef.collection("clutches").document()
@@ -352,6 +367,7 @@ class BreedingRepository(
                 clutchId = clutchRef.id,
                 pairId = pair.id,
                 speciesId = pair.speciesId,
+                seasonLabel = resolvedSeasonYear,
                 createdBy = uid
             )
             val pairList = allPairEggs + resolvedEgg
@@ -379,7 +395,7 @@ class BreedingRepository(
                     layingStartDate = resolvedEgg.layingDate,
                     incubationMode = resolvedEgg.incubationMode,
                     incubatorId = resolvedEgg.incubatorId,
-                    seasonLabel = pair.seasonLabel,
+                    seasonLabel = resolvedSeasonYear,
                     totalEggs = clutchEggsList.size.toLong(),
                     fertileEggs = clutchEggsList.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }.toLong(),
                     infertileEggs = clutchEggsList.count { it.status == "Infertile" || it.candlingResult == "Infertile" }.toLong(),
@@ -488,6 +504,7 @@ class BreedingRepository(
             }
 
             val batch = db.batch()
+            val generatedCode = "AVM-${chickRef.id.take(4).uppercase()}-${chickRef.id.takeLast(4).uppercase()}"
             val chick = Chick(
                 aviaryId = aviary.id,
                 memberUids = aviary.memberUids,
@@ -497,6 +514,8 @@ class BreedingRepository(
                 pairId = egg.pairId,
                 fatherId = resolvedPair?.maleBirdId.orEmpty(),
                 motherId = resolvedPair?.femaleBirdId.orEmpty(),
+                fatherName = resolvedPair?.maleLabel.orEmpty(),
+                motherName = resolvedPair?.femaleLabel.orEmpty(),
                 speciesId = egg.speciesId,
                 speciesName = speciesName,
                 hatchDate = hatchDate,
@@ -507,6 +526,7 @@ class BreedingRepository(
                     mapOf("date" to hatchDate, "weight" to birthWeightGrams.toString(), "note" to "Hatch weight")
                 ) else emptyList(),
                 feedingSchedule = feedingSchedule,
+                publicCode = generatedCode,
                 status = "Newly Hatched",
                 createdBy = uid
             )
@@ -595,35 +615,76 @@ class BreedingRepository(
         val docRef = if (chick.id.isBlank()) col.document() else col.document(chick.id)
         return try {
             val uid = requireUserId()
+            val resolvedCode = chick.publicCode.ifBlank {
+                val idPart = docRef.id.uppercase()
+                "AVM-${idPart.take(4).padEnd(4, 'X')}-${idPart.takeLast(4).padStart(4, '0')}"
+            }
             if (chick.id.isBlank()) {
-                docRef.set(chick.copy(aviaryId = aviary.id, memberUids = aviary.memberUids, createdBy = uid).toCreateMap()).await()
-            } else {
-                docRef.update(
-                    mapOf(
-                        "chickCode" to chick.chickCode.trim().take(40),
-                        "gender" to chick.gender,
-                        "ringNumber" to chick.ringNumber.take(40),
-                        "birthWeightGrams" to chick.birthWeightGrams.coerceAtLeast(0.0),
-                        "currentWeightGrams" to chick.currentWeightGrams.coerceAtLeast(0.0),
-                        "growthLogs" to chick.growthLogs.take(300),
-                        "feedingSchedule" to chick.feedingSchedule.take(300),
-                        "weaningDate" to chick.weaningDate.take(32),
-                        "healthStatus" to chick.healthStatus.take(80),
-                        "mortalityReason" to chick.mortalityReason.take(300),
-                        "mortalityDate" to chick.mortalityDate.take(32),
-                        "photoPaths" to chick.photoPaths.take(20),
-                        "status" to chick.status,
-                        "adultBirdId" to chick.adultBirdId.take(128),
-                        "notes" to chick.notes.take(1500),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
+                docRef.set(
+                    chick.copy(
+                        aviaryId = aviary.id,
+                        memberUids = aviary.memberUids,
+                        publicCode = resolvedCode,
+                        createdBy = uid
+                    ).toCreateMap()
                 ).await()
+            } else {
+                val updateMap = mutableMapOf<String, Any>(
+                    "chickCode" to chick.chickCode.trim().take(40),
+                    "fatherId" to chick.fatherId.take(128),
+                    "motherId" to chick.motherId.take(128),
+                    "fatherName" to chick.fatherName.take(80),
+                    "motherName" to chick.motherName.take(80),
+                    "hatchDate" to chick.hatchDate.take(32),
+                    "gender" to chick.gender,
+                    "ringNumber" to chick.ringNumber.take(40),
+                    "mutation" to chick.mutation.take(80),
+                    "splitFor" to chick.splitFor.take(120),
+                    "acquiredFrom" to chick.acquiredFrom.take(120),
+                    "birthWeightGrams" to chick.birthWeightGrams.coerceAtLeast(0.0),
+                    "currentWeightGrams" to chick.currentWeightGrams.coerceAtLeast(0.0),
+                    "growthLogs" to chick.growthLogs.take(300),
+                    "feedingSchedule" to chick.feedingSchedule.take(300),
+                    "weaningDate" to chick.weaningDate.take(32),
+                    "healthStatus" to chick.healthStatus.take(80),
+                    "mortalityReason" to chick.mortalityReason.take(300),
+                    "mortalityDate" to chick.mortalityDate.take(32),
+                    "photoPaths" to chick.photoPaths.take(20),
+                    "dnaReportLabel" to chick.dnaReportLabel.take(80),
+                    "dnaReportPath" to chick.dnaReportPath.take(300),
+                    "documentPaths" to chick.documentPaths.take(20),
+                    "publicCode" to resolvedCode.take(32),
+                    "publicPageEnabled" to chick.publicPageEnabled,
+                    "status" to chick.status,
+                    "adultBirdId" to chick.adultBirdId.take(128),
+                    "notes" to chick.notes.take(1500),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (chick.speciesId.isNotBlank()) updateMap["speciesId"] = chick.speciesId.take(128)
+                if (chick.speciesName.isNotBlank()) updateMap["speciesName"] = chick.speciesName.trim().take(80)
+                docRef.update(updateMap).await()
             }
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteChick(aviary: Aviary, chick: Chick): Result<Unit> {
+        if (aviary.id.isBlank() || chick.id.isBlank()) return Result.success(Unit)
+        val chickRef = db.collection("aviaries").document(aviary.id).collection("chicks").document(chick.id)
+        return try {
+            requireUserId()
+            chickRef.delete().await()
+            coreRepo.appendActivityLog(aviary, "DELETE", "Chick", chick.id, "Removed chick ${chick.chickCode}")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, chickRef.path)
             Result.failure(e)
         }
     }
@@ -649,6 +710,7 @@ class BreedingRepository(
                 ringNumber = chick.ringNumber,
                 speciesId = chick.speciesId,
                 speciesName = chick.speciesName,
+                mutation = chick.mutation,
                 gender = chick.gender,
                 birthDate = chick.hatchDate,
                 sellingPrice = sellingPrice,
@@ -656,6 +718,8 @@ class BreedingRepository(
                 photoPaths = chick.photoPaths,
                 fatherId = chick.fatherId,
                 motherId = chick.motherId,
+                fatherName = chick.fatherName,
+                motherName = chick.motherName,
                 healthStatus = chick.healthStatus,
                 cageId = cageId,
                 cageLabel = cageLabel,

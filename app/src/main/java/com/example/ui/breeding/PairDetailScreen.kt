@@ -53,6 +53,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -107,6 +108,7 @@ fun PairDetailScreen(
     data: AviaryWorkspaceData,
     onBack: () -> Unit,
     onOpenBirdDetail: (String) -> Unit,
+    onOpenChickDetail: (String) -> Unit = {},
     onSavePair: (BreedingPair) -> Unit,
     onUpdatePairStatus: (BreedingPair, String, String, String) -> Unit,
     onDeletePair: (BreedingPair) -> Unit,
@@ -129,9 +131,43 @@ fun PairDetailScreen(
     val ext = LocalAviBreedColors.current
     val isDark = isDarkTheme()
 
+    val currentYearStr = remember { BreedingAnalytics.todayIso().take(4).ifBlank { "2026" } }
+    val pairFallbackYear = remember(pair?.seasonLabel, pair?.breedingStartDate, pair?.pairingDate) {
+        extractSeasonYear(
+            seasonLabel = pair?.seasonLabel.orEmpty(),
+            dateStr = pair?.breedingStartDate?.ifBlank { pair.pairingDate }.orEmpty(),
+            fallback = currentYearStr
+        )
+    }
+    val seasons = remember(pairClutches, pairEggs, pairFallbackYear, currentYearStr) {
+        val years = buildSet {
+            addAll(listOf("2027", "2026", "2025", "2024", "2023", "2022"))
+            add(currentYearStr)
+            pairClutches.forEach { add(extractSeasonYear(it.seasonLabel, it.layingStartDate, pairFallbackYear)) }
+            pairEggs.forEach { add(extractSeasonYear(it.seasonLabel, it.layingDate, pairFallbackYear)) }
+        }
+        years.sortedDescending()
+    }
+
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedSeason by remember { mutableStateOf("2026") }
-    val seasons = listOf("2027", "2026", "2025", "2024", "2023", "2022")
+    var selectedSeason by remember(pair?.id) {
+        val clutchYears = pairClutches.map { extractSeasonYear(it.seasonLabel, it.layingStartDate, pairFallbackYear) }
+        val initial = when {
+            currentYearStr in clutchYears -> currentYearStr
+            clutchYears.isNotEmpty() -> clutchYears.maxOrNull() ?: currentYearStr
+            else -> currentYearStr
+        }
+        mutableStateOf(initial)
+    }
+    var userPickedSeason by remember(pair?.id) { mutableStateOf(false) }
+    LaunchedEffect(pair?.id, pairClutches) {
+        if (!userPickedSeason && pairClutches.isNotEmpty()) {
+            val clutchYears = pairClutches.map { extractSeasonYear(it.seasonLabel, it.layingStartDate, pairFallbackYear) }
+            if (selectedSeason !in clutchYears) {
+                selectedSeason = if (currentYearStr in clutchYears) currentYearStr else (clutchYears.maxOrNull() ?: currentYearStr)
+            }
+        }
+    }
     var selectedEggDetail by remember { mutableStateOf<Egg?>(null) }
     var activeEggForUpdate by remember { mutableStateOf<Pair<Egg?, Clutch?>?>(null) }
     var eggToDelete by remember { mutableStateOf<Egg?>(null) }
@@ -497,7 +533,7 @@ fun PairDetailScreen(
                                             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 8.dp),
                                             horizontalArrangement = Arrangement.SpaceEvenly
                                         ) {
-                                            PairDotStatColumn(Color(0xFFF97316), totalClutches.toString(), "Clutches", Modifier.weight(1f))
+                                            PairDotStatColumn(MaterialTheme.colorScheme.secondary, totalClutches.toString(), "Clutches", Modifier.weight(1f))
                                             PairDotStatColumn(MaterialTheme.colorScheme.primary, totalEggs.toString(), "Eggs", Modifier.weight(1f))
                                             PairDotStatColumn(EmeraldSuccess, totalChicks.toString(), "Chicks", Modifier.weight(1f))
                                         }
@@ -853,7 +889,10 @@ fun PairDetailScreen(
                                                         Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
                                                     ) else Modifier
                                                 )
-                                                .clickable { selectedSeason = yr }
+                                                .clickable {
+                                                    selectedSeason = yr
+                                                    userPickedSeason = true
+                                                }
                                                 .testTag("season_chip_$yr")
                                         ) {
                                             Text(
@@ -878,6 +917,27 @@ fun PairDetailScreen(
                             }
                         }
 
+                        // Filter clutches, eggs, and chicks strictly by selectedSeason
+                        val seasonClutches = pairClutches.filter { c ->
+                            extractSeasonYear(c.seasonLabel, c.layingStartDate, pairFallbackYear) == selectedSeason
+                        }
+                        val seasonClutchIds = seasonClutches.map { it.id }.toSet()
+                        val allClutchIds = pairClutches.map { it.id }.toSet()
+                        val seasonOrphanEggs = pairEggs.filter { egg ->
+                            egg.clutchId !in allClutchIds &&
+                                extractSeasonYear(egg.seasonLabel, egg.layingDate, pairFallbackYear) == selectedSeason
+                        }
+                        val seasonEggs = pairEggs.filter { egg ->
+                            egg.clutchId in seasonClutchIds || egg in seasonOrphanEggs
+                        }
+                        val seasonChicks = pairChicks.filter { ch ->
+                            if (ch.clutchId.isNotBlank() && ch.clutchId in allClutchIds) {
+                                ch.clutchId in seasonClutchIds
+                            } else {
+                                extractSeasonYear("", ch.hatchDate, pairFallbackYear) == selectedSeason
+                            }
+                        }
+
                         // Clutches & eggs header row
                         item {
                             Row(
@@ -891,7 +951,7 @@ fun PairDetailScreen(
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                val countText = if (pairClutches.size == 1) "1 clutch" else "${pairClutches.size} clutches"
+                                val countText = if (seasonClutches.size == 1) "1 clutch" else "${seasonClutches.size} clutches"
                                 Text(
                                     text = countText,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -900,16 +960,17 @@ fun PairDetailScreen(
                             }
                         }
 
-                        if (pairClutches.isEmpty() && pairEggs.isEmpty()) {
+                        if (seasonClutches.isEmpty() && seasonEggs.isEmpty()) {
                             item {
                                 EmptyStateCard(
-                                    title = "No Clutches or Eggs Yet",
-                                    subtitle = "Tap Add egg or Add new clutch to start tracking incubation, candling, and hatching for ${pair.pairCode}."
+                                    title = "No Clutches in $selectedSeason",
+                                    subtitle = "No clutches or eggs recorded for $selectedSeason. Select another year above or tap Add new clutch for ${pair.pairCode}."
                                 )
                             }
                         } else {
-                            items(pairClutches, key = { it.id }) { clutch ->
+                            items(seasonClutches, key = { it.id }) { clutch ->
                                 val clutchEggs = pairEggs.filter { it.clutchId == clutch.id }
+                                val clutchYear = extractSeasonYear(clutch.seasonLabel, clutch.layingStartDate, selectedSeason)
                                 Card(
                                     shape = RoundedCornerShape(20.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -935,7 +996,7 @@ fun PairDetailScreen(
                                                     color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 Text(
-                                                    text = "Season $selectedSeason · ${clutchEggs.size} eggs",
+                                                    text = "Season $clutchYear · ${clutchEggs.size} ${if (clutchEggs.size == 1) "egg" else "eggs"}",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1076,8 +1137,7 @@ fun PairDetailScreen(
                                 }
                             }
 
-                            val orphanEggs = pairEggs.filter { egg -> pairClutches.none { it.id == egg.clutchId } }
-                            if (orphanEggs.isNotEmpty()) {
+                            if (seasonOrphanEggs.isNotEmpty()) {
                                 item {
                                     Card(
                                         shape = RoundedCornerShape(20.dp),
@@ -1087,9 +1147,9 @@ fun PairDetailScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            Text("Recorded Eggs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            ClutchMultiSegmentBar(eggs = orphanEggs)
-                                            orphanEggs.forEachIndexed { idx, egg ->
+                                            Text("Recorded Eggs ($selectedSeason)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            ClutchMultiSegmentBar(eggs = seasonOrphanEggs)
+                                            seasonOrphanEggs.forEachIndexed { idx, egg ->
                                                 val statusType = EggStatusType.from(egg.status)
                                                 Row(
                                                     modifier = Modifier
@@ -1119,7 +1179,7 @@ fun PairDetailScreen(
                                                     }
                                                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                                                 }
-                                                if (idx < orphanEggs.lastIndex) {
+                                                if (idx < seasonOrphanEggs.lastIndex) {
                                                     HorizontalDivider(color = ext.divider)
                                                 }
                                             }
@@ -1129,7 +1189,7 @@ fun PairDetailScreen(
                             }
                         }
 
-                        // Add new clutch button (Image 1)
+                        // Add new clutch button
                         if (data.canManageBreeding) {
                             item {
                                 Surface(
@@ -1168,9 +1228,9 @@ fun PairDetailScreen(
                             }
                         }
 
-                        if (pairChicks.isNotEmpty()) {
+                        if (seasonChicks.isNotEmpty()) {
                             item {
-                                PairSectionTitle(title = "Chicks from this pair")
+                                PairSectionTitle(title = "Chicks from this pair ($selectedSeason)")
                                 Spacer(Modifier.height(6.dp))
                                 Card(
                                     shape = cardShape,
@@ -1179,9 +1239,14 @@ fun PairDetailScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        pairChicks.forEachIndexed { idx, chick ->
+                                        seasonChicks.forEachIndexed { idx, chick ->
                                             Row(
-                                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { onOpenChickDetail(chick.id) }
+                                                    .padding(vertical = 6.dp, horizontal = 4.dp)
+                                                    .testTag("pair_chick_row_${chick.id}"),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
@@ -1195,8 +1260,13 @@ fun PairDetailScreen(
                                                     )
                                                 }
                                                 StatusPill(chick.status, toneForStatus(chick.status))
+                                                Icon(
+                                                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                    contentDescription = "Open Chick Details",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                                )
                                             }
-                                            if (idx < pairChicks.lastIndex) {
+                                            if (idx < seasonChicks.lastIndex) {
                                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
                                             }
                                         }
@@ -1294,14 +1364,20 @@ fun PairDetailScreen(
 
     if (showCreateClutch && pair != null) {
         var clutchCode by remember { mutableStateOf("CL-${data.clutches.size + 1}") }
-        var startDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
+        var startDate by remember(selectedSeason) {
+            mutableStateOf(
+                if (selectedSeason == currentYearStr) BreedingAnalytics.todayIso()
+                else "$selectedSeason-01-01"
+            )
+        }
         var mode by remember { mutableStateOf("Natural") }
-        var season by remember { mutableStateOf(pair.seasonLabel.ifBlank { "2026" }) }
+        var season by remember(selectedSeason) { mutableStateOf(selectedSeason) }
         FormDialog(
             title = "Create Clutch for ${pair.pairCode}",
             onDismiss = { showCreateClutch = false },
             saveEnabled = clutchCode.isNotBlank(),
             onSave = {
+                val cleanSeason = extractSeasonYear(season, startDate, selectedSeason)
                 onSaveClutch(
                     Clutch(
                         clutchCode = clutchCode.trim(),
@@ -1310,10 +1386,12 @@ fun PairDetailScreen(
                         speciesName = pair.speciesName,
                         layingStartDate = startDate.trim(),
                         incubationMode = mode,
-                        seasonLabel = season.trim(),
+                        seasonLabel = cleanSeason,
                         status = "Active"
                     )
                 )
+                selectedSeason = cleanSeason
+                userPickedSeason = true
                 showCreateClutch = false
             }
         ) {
@@ -1726,4 +1804,14 @@ private fun PlaceholderIllustrationBadge(icon: androidx.compose.ui.graphics.vect
             }
         }
     }
+}
+
+private fun extractSeasonYear(seasonLabel: String, dateStr: String, fallback: String): String {
+    val fromLabel = Regex("(19|20)\\d{2}").find(seasonLabel)?.value
+    if (!fromLabel.isNullOrBlank()) return fromLabel
+    val trimmed = dateStr.trim()
+    if (trimmed.length >= 4 && trimmed.take(4).all { it.isDigit() }) {
+        return trimmed.take(4)
+    }
+    return fallback
 }

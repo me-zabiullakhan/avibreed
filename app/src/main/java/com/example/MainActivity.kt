@@ -84,6 +84,7 @@ import com.example.ui.birds.AnimalsScreen
 import com.example.ui.birds.BirdDetailScreen
 import com.example.ui.birds.BirdsScreen
 import com.example.ui.breeding.BreedingScreen
+import com.example.ui.breeding.ChickDetailScreen
 import com.example.ui.breeding.ChicksScreen
 import com.example.ui.breeding.PairDetailScreen
 import com.example.ui.calendar.CalendarScreen
@@ -130,6 +131,7 @@ sealed interface AppDestination {
     data object Breeding : AppDestination
     data class PairDetail(val pairId: String) : AppDestination
     data object Chicks : AppDestination
+    data class ChickDetail(val chickId: String) : AppDestination
     data object Calendar : AppDestination
     data object Notifications : AppDestination
     data object Showcase : AppDestination
@@ -206,7 +208,9 @@ fun AvibreedRoot() {
     var authError by remember { mutableStateOf<String?>(null) }
     var aviaryProvisionedUid by remember { mutableStateOf<String?>(null) }
     var provisioningError by remember { mutableStateOf<String?>(null) }
-    var activeThemeMode by remember { mutableStateOf("White") }
+    var activeThemeMode by remember {
+        mutableStateOf(prefs.getString("preferred_theme_mode", "White") ?: "White")
+    }
     var activeLanguage by remember {
         mutableStateOf(normalizeLanguageKey(prefs.getString("preferred_language", "English")))
     }
@@ -505,7 +509,10 @@ fun AvibreedRoot() {
                             val vm: AvibreedViewModel = viewModel(factory = AvibreedViewModel.factory(context, user.uid))
                             AvibreedWorkspaceShell(
                                 vm = vm,
-                                onThemeResolved = { mode -> activeThemeMode = mode },
+                                onThemeResolved = { mode ->
+                                    activeThemeMode = mode
+                                    prefs.edit().putString("preferred_theme_mode", mode).apply()
+                                },
                                 onLanguageResolved = { lang ->
                                     val norm = normalizeLanguageKey(lang)
                                     activeLanguage = norm
@@ -517,6 +524,7 @@ fun AvibreedRoot() {
                                         currentUser = null
                                         aviaryProvisionedUid = null
                                         activeThemeMode = "White"
+                                        prefs.edit().remove("preferred_theme_mode").apply()
                                     }
                                 }
                             )
@@ -544,13 +552,23 @@ private fun AvibreedWorkspaceShell(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val resolvedData = (uiState as? UiState.Success<AviaryWorkspaceData>)?.data
-    val resolvedThemeMode = resolvedData?.userProfile?.themeMode ?: "White"
+    val rawProfileTheme = resolvedData?.userProfile?.themeMode
     val rawProfileLang = resolvedData?.userProfile?.preferredLanguage
     val needsModeSelection = resolvedData?.userProfile != null && !resolvedData.userProfile.modeSelected
     val isSimpleMode = resolvedData?.userProfile?.experienceMode == "Simple"
 
-    LaunchedEffect(resolvedThemeMode) {
-        onThemeResolved(resolvedThemeMode)
+    var syncedProfileTheme by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(rawProfileTheme) {
+        if (!rawProfileTheme.isNullOrBlank() && syncedProfileTheme != rawProfileTheme) {
+            syncedProfileTheme = rawProfileTheme
+            onThemeResolved(rawProfileTheme)
+        }
+    }
+
+    val selectThemeMode: (String) -> Unit = { mode ->
+        syncedProfileTheme = mode
+        onThemeResolved(mode)
+        vm.updateThemeMode(mode)
     }
 
     var syncedProfileLang by remember { mutableStateOf<String?>(null) }
@@ -619,7 +637,7 @@ private fun AvibreedWorkspaceShell(
                 AppDestination.Profile,
                 AppDestination.Settings,
                 AppDestination.Team
-            ) && currentDest !is AppDestination.BirdDetail && currentDest !is AppDestination.PairDetail
+            ) && currentDest !is AppDestination.BirdDetail && currentDest !is AppDestination.PairDetail && currentDest !is AppDestination.ChickDetail
         ) {
             switchTab(AppDestination.Birds)
         }
@@ -728,7 +746,7 @@ private fun AvibreedWorkspaceShell(
                                 AppDestination.Dashboard -> DashboardScreen(
                                     data = data,
                                     onSwitchAviary = vm::switchAviary,
-                                    onSelectThemeMode = vm::updateThemeMode,
+                                    onSelectThemeMode = selectThemeMode,
                                     onUpdateWidgets = { widgets ->
                                         vm.updatePreferences(data.currencyCode, data.useMetricUnits, widgets = widgets)
                                     },
@@ -804,6 +822,7 @@ private fun AvibreedWorkspaceShell(
                                     data = data,
                                     onBack = { navigateBack() },
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onOpenChickDetail = { id -> navigateTo(AppDestination.ChickDetail(id)) },
                                     onSavePair = vm::savePair,
                                     onUpdatePairStatus = vm::updatePairStatus,
                                     onDeletePair = vm::deletePair,
@@ -820,8 +839,18 @@ private fun AvibreedWorkspaceShell(
                                     onOpenProfile = if (isSimpleMode) ({ navigateTo(AppDestination.Profile) }) else null,
                                     onOpenShowcase = if (isSimpleMode) ({ navigateTo(AppDestination.Showcase) }) else null,
                                     onOpenNotifications = if (isSimpleMode) ({ navigateTo(AppDestination.Notifications) }) else null,
+                                    onOpenChickDetail = { id -> navigateTo(AppDestination.ChickDetail(id)) },
                                     onSaveChick = vm::saveChick,
                                     onPromoteChick = vm::promoteChick,
+                                )
+                                is AppDestination.ChickDetail -> ChickDetailScreen(
+                                    chickId = currentDest.chickId,
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveChick = vm::saveChick,
+                                    onDeleteChick = vm::deleteChick,
+                                    onPromoteChick = vm::promoteChick,
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
                                 )
                                 AppDestination.Calendar -> CalendarScreen(
                                     data = data,
@@ -928,7 +957,7 @@ private fun AvibreedWorkspaceShell(
                                 AppDestination.Settings -> ProfileAndSettingsScreen(
                                     data = data,
                                     onBack = { navigateBack() },
-                                    onSelectThemeMode = vm::updateThemeMode,
+                                    onSelectThemeMode = selectThemeMode,
                                     onSelectExperienceMode = { mode ->
                                         vm.updateExperienceMode(mode) { ok ->
                                             if (ok && mode == "Simple") {

@@ -572,11 +572,16 @@ data class Chick(
     val pairId: String = "",
     val fatherId: String = "",
     val motherId: String = "",
+    val fatherName: String = "",
+    val motherName: String = "",
     val speciesId: String = "",
     val speciesName: String = "",
     val hatchDate: String = "",
     val gender: String = "Unknown",
     val ringNumber: String = "",
+    val mutation: String = "",
+    val splitFor: String = "",
+    val acquiredFrom: String = "",
     val birthWeightGrams: Double = 0.0,
     val currentWeightGrams: Double = 0.0,
     val growthLogs: List<Map<String, String>> = emptyList(),
@@ -586,6 +591,11 @@ data class Chick(
     val mortalityReason: String = "",
     val mortalityDate: String = "",
     val photoPaths: List<String> = emptyList(),
+    val dnaReportLabel: String = "",
+    val dnaReportPath: String = "",
+    val documentPaths: List<String> = emptyList(),
+    val publicCode: String = "",
+    val publicPageEnabled: Boolean = false,
     val status: String = "Newly Hatched",
     val adultBirdId: String = "",
     val notes: String = "",
@@ -602,11 +612,16 @@ data class Chick(
         if (pairId.isNotBlank()) put("pairId", pairId.take(128))
         if (fatherId.isNotBlank()) put("fatherId", fatherId.take(128))
         if (motherId.isNotBlank()) put("motherId", motherId.take(128))
+        if (fatherName.isNotBlank()) put("fatherName", fatherName.take(80))
+        if (motherName.isNotBlank()) put("motherName", motherName.take(80))
         put("speciesId", speciesId)
         put("speciesName", speciesName.trim().take(80))
         put("hatchDate", hatchDate.take(32))
         put("gender", gender.takeIf { it in listOf("Male", "Female", "Unknown") } ?: "Unknown")
         if (ringNumber.isNotBlank()) put("ringNumber", ringNumber.take(40))
+        if (mutation.isNotBlank()) put("mutation", mutation.take(80))
+        if (splitFor.isNotBlank()) put("splitFor", splitFor.take(120))
+        if (acquiredFrom.isNotBlank()) put("acquiredFrom", acquiredFrom.take(120))
         put("birthWeightGrams", birthWeightGrams.coerceAtLeast(0.0))
         put("currentWeightGrams", currentWeightGrams.coerceAtLeast(0.0))
         put("growthLogs", growthLogs.take(300))
@@ -616,6 +631,11 @@ data class Chick(
         if (mortalityReason.isNotBlank()) put("mortalityReason", mortalityReason.take(300))
         if (mortalityDate.isNotBlank()) put("mortalityDate", mortalityDate.take(32))
         put("photoPaths", photoPaths.take(20))
+        if (dnaReportLabel.isNotBlank()) put("dnaReportLabel", dnaReportLabel.take(80))
+        if (dnaReportPath.isNotBlank()) put("dnaReportPath", dnaReportPath.take(300))
+        if (documentPaths.isNotEmpty()) put("documentPaths", documentPaths.take(20))
+        if (publicCode.isNotBlank()) put("publicCode", publicCode.take(32))
+        put("publicPageEnabled", publicPageEnabled)
         put("status", status)
         if (adultBirdId.isNotBlank()) put("adultBirdId", adultBirdId.take(128))
         if (notes.isNotBlank()) put("notes", notes.take(1500))

@@ -406,7 +406,82 @@ class AviaryCoreRepository(
                     if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
                         updates["themeMode"] = themeMode
                     }
-                    userRef.update(updates).await()
+                    try {
+                        userRef.update(updates).await()
+                    } catch (e: FirebaseFirestoreException) {
+                        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            val minimal = mutableMapOf<String, Any>(
+                                "preferredCurrency" to preferredCurrency.ifBlank { "USD" }.take(8),
+                                "useMetricUnits" to useMetricUnits,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                            if (activeAviaryId != null) minimal["activeAviaryId"] = activeAviaryId.take(128)
+                            if (dashboardWidgets != null) minimal["dashboardWidgets"] = dashboardWidgets.take(20)
+                            if (notificationsEnabled != null) minimal["notificationsEnabled"] = notificationsEnabled
+                            if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
+                                minimal["themeMode"] = themeMode
+                            }
+                            userRef.update(minimal).await()
+                        } else {
+                            throw e
+                        }
+                    }
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(AviaryOperationException("update $path", e))
+        }
+    }
+
+    suspend fun updateThemeMode(themeMode: String): Result<Unit> {
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+        val uid = user.uid
+        val path = "users/$uid"
+        val validTheme = themeMode.takeIf { it in listOf("White", "Black", "Sunset", "Auto") } ?: "White"
+        return try {
+            withUserRetry(user) {
+                val userRef = db.collection("users").document(uid)
+                val snap = userRef.getServerFirst()
+                if (!snap.exists()) {
+                    val activeAviaryId = runCatching {
+                        db.collection("aviaries")
+                            .whereArrayContains("memberUids", uid)
+                            .limit(1)
+                            .getServerFirst()
+                            .documents
+                            .firstOrNull()
+                            ?.id
+                            .orEmpty()
+                    }.getOrDefault("")
+                    val profile = buildDefaultUserProfile(
+                        user = user,
+                        activeAviaryId = activeAviaryId,
+                        themeMode = validTheme,
+                        experienceMode = "Advanced",
+                        modeSelected = true,
+                    )
+                    userRef.set(profile.toCreateMap()).await()
+                } else {
+                    val minimal = mapOf(
+                        "themeMode" to validTheme,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    try {
+                        userRef.update(minimal).await()
+                    } catch (e: FirebaseFirestoreException) {
+                        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            val repaired = buildUserProfileRepairUpdates(snap, user)
+                            repaired["themeMode"] = validTheme
+                            repaired["updatedAt"] = FieldValue.serverTimestamp()
+                            userRef.update(repaired).await()
+                        } else {
+                            throw e
+                        }
+                    }
                 }
             }
             Result.success(Unit)
@@ -590,7 +665,21 @@ class AviaryCoreRepository(
                     updates["experienceMode"] = normalized
                     updates["modeSelected"] = true
                     updates["updatedAt"] = FieldValue.serverTimestamp()
-                    userRef.update(updates).await()
+                    try {
+                        userRef.update(updates).await()
+                    } catch (e: FirebaseFirestoreException) {
+                        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                            userRef.update(
+                                mapOf(
+                                    "experienceMode" to normalized,
+                                    "modeSelected" to true,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        } else {
+                            throw e
+                        }
+                    }
                 }
             }
             Result.success(Unit)

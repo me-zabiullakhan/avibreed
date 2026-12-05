@@ -1206,5 +1206,117 @@ test("Brand-new Email/Password signup onboarding: aviary, directory, owner membe
   );
 });
 
+test("User profile themeMode partial update succeeds on legacy doc and Chick/Egg extended fields work", async () => {
+  const LEGACY_THEME_UID = "legacy_theme_user";
+  const ts = pastTime(10000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await db.collection("users").doc(LEGACY_THEME_UID).set({
+      userId: LEGACY_THEME_UID,
+      displayName: "ZABIULLA KHAN",
+      preferredCurrency: "INR",
+      useMetricUnits: true,
+      createdAt: null,
+      updatedAt: ts,
+    });
+  });
+
+  const userDb = testEnv.authenticatedContext(LEGACY_THEME_UID).firestore();
+  for (const mode of ["Sunset", "Black", "White", "Auto"]) {
+    await assertSucceeds(
+      userDb.collection("users").doc(LEGACY_THEME_UID).update({
+        themeMode: mode,
+        updatedAt: pastTime(500),
+      })
+    );
+  }
+  await assertFails(
+    userDb.collection("users").doc(LEGACY_THEME_UID).update({
+      themeMode: "OrangeMode",
+      updatedAt: pastTime(400),
+    })
+  );
+
+  // Egg statusHistory + seasonLabel and Chick full details/documents/publicCode/delete
+  await seedAviaryWithMembers([ALICE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("eggs").doc("egg_ext_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      eggNumber: "Egg 1",
+      clutchId: "clutch_2026_1",
+      pairId: "pair_1",
+      speciesId: "sp_zebra",
+      layingDate: "2026-11-01",
+      weightGrams: 1.2,
+      incubationMode: "Natural",
+      candlingResult: "Fertile",
+      turningLogs: [],
+      status: "Hatched",
+      statusHistory: [{ date: "2026-11-01", status: "Laid" }, { date: "2026-11-14", status: "Hatched" }],
+      seasonLabel: "2026",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("chicks").doc("chick_detail_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      chickCode: "CHICK 2",
+      eggId: "egg_ext_1",
+      clutchId: "clutch_2026_1",
+      pairId: "pair_1",
+      fatherId: "male_1",
+      motherId: "female_1",
+      fatherName: "BCBBBF (3b)",
+      motherName: "BCBB (2B)",
+      speciesId: "sp_zebra",
+      speciesName: "Zebra Finch",
+      hatchDate: "2026-11-14",
+      gender: "Unknown",
+      ringNumber: "AV-26-02",
+      mutation: "BCBB",
+      splitFor: "Fawn",
+      acquiredFrom: "Home Bred",
+      birthWeightGrams: 0.0,
+      currentWeightGrams: 0.0,
+      growthLogs: [],
+      photoPaths: [],
+      dnaReportLabel: "DNA_Lab.pdf",
+      dnaReportPath: "docs/dna_1.pdf",
+      documentPaths: ["Pedigree.pdf|docs/ped_1.pdf"],
+      publicCode: "AVM-2GKK-SPJ2",
+      publicPageEnabled: true,
+      status: "Newly Hatched",
+      notes: "Active and healthy",
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("chicks").doc("chick_detail_1").update({
+      mutation: "BCBB Pastel",
+      splitFor: "Florida Fancy",
+      acquiredFrom: "Home Nursery",
+      publicPageEnabled: false,
+      dnaReportLabel: "Updated_DNA.pdf",
+      dnaReportPath: "docs/dna_2.pdf",
+      documentPaths: ["Pedigree.pdf|docs/ped_1.pdf", "Checkup.pdf|docs/chk_1.pdf"],
+      updatedAt: pastTime(300),
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("chicks").doc("chick_detail_1").delete()
+  );
+});
+
 
 
