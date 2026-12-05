@@ -58,6 +58,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import com.example.ui.auth.CountryDialCode
+import com.example.ui.auth.CountryPhoneNumberField
+import com.example.ui.auth.formatFullPhoneNumber
+import com.example.ui.auth.parsePhoneWithCountry
+import com.example.ui.auth.validatePhoneForCountry
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -788,18 +793,27 @@ fun ProfileAndSettingsScreen(
 
     if (showEditProfile) {
         var nameInput by remember(profile) { mutableStateOf(profile?.displayName.orEmpty()) }
-        var phoneInput by remember(profile) { mutableStateOf(profile?.phoneNumber.orEmpty()) }
+        val (initialCountry, initialLocalPhone) = remember(profile?.phoneNumber) {
+            parsePhoneWithCountry(profile?.phoneNumber.orEmpty())
+        }
+        var selectedCountry by remember(profile) { mutableStateOf(initialCountry) }
+        var phoneInput by remember(profile) { mutableStateOf(initialLocalPhone) }
         var bioInput by remember(profile) { mutableStateOf(profile?.bio.orEmpty()) }
         var langInput by remember(profile) { mutableStateOf(languageDisplayLabel(profile?.preferredLanguage)) }
+
+        val phoneValidationError = remember(selectedCountry, phoneInput) {
+            validatePhoneForCountry(selectedCountry, phoneInput, required = false)
+        }
 
         FormDialog(
             title = s.editProfile,
             onDismiss = { showEditProfile = false },
-            saveEnabled = nameInput.isNotBlank(),
+            saveEnabled = nameInput.isNotBlank() && phoneValidationError == null,
             onSave = {
+                val fullPhone = formatFullPhoneNumber(selectedCountry, phoneInput)
                 onUpdateProfileDetails(
                     nameInput.trim(),
-                    phoneInput.trim(),
+                    fullPhone,
                     bioInput.trim(),
                     profile?.photoUrl.orEmpty(),
                     normalizeLanguageKey(langInput)
@@ -813,15 +827,16 @@ fun ProfileAndSettingsScreen(
                 label = { Text("Display Name *") },
                 shape = AvibreedFieldShape,
                 colors = avibreedFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("edit_profile_name_input")
             )
-            OutlinedTextField(
-                value = phoneInput,
-                onValueChange = { phoneInput = it },
-                label = { Text("Phone / WhatsApp Number") },
-                shape = AvibreedFieldShape,
-                colors = avibreedFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+            CountryPhoneNumberField(
+                selectedCountry = selectedCountry,
+                onCountrySelected = { selectedCountry = it },
+                phoneNumber = phoneInput,
+                onPhoneNumberChange = { phoneInput = it },
+                label = "Phone / WhatsApp Number",
+                testTagPrefix = "profile_edit",
+                required = false
             )
             OutlinedTextField(
                 value = bioInput,
@@ -829,7 +844,7 @@ fun ProfileAndSettingsScreen(
                 label = { Text("Breeder Bio / Specialties") },
                 shape = AvibreedFieldShape,
                 colors = avibreedFieldColors(),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().testTag("edit_profile_bio_input")
             )
             DropdownSelector(
                 s.language,

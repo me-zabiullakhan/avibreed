@@ -112,10 +112,28 @@ fun BirdDetailScreen(
     val isDark = isDarkTheme()
     val ext = LocalAviBreedColors.current
 
+    val isSimpleMode = data.userProfile?.experienceMode == "Simple"
     var showEdit by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showParentsDialog by remember { mutableStateOf(false) }
     var showPhotoGalleryDialog by remember { mutableStateOf(false) }
+    var showTransferCageDialog by remember { mutableStateOf(false) }
+    var showTransferAviaryDialog by remember { mutableStateOf(false) }
+    var showTransferByCodeDialog by remember { mutableStateOf(false) }
+    var showRecordSaleDialog by remember { mutableStateOf(false) }
+
+    if (bird != null && showEdit && !isSimpleMode) {
+        AdvancedEditBirdScreen(
+            existing = bird,
+            data = data,
+            onDismiss = { showEdit = false },
+            onSave = { updated ->
+                onSaveBird(updated)
+                showEdit = false
+            }
+        )
+        return
+    }
 
     AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -160,27 +178,45 @@ fun BirdDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item {
-                        SimplifiedBirdDetailCard(
-                            bird = bird,
-                            data = data,
-                            pedigree = pedigree,
-                            exactAge = exactAge,
-                            hatchedDisplay = hatchedDisplay,
-                            isDark = isDark,
-                            outlineBorder = outlineBorder,
-                            onPhotoClick = { showPhotoGalleryDialog = true },
-                            onEditClick = { showEdit = true },
-                            onDeleteClick = { showDeleteConfirm = true },
-                            onParentsClick = { showParentsDialog = true },
-                            onSelectBird = onSelectBird
-                        )
+                        if (isSimpleMode) {
+                            SimplifiedBirdDetailCard(
+                                bird = bird,
+                                data = data,
+                                pedigree = pedigree,
+                                exactAge = exactAge,
+                                hatchedDisplay = hatchedDisplay,
+                                isDark = isDark,
+                                outlineBorder = outlineBorder,
+                                onPhotoClick = { showPhotoGalleryDialog = true },
+                                onEditClick = { showEdit = true },
+                                onDeleteClick = { showDeleteConfirm = true },
+                                onParentsClick = { showParentsDialog = true },
+                                onSelectBird = onSelectBird
+                            )
+                        } else {
+                            AdvancedBirdDetailContent(
+                                bird = bird,
+                                data = data,
+                                onPhotoClick = { showPhotoGalleryDialog = true },
+                                onEditClick = { showEdit = true },
+                                onDeleteClick = { showDeleteConfirm = true },
+                                onParentsClick = { showParentsDialog = true },
+                                onSelectBird = onSelectBird,
+                                onOpenPairDetail = onOpenPairDetail,
+                                onSaveBird = onSaveBird,
+                                onTransferCageClick = { showTransferCageDialog = true },
+                                onTransferAviaryClick = { showTransferAviaryDialog = true },
+                                onTransferByCodeClick = { showTransferByCodeDialog = true },
+                                onRecordSaleClick = { showRecordSaleDialog = true }
+                            )
+                        }
                     }
                 }
             }
         }
     }
 
-    if (showEdit && bird != null) {
+    if (showEdit && bird != null && isSimpleMode) {
         BirdFormDialog(
             title = "Edit Bird",
             existing = bird,
@@ -240,6 +276,178 @@ fun BirdDetailScreen(
                 onSaveBird(updated)
             }
         )
+    }
+
+    if (showTransferCageDialog && bird != null) {
+        var selectedCageNumber by remember { mutableStateOf(bird.cageLabel.ifBlank { data.cages.firstOrNull()?.cageNumber.orEmpty() }) }
+        var transferDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
+        var reason by remember { mutableStateOf("Cage reorganization") }
+        FormDialog(
+            title = "Transfer Cage",
+            subtitle = bird.displayTitle(),
+            onDismiss = { showTransferCageDialog = false },
+            onSave = {
+                val cage = data.cages.firstOrNull { it.cageNumber == selectedCageNumber }
+                onTransferCage(bird, cage?.id.orEmpty(), cage?.cageNumber ?: selectedCageNumber, transferDate, reason.trim())
+                showTransferCageDialog = false
+            }
+        ) {
+            if (data.cages.isNotEmpty()) {
+                DropdownSelector(
+                    label = "Destination Cage",
+                    selectedValue = selectedCageNumber.ifBlank { data.cages.first().cageNumber },
+                    options = data.cages.map { it.cageNumber },
+                    onSelect = { selectedCageNumber = it }
+                )
+            }
+            DatePickerField(label = "Transfer Date", value = transferDate, onDateSelected = { transferDate = it })
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = { Text("Transfer Reason") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    if (showTransferAviaryDialog && bird != null) {
+        var selectedAviaryName by remember { mutableStateOf(data.aviaries.firstOrNull { it.id != data.activeAviary?.id }?.name.orEmpty()) }
+        var transferDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
+        var reason by remember { mutableStateOf("Flock relocation") }
+        FormDialog(
+            title = "Transfer to Aviary",
+            subtitle = bird.displayTitle(),
+            onDismiss = { showTransferAviaryDialog = false },
+            saveEnabled = data.aviaries.size > 1 && selectedAviaryName.isNotBlank(),
+            onSave = {
+                val aviary = data.aviaries.firstOrNull { it.name == selectedAviaryName }
+                if (aviary != null) {
+                    onTransferAviary(bird, aviary, transferDate, reason.trim())
+                }
+                showTransferAviaryDialog = false
+            }
+        ) {
+            val otherAviaries = data.aviaries.filter { it.id != data.activeAviary?.id }
+            if (otherAviaries.isNotEmpty()) {
+                DropdownSelector(
+                    label = "Destination Aviary",
+                    selectedValue = selectedAviaryName.ifBlank { otherAviaries.first().name },
+                    options = otherAviaries.map { it.name },
+                    onSelect = { selectedAviaryName = it }
+                )
+            } else {
+                Text("No other aviaries found in your account.", style = MaterialTheme.typography.bodySmall)
+            }
+            DatePickerField(label = "Transfer Date", value = transferDate, onDateSelected = { transferDate = it })
+            OutlinedTextField(
+                value = reason,
+                onValueChange = { reason = it },
+                label = { Text("Transfer Reason") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    if (showTransferByCodeDialog && bird != null) {
+        var destinationCode by remember { mutableStateOf("") }
+        var transferNotes by remember { mutableStateOf("Bird transfer") }
+        FormDialog(
+            title = "Transfer Bird by Code",
+            subtitle = "Send ${bird.displayTitle()} to another breeder's aviary",
+            onDismiss = { showTransferByCodeDialog = false },
+            saveEnabled = destinationCode.trim().length >= 4,
+            saveLabel = "Send Transfer",
+            onSave = {
+                onTransferByCode(bird, destinationCode.trim().uppercase(), transferNotes.trim())
+                showTransferByCodeDialog = false
+            }
+        ) {
+            OutlinedTextField(
+                value = destinationCode,
+                onValueChange = { destinationCode = it.uppercase() },
+                label = { Text("Destination Aviary Code (e.g. AV-7K4M9Q) *") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("transfer_code_input")
+            )
+            OutlinedTextField(
+                value = transferNotes,
+                onValueChange = { transferNotes = it },
+                label = { Text("Transfer Notes (Optional)") },
+                minLines = 2,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    if (showRecordSaleDialog && bird != null) {
+        var customerName by remember { mutableStateOf("") }
+        var customerPhone by remember { mutableStateOf("") }
+        var salePriceStr by remember { mutableStateOf(bird.sellingPrice.takeIf { it > 0 }?.toInt()?.toString() ?: "0") }
+        var saleDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
+        FormDialog(
+            title = "Record Sale of ${bird.displayTitle()}",
+            onDismiss = { showRecordSaleDialog = false },
+            saveEnabled = customerName.isNotBlank() && (salePriceStr.toDoubleOrNull() ?: 0.0) >= 0.0,
+            saveLabel = "Complete Sale",
+            onSave = {
+                val price = salePriceStr.toDoubleOrNull() ?: 0.0
+                val sale = Sale(
+                    invoiceNumber = "INV-${System.currentTimeMillis() % 100000}",
+                    subjectType = "Bird",
+                    subjectId = bird.id,
+                    speciesName = bird.speciesName,
+                    ringNumber = bird.ringNumber,
+                    customerName = customerName.trim(),
+                    notes = if (customerPhone.isNotBlank()) "Buyer Phone: ${customerPhone.trim()}" else "",
+                    saleDate = saleDate,
+                    sellingPrice = price,
+                    amountPaid = price,
+                    paymentStatus = "Paid"
+                )
+                onCompleteSale(sale, bird)
+                showRecordSaleDialog = false
+            }
+        ) {
+            OutlinedTextField(
+                value = customerName,
+                onValueChange = { customerName = it },
+                label = { Text("Customer / Buyer Name *") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("sale_customer_input")
+            )
+            OutlinedTextField(
+                value = customerPhone,
+                onValueChange = { customerPhone = it },
+                label = { Text("Customer Mobile Number") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = salePriceStr,
+                onValueChange = { salePriceStr = it },
+                label = { Text("Sale Amount (${data.currencyCode}) *") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("sale_price_input")
+            )
+            DatePickerField(label = "Sale Date", value = saleDate, onDateSelected = { saleDate = it })
+        }
     }
 }
 

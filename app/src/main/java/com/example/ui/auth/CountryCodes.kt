@@ -69,6 +69,75 @@ fun isoCodeToFlagEmoji(isoCode: String): String {
     return String(Character.toChars(first)) + String(Character.toChars(second))
 }
 
+data class PhoneValidationRule(
+    val minDigits: Int,
+    val maxDigits: Int,
+    val example: String,
+    val requiredPrefix: String? = null,
+)
+
+fun phoneRuleForCountry(country: CountryDialCode): PhoneValidationRule {
+    return when (country.isoCode.uppercase(Locale.US)) {
+        "IN" -> PhoneValidationRule(minDigits = 10, maxDigits = 10, example = "98765 43210")
+        "US", "CA" -> PhoneValidationRule(minDigits = 10, maxDigits = 10, example = "555 123 4567")
+        "GB" -> PhoneValidationRule(minDigits = 10, maxDigits = 11, example = "7911 123456")
+        "AE" -> PhoneValidationRule(minDigits = 9, maxDigits = 9, example = "50 123 4567")
+        "SA" -> PhoneValidationRule(minDigits = 9, maxDigits = 9, example = "50 123 4567")
+        "QA" -> PhoneValidationRule(minDigits = 8, maxDigits = 8, example = "3312 3456")
+        "KW" -> PhoneValidationRule(minDigits = 8, maxDigits = 8, example = "9123 4567")
+        "OM" -> PhoneValidationRule(minDigits = 8, maxDigits = 8, example = "9123 4567")
+        "BH" -> PhoneValidationRule(minDigits = 8, maxDigits = 8, example = "3612 3456")
+        "PK" -> PhoneValidationRule(minDigits = 10, maxDigits = 10, example = "300 1234567")
+        "BD" -> PhoneValidationRule(minDigits = 10, maxDigits = 10, example = "1712 345678")
+        "AU" -> PhoneValidationRule(minDigits = 9, maxDigits = 9, example = "412 345 678")
+        "DE" -> PhoneValidationRule(minDigits = 10, maxDigits = 11, example = "151 12345678")
+        "FR" -> PhoneValidationRule(minDigits = 9, maxDigits = 9, example = "6 12 34 56 78")
+        "IT" -> PhoneValidationRule(minDigits = 9, maxDigits = 10, example = "312 345 6789")
+        "ES" -> PhoneValidationRule(minDigits = 9, maxDigits = 9, example = "612 345 678")
+        "NL" -> PhoneValidationRule(minDigits = 9, maxDigits = 9, example = "6 12345678")
+        "SG" -> PhoneValidationRule(minDigits = 8, maxDigits = 8, example = "8123 4567")
+        "MY" -> PhoneValidationRule(minDigits = 9, maxDigits = 10, example = "12 345 6789")
+        "ID" -> PhoneValidationRule(minDigits = 9, maxDigits = 12, example = "812 3456 7890")
+        "PH" -> PhoneValidationRule(minDigits = 10, maxDigits = 10, example = "917 123 4567")
+        "ZA" -> PhoneValidationRule(minDigits = 9, maxDigits = 9, example = "71 234 5678")
+        "NG" -> PhoneValidationRule(minDigits = 10, maxDigits = 10, example = "803 123 4567")
+        "EG" -> PhoneValidationRule(minDigits = 10, maxDigits = 10, example = "10 1234 5678")
+        "BR" -> PhoneValidationRule(minDigits = 10, maxDigits = 11, example = "11 91234 5678")
+        "NZ" -> PhoneValidationRule(minDigits = 8, maxDigits = 10, example = "21 123 4567")
+        else -> PhoneValidationRule(minDigits = 6, maxDigits = 15, example = "12345678")
+    }
+}
+
+fun validatePhoneForCountry(country: CountryDialCode, localNumber: String, required: Boolean = true): String? {
+    val digits = localNumber.filter { it.isDigit() }
+    if (digits.isBlank()) {
+        return if (required) "Phone number is required." else null
+    }
+    val rule = phoneRuleForCountry(country)
+    if (digits.length < rule.minDigits) {
+        return "${country.name} phone number must have at least ${rule.minDigits} digits (e.g. ${rule.example})."
+    }
+    if (digits.length > rule.maxDigits) {
+        return "${country.name} phone number cannot exceed ${rule.maxDigits} digits."
+    }
+    return null
+}
+
+fun parsePhoneWithCountry(fullPhone: String): Pair<CountryDialCode, String> {
+    val clean = fullPhone.trim()
+    if (clean.isBlank()) return defaultCountryDialCode() to ""
+    val withoutPlus = if (clean.startsWith("+")) clean.substring(1).trim() else clean
+    val matched = WORLD_COUNTRIES
+        .filter { withoutPlus.startsWith(it.dialCode.removePrefix("+")) }
+        .maxByOrNull { it.dialCode.length }
+    return if (matched != null) {
+        val local = withoutPlus.removePrefix(matched.dialCode.removePrefix("+")).trim()
+        matched to local
+    } else {
+        defaultCountryDialCode() to clean
+    }
+}
+
 fun defaultCountryDialCode(): CountryDialCode {
     val localeCountry = Locale.getDefault().country.uppercase(Locale.US)
     return WORLD_COUNTRIES.firstOrNull { it.isoCode == localeCountry }
@@ -333,6 +402,8 @@ fun CountryPhoneNumberField(
     label: String,
     testTagPrefix: String,
     imeAction: ImeAction = ImeAction.Next,
+    required: Boolean = false,
+    errorMessage: String? = null,
 ) {
     val ext = LocalAviBreedColors.current
     var showCountryPicker by remember { mutableStateOf(false) }
@@ -345,6 +416,10 @@ fun CountryPhoneNumberField(
                 it.dialCode.contains(q) ||
                 it.isoCode.lowercase(Locale.US).contains(q)
         }
+    }
+    val rule = remember(selectedCountry) { phoneRuleForCountry(selectedCountry) }
+    val liveValidation = remember(selectedCountry, phoneNumber, required, errorMessage) {
+        errorMessage ?: if (phoneNumber.isNotBlank() || required) validatePhoneForCountry(selectedCountry, phoneNumber, required) else null
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -394,15 +469,18 @@ fun CountryPhoneNumberField(
                 value = phoneNumber,
                 onValueChange = { input ->
                     val cleaned = input.filter { it.isDigit() || it == ' ' || it == '-' }
-                    if (cleaned.length <= 18) onPhoneNumberChange(cleaned)
+                    if (cleaned.filter { it.isDigit() }.length <= rule.maxDigits + 2) {
+                        onPhoneNumberChange(cleaned)
+                    }
                 },
                 label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                placeholder = { Text("98765 43210") },
+                placeholder = { Text(rule.example) },
+                isError = liveValidation != null && phoneNumber.isNotBlank(),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Phone,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (liveValidation != null && phoneNumber.isNotBlank()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 },
                 singleLine = true,
@@ -415,6 +493,15 @@ fun CountryPhoneNumberField(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("${testTagPrefix}_phone_input")
+            )
+        }
+
+        if (liveValidation != null && phoneNumber.isNotBlank()) {
+            Text(
+                text = liveValidation,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 8.dp, top = 4.dp)
             )
         }
 

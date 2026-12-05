@@ -381,6 +381,7 @@ fun AuthScreen(
     errorMessage: String?,
     selectedLanguage: String = "English",
     onSelectLanguage: (String) -> Unit = {},
+    onClearError: () -> Unit = {},
     onGoogleSignIn: (phone: String) -> Unit,
     onEmailSignIn: (email: String, pass: String, phone: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _, _ -> },
     onEmailSignUp: (name: String, email: String, pass: String, phone: String, onDone: (Result<FirebaseUser>) -> Unit) -> Unit = { _, _, _, _, _ -> },
@@ -556,6 +557,7 @@ fun AuthScreen(
                             onClick = {
                                 selectedTab = 0
                                 localError = null
+                                onClearError()
                             },
                             text = { Text(s.signIn, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_sign_in")
@@ -565,6 +567,7 @@ fun AuthScreen(
                             onClick = {
                                 selectedTab = 1
                                 localError = null
+                                onClearError()
                             },
                             text = { Text(s.signUp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_sign_up")
@@ -574,6 +577,7 @@ fun AuthScreen(
                             onClick = {
                                 selectedTab = 2
                                 localError = null
+                                onClearError()
                             },
                             text = { Text(s.staff, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             modifier = Modifier.testTag("tab_staff_login")
@@ -719,8 +723,9 @@ fun AuthScreen(
                                     localError = "Please enter a valid email address."
                                     return@Button
                                 }
-                                if (signInPhone.isNotBlank() && signInPhone.count(Char::isDigit) < 6) {
-                                    localError = "Please enter a valid mobile number (at least 6 digits)."
+                                val phoneErr = validatePhoneForCountry(selectedCountry, signInPhone, required = false)
+                                if (phoneErr != null) {
+                                    localError = phoneErr
                                     return@Button
                                 }
                                 if (signInPassword.length < 6) {
@@ -867,8 +872,9 @@ fun AuthScreen(
                                     localError = "Please enter a valid email address."
                                     return@Button
                                 }
-                                if (signUpPhone.count(Char::isDigit) < 6) {
-                                    localError = "Please enter a valid mobile number with your country code."
+                                val phoneErr = validatePhoneForCountry(selectedCountry, signUpPhone, required = true)
+                                if (phoneErr != null) {
+                                    localError = phoneErr
                                     return@Button
                                 }
                                 if (signUpPassword.length < 6) {

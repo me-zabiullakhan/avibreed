@@ -286,6 +286,7 @@ fun AvibreedRoot() {
                                 activeLanguage = norm
                                 prefs.edit().putString("preferred_language", norm).apply()
                             },
+                            onClearError = { authError = null },
                             onGoogleSignIn = { phone ->
                                 scope.launch {
                                     signInLoading = true

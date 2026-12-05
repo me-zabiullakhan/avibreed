@@ -190,38 +190,21 @@ service cloud.firestore {
              data.gender in ['Male', 'Female', 'Unknown'] &&
              data.availabilityStatus in ['Available', 'Reserved', 'Paired', 'Sold', 'Deceased', 'Retired', 'Gifted', 'Lost', 'Others'] &&
              isValidId(data.createdBy) &&
-             (!('name' in data) || (data.name is string && data.name.size() <= 80)) &&
-             (!('ringNumber' in data) || (data.ringNumber is string && data.ringNumber.size() <= 40)) &&
-             (!('variety' in data) || (data.variety is string && data.variety.size() <= 80)) &&
-             (!('mutation' in data) || (data.mutation is string && data.mutation.size() <= 160)) &&
-             (!('splitFor' in data) || (data.splitFor is string && data.splitFor.size() <= 160)) &&
-             (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 32)) &&
-             (!('estimatedAgeMonths' in data) || (data.estimatedAgeMonths is int && data.estimatedAgeMonths >= 0 && data.estimatedAgeMonths <= 1200)) &&
-             (!('purchaseDate' in data) || (data.purchaseDate is string && data.purchaseDate.size() <= 32)) &&
-             (!('purchasePrice' in data) || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
-             (!('purchaseSource' in data) || (data.purchaseSource is string && data.purchaseSource.size() <= 120)) &&
-             (!('marketValue' in data) || (data.marketValue is number && data.marketValue >= 0)) &&
-             (!('sellingPrice' in data) || (data.sellingPrice is number && data.sellingPrice >= 0)) &&
-             (!('photoPaths' in data) || (data.photoPaths is list && data.photoPaths.size() <= 20)) &&
-             (!('photoTimeline' in data) || (data.photoTimeline is list && data.photoTimeline.size() <= 50)) &&
-             (!('dnaReportLabel' in data) || (data.dnaReportLabel is string && data.dnaReportLabel.size() <= 80)) &&
-             (!('dnaReportPath' in data) || (data.dnaReportPath is string && data.dnaReportPath.size() <= 300)) &&
-             (!('documentPaths' in data) || (data.documentPaths is list && data.documentPaths.size() <= 20)) &&
-             (!('publicCode' in data) || (data.publicCode is string && data.publicCode.size() <= 32)) &&
-             (!('publicPageEnabled' in data) || data.publicPageEnabled is bool) &&
-             (!('fatherId' in data) || (data.fatherId is string && data.fatherId.size() <= 128)) &&
-             (!('motherId' in data) || (data.motherId is string && data.motherId.size() <= 128)) &&
-             (!('fatherName' in data) || (data.fatherName is string && data.fatherName.size() <= 80)) &&
-             (!('motherName' in data) || (data.motherName is string && data.motherName.size() <= 80)) &&
-             (!('healthStatus' in data) || (data.healthStatus is string && data.healthStatus.size() <= 60)) &&
-             (!('vaccinationSummary' in data) || (data.vaccinationSummary is string && data.vaccinationSummary.size() <= 300)) &&
-             (!('cageId' in data) || (data.cageId is string && data.cageId.size() <= 128)) &&
-             (!('cageLabel' in data) || (data.cageLabel is string && data.cageLabel.size() <= 80)) &&
-             (!('breedingStatus' in data) || (data.breedingStatus is string && data.breedingStatus.size() <= 60)) &&
-             (!('transferHistory' in data) || (data.transferHistory is list && data.transferHistory.size() <= 100)) &&
-             (!('customFields' in data) || (data.customFields is map && data.customFields.size() <= 20)) &&
-             (!('notes' in data) || (data.notes is string && data.notes.size() <= 2000)) &&
-             (!('archived' in data) || data.archived is bool);
+             (!('name' in data) || data.name == null || (data.name is string && data.name.size() <= 80)) &&
+             (!('ringNumber' in data) || data.ringNumber == null || (data.ringNumber is string && data.ringNumber.size() <= 40)) &&
+             (!('mutation' in data) || data.mutation == null || (data.mutation is string && data.mutation.size() <= 160)) &&
+             (!('splitFor' in data) || data.splitFor == null || (data.splitFor is string && data.splitFor.size() <= 160)) &&
+             (!('purchasePrice' in data) || data.purchasePrice == null || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
+             (!('photoPaths' in data) || data.photoPaths == null || (data.photoPaths is list && data.photoPaths.size() <= 20)) &&
+             (!('dnaReportLabel' in data) || data.dnaReportLabel == null || (data.dnaReportLabel is string && data.dnaReportLabel.size() <= 80)) &&
+             (!('dnaReportPath' in data) || data.dnaReportPath == null || (data.dnaReportPath is string && data.dnaReportPath.size() <= 300)) &&
+             (!('documentPaths' in data) || data.documentPaths == null || (data.documentPaths is list && data.documentPaths.size() <= 20)) &&
+             (!('publicCode' in data) || data.publicCode == null || (data.publicCode is string && data.publicCode.size() <= 32)) &&
+             (!('publicPageEnabled' in data) || data.publicPageEnabled == null || data.publicPageEnabled is bool) &&
+             (!('fatherId' in data) || data.fatherId == null || (data.fatherId is string && data.fatherId.size() <= 128)) &&
+             (!('motherId' in data) || data.motherId == null || (data.motherId is string && data.motherId.size() <= 128)) &&
+             (!('customFields' in data) || data.customFields == null || (data.customFields is map && data.customFields.size() <= 20)) &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 2000));
     }
 
     function isValidBreedingPair(data) {

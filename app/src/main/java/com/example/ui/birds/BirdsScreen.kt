@@ -253,7 +253,7 @@ fun BirdsScreen(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                listOf("All", "Available", "Reserved", "Paired", "Sold", "Deceased", "Retired").forEach { st ->
+                                listOf("All", "Available", "Reserved", "Paired", "Sold", "Deceased", "Retired", "Gifted", "Lost", "Others").forEach { st ->
                                     FilterChip(selected = statusFilter == st, onClick = { statusFilter = st }, label = { Text(st) })
                                 }
                             }

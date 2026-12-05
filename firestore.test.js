@@ -1318,5 +1318,56 @@ test("User profile themeMode partial update succeeds on legacy doc and Chick/Egg
   );
 });
 
+test("Bird: supports splitFor, DNA report, documents, publicCode, publicPageEnabled, and expanded statuses", async () => {
+  await seedAviaryWithMembers([ALICE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const ts = pastTime(2000);
 
+  // Create bird with all new advanced fields
+  await assertSucceeds(
+    aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_adv_1").set({
+      aviaryId: AVIARY_ID,
+      memberUids: [ALICE_UID],
+      birdCode: "DS-BCBBBF-3B",
+      name: "DS BCBBBF (3B)",
+      speciesId: "sp_zebra",
+      speciesName: "Zebra Finch",
+      birthDate: "2026-01-02",
+      estimatedAgeMonths: 11,
+      gender: "Female",
+      ringNumber: "RING-2026-3B",
+      cageLabel: "Breeding Cage 12",
+      mutation: "Black Cheek Black Breast Black Face Dominant Silver DF",
+      splitFor: "CFW, Fawn",
+      availabilityStatus: "Available",
+      purchasePrice: 0.0,
+      purchaseDate: "2026-01-02",
+      purchaseSource: "Home Bred",
+      photoPaths: ["photos/bird_1.jpg"],
+      fatherId: null,
+      fatherName: "",
+      motherId: null,
+      motherName: "",
+      notes: "Healthy and active female",
+      customFields: {},
+      dnaReportLabel: "DNA_Certificate.pdf",
+      dnaReportPath: "documents/dna_cert.pdf",
+      documentPaths: ["Pedigree.pdf|documents/ped_doc.pdf"],
+      publicCode: "AVM-P48S-H2DF",
+      publicPageEnabled: true,
+      createdBy: ALICE_UID,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
 
+  // Update status to Gifted, Lost, and Others
+  for (const st of ["Gifted", "Lost", "Others", "Paired", "Deceased"]) {
+    await assertSucceeds(
+      aliceDb.collection("aviaries").doc(AVIARY_ID).collection("birds").doc("bird_adv_1").update({
+        availabilityStatus: st,
+        updatedAt: pastTime(500),
+      })
+    );
+  }
+});

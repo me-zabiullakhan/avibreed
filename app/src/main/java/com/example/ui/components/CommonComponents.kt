@@ -579,7 +579,8 @@ fun StatusPill(text: String, tone: PillTone = PillTone.NEUTRAL, modifier: Modifi
 fun toneForStatus(status: String): PillTone = when (status.lowercase()) {
     "available", "healthy", "hatched", "fertile", "paid", "recovered", "completed", "adult", "active", "breeding", "weaned" -> PillTone.SUCCESS
     "paired", "incubating", "feeding chicks", "hatching", "nesting", "growing", "reserved", "partially paid", "newly laid", "newly hatched", "newly paired", "under observation", "bonding", "resting" -> PillTone.WARNING
-    "deceased", "infertile", "failed to hatch", "broken", "quarantined", "critical", "urgent", "high", "pending" -> PillTone.ALERT
+    "deceased", "infertile", "failed to hatch", "broken", "quarantined", "critical", "urgent", "high", "pending", "dead", "lost" -> PillTone.ALERT
+    "gifted", "others" -> PillTone.NEUTRAL
     "primary" -> PillTone.PRIMARY
     else -> PillTone.NEUTRAL
 }

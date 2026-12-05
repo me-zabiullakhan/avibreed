@@ -45,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -107,6 +108,7 @@ fun ChicksScreen(
     var showSeasonMenu by remember { mutableStateOf(false) }
 
     var showCreateChick by remember { mutableStateOf(false) }
+    var promotingChick by remember { mutableStateOf<Chick?>(null) }
 
     val availableSeasons = remember(data.chicks) {
         val years = data.chicks.mapNotNull { it.hatchDate.take(4).takeIf { y -> y.length == 4 } }.distinct().sortedDescending()
@@ -261,9 +263,12 @@ fun ChicksScreen(
                     }
                 } else {
                     items(filteredChicks, key = { it.id }) { chick ->
+                        val canPromote = data.canManageBreeding && chick.adultBirdId.isBlank() && chick.status !in listOf("Deceased", "Sold", "Adult")
                         ChickNurseryCard(
                             chick = chick,
                             useMetric = data.useMetricUnits,
+                            canPromote = canPromote,
+                            onPromoteClick = { promotingChick = chick },
                             onClick = { onOpenChickDetail(chick.id) }
                         )
                     }
@@ -271,6 +276,58 @@ fun ChicksScreen(
             }
         }
     }
+    }
+
+    if (promotingChick != null) {
+        val target = promotingChick!!
+        var birdCode by remember(target.id) { mutableStateOf(target.chickCode) }
+        var cageLabel by remember(target.id) { mutableStateOf(data.cages.firstOrNull()?.cageNumber.orEmpty()) }
+        var price by remember { mutableStateOf("0") }
+        FormDialog(
+            title = "Move ${target.chickCode} to Bird Registry",
+            saveLabel = "Move to Birds",
+            onDismiss = { promotingChick = null },
+            saveEnabled = birdCode.isNotBlank(),
+            onSave = {
+                val cage = data.cages.firstOrNull { it.cageNumber == cageLabel }
+                onPromoteChick(
+                    target,
+                    birdCode.trim().ifBlank { target.chickCode },
+                    cage?.id.orEmpty(),
+                    cage?.cageNumber ?: cageLabel,
+                    price.toDoubleOrNull() ?: 0.0
+                )
+                promotingChick = null
+            }
+        ) {
+            OutlinedTextField(
+                value = birdCode,
+                onValueChange = { birdCode = it },
+                label = { Text("Adult Bird Code *") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("promote_bird_code_input")
+            )
+            if (data.cages.isNotEmpty()) {
+                DropdownSelector(
+                    label = "Assign Cage",
+                    selectedValue = cageLabel.ifBlank { data.cages.first().cageNumber },
+                    options = data.cages.map { it.cageNumber },
+                    onSelect = { cageLabel = it }
+                )
+            }
+            OutlinedTextField(
+                value = price,
+                onValueChange = { price = it },
+                label = { Text("Selling Price (${data.currencyCode})") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("promote_price_input")
+            )
+        }
     }
 
     if (showCreateChick) {
@@ -322,6 +379,8 @@ fun ChicksScreen(
 private fun ChickNurseryCard(
     chick: Chick,
     useMetric: Boolean,
+    canPromote: Boolean = false,
+    onPromoteClick: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     val (sexGlyph, sexColor) = when (chick.gender) {
@@ -419,15 +478,53 @@ private fun ChickNurseryCard(
             Spacer(Modifier.width(8.dp))
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                StatusPill(chick.status, toneForStatus(chick.status))
-                Icon(
-                    Icons.Rounded.ArrowOutward,
-                    contentDescription = "Open Chick Details",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (chick.adultBirdId.isNotBlank()) {
+                        StatusPill("In Birds", toneForStatus("available"))
+                    } else {
+                        StatusPill(chick.status, toneForStatus(chick.status))
+                    }
+                    Icon(
+                        Icons.Rounded.ArrowOutward,
+                        contentDescription = "Open Chick Details",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                if (canPromote) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .clickable(onClick = onPromoteClick)
+                            .testTag("chick_move_to_birds_${chick.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Upgrade,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Move to Birds",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
         }
     }
