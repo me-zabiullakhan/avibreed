@@ -261,6 +261,7 @@ data class Bird(
     val speciesName: String = "",
     val variety: String = "",
     val mutation: String = "",
+    val splitFor: String = "",
     val gender: String = "Unknown",
     val birthDate: String = "",
     val estimatedAgeMonths: Long = 0L,
@@ -271,6 +272,11 @@ data class Bird(
     val sellingPrice: Double = 0.0,
     val photoPaths: List<String> = emptyList(),
     val photoTimeline: List<Map<String, String>> = emptyList(),
+    val dnaReportLabel: String = "",
+    val dnaReportPath: String = "",
+    val documentPaths: List<String> = emptyList(),
+    val publicCode: String = "",
+    val publicPageEnabled: Boolean = false,
     val fatherId: String = "",
     val motherId: String = "",
     val fatherName: String = "",
@@ -305,7 +311,8 @@ data class Bird(
         put("speciesId", speciesId)
         put("speciesName", speciesName.trim().take(80))
         if (variety.isNotBlank()) put("variety", variety.trim().take(80))
-        if (mutation.isNotBlank()) put("mutation", mutation.trim().take(80))
+        if (mutation.isNotBlank()) put("mutation", mutation.trim().take(160))
+        if (splitFor.isNotBlank()) put("splitFor", splitFor.trim().take(160))
         put("gender", gender.takeIf { it in listOf("Male", "Female", "Unknown") } ?: "Unknown")
         if (birthDate.isNotBlank()) put("birthDate", birthDate.take(32))
         put("estimatedAgeMonths", estimatedAgeMonths.coerceIn(0L, 1200L))
@@ -316,6 +323,11 @@ data class Bird(
         put("sellingPrice", sellingPrice.coerceAtLeast(0.0))
         put("photoPaths", photoPaths.take(20))
         put("photoTimeline", photoTimeline.take(50))
+        if (dnaReportLabel.isNotBlank()) put("dnaReportLabel", dnaReportLabel.trim().take(80))
+        if (dnaReportPath.isNotBlank()) put("dnaReportPath", dnaReportPath.take(300))
+        if (documentPaths.isNotEmpty()) put("documentPaths", documentPaths.take(20))
+        if (publicCode.isNotBlank()) put("publicCode", publicCode.trim().take(32))
+        put("publicPageEnabled", publicPageEnabled)
         if (fatherId.isNotBlank()) put("fatherId", fatherId.take(128))
         if (motherId.isNotBlank()) put("motherId", motherId.take(128))
         if (fatherName.isNotBlank()) put("fatherName", fatherName.trim().take(80))
@@ -326,7 +338,7 @@ data class Bird(
         if (cageLabel.isNotBlank()) put("cageLabel", cageLabel.take(80))
         if (breedingStatus.isNotBlank()) put("breedingStatus", breedingStatus.take(60))
         put("availabilityStatus", availabilityStatus.takeIf {
-            it in listOf("Available", "Reserved", "Paired", "Sold", "Deceased", "Retired")
+            it in listOf("Available", "Reserved", "Paired", "Sold", "Deceased", "Retired", "Gifted", "Lost", "Others")
         } ?: "Available")
         put("transferHistory", transferHistory.take(100))
         put("customFields", customFields.entries.take(20).associate { it.key.take(40) to it.value.take(200) })

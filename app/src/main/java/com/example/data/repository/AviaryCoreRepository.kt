@@ -470,18 +470,7 @@ class AviaryCoreRepository(
                         "themeMode" to validTheme,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                    try {
-                        userRef.update(minimal).await()
-                    } catch (e: FirebaseFirestoreException) {
-                        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                            val repaired = buildUserProfileRepairUpdates(snap, user)
-                            repaired["themeMode"] = validTheme
-                            repaired["updatedAt"] = FieldValue.serverTimestamp()
-                            userRef.update(repaired).await()
-                        } else {
-                            throw e
-                        }
-                    }
+                    applyResilientUserUpdate(userRef, snap, user, minimal)
                 }
             }
             Result.success(Unit)
@@ -633,6 +622,94 @@ class AviaryCoreRepository(
         return updates
     }
 
+    private fun buildSanitizedFullUserProfileMap(
+        snap: DocumentSnapshot,
+        user: FirebaseUser,
+        overrides: Map<String, Any>,
+    ): Map<String, Any> {
+        val uid = user.uid
+        val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+        val rawName = (snap.get("displayName") as? String)?.trim().orEmpty()
+        val resolvedName = rawName.ifBlank {
+            user.displayName?.trim()?.takeIf { it.isNotBlank() }
+                ?: user.email?.substringBefore("@")?.takeIf { it.isNotBlank() }
+                ?: user.phoneNumber?.takeIf { it.isNotBlank() }
+                ?: "Aviary Keeper"
+        }.take(80)
+        val rawWidgets = (snap.get("dashboardWidgets") as? List<*>)
+            ?.filterIsInstance<String>()
+            ?.take(20)
+            ?.takeIf { it.isNotEmpty() }
+            ?: UserProfile.DEFAULT_WIDGETS
+        val existingCreatedAt = snap.getTimestamp("createdAt")
+        val map = linkedMapOf<String, Any>(
+            "userId" to uid,
+            "displayName" to resolvedName,
+            "email" to ((snap.get("email") as? String)?.trim().takeIf { !it.isNullOrBlank() } ?: user.email.orEmpty().trim()).take(120),
+            "photoUrl" to ((snap.get("photoUrl") as? String) ?: user.photoUrl?.toString().orEmpty()).take(900),
+            "activeAviaryId" to (snap.get("activeAviaryId") as? String).orEmpty().take(128),
+            "preferredCurrency" to ((snap.get("preferredCurrency") as? String)?.trim()?.takeIf { it.isNotBlank() } ?: "USD").take(8),
+            "useMetricUnits" to ((snap.get("useMetricUnits") as? Boolean) ?: true),
+            "dashboardWidgets" to rawWidgets,
+            "notificationsEnabled" to ((snap.get("notificationsEnabled") as? Boolean) ?: true),
+            "themeMode" to ((snap.get("themeMode") as? String)?.takeIf { it in listOf("White", "Black", "Sunset", "Auto") } ?: "White"),
+            "phoneNumber" to (snap.get("phoneNumber") as? String).orEmpty().take(40),
+            "bio" to (snap.get("bio") as? String).orEmpty().take(300),
+            "memberSince" to ((snap.get("memberSince") as? String)?.takeIf { it.isNotBlank() } ?: monthYear).take(32),
+            "preferredLanguage" to ((snap.get("preferredLanguage") as? String)?.takeIf { it.isNotBlank() } ?: "English").take(32),
+            "emailVerified" to ((snap.get("emailVerified") as? Boolean) ?: user.isEmailVerified),
+            "experienceMode" to ((snap.get("experienceMode") as? String)?.takeIf { it in listOf("Simple", "Advanced") } ?: "Advanced"),
+            "modeSelected" to ((snap.get("modeSelected") as? Boolean) ?: true),
+            "createdAt" to (existingCreatedAt ?: FieldValue.serverTimestamp()),
+            "updatedAt" to FieldValue.serverTimestamp(),
+        )
+        overrides.forEach { (k, v) -> map[k] = v }
+        return map
+    }
+
+    private suspend fun applyResilientUserUpdate(
+        userRef: DocumentReference,
+        snap: DocumentSnapshot,
+        user: FirebaseUser,
+        desiredUpdates: Map<String, Any>,
+    ) {
+        val minimal = desiredUpdates.toMutableMap().apply {
+            put("updatedAt", FieldValue.serverTimestamp())
+        }
+        try {
+            userRef.update(minimal).await()
+        } catch (firstErr: FirebaseFirestoreException) {
+            if (firstErr.code != FirebaseFirestoreException.Code.PERMISSION_DENIED &&
+                firstErr.code != FirebaseFirestoreException.Code.UNAUTHENTICATED
+            ) {
+                throw firstErr
+            }
+            runCatching { user.getIdToken(true).await() }
+            val freshSnap = runCatching { userRef.getServerFirst() }.getOrDefault(snap)
+            if (!freshSnap.exists()) {
+                val base = buildDefaultUserProfile(user = user, modeSelected = true).toCreateMap().toMutableMap()
+                desiredUpdates.forEach { (k, v) -> base[k] = v }
+                base["createdAt"] = FieldValue.serverTimestamp()
+                base["updatedAt"] = FieldValue.serverTimestamp()
+                userRef.set(base).await()
+                return
+            }
+            val repaired = buildUserProfileRepairUpdates(freshSnap, user)
+            desiredUpdates.forEach { (k, v) -> repaired[k] = v }
+            repaired["updatedAt"] = FieldValue.serverTimestamp()
+            try {
+                userRef.update(repaired).await()
+            } catch (secondErr: FirebaseFirestoreException) {
+                if (secondErr.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    val sanitized = buildSanitizedFullUserProfileMap(freshSnap, user, desiredUpdates)
+                    userRef.set(sanitized).await()
+                } else {
+                    throw secondErr
+                }
+            }
+        }
+    }
+
     suspend fun updateExperienceMode(mode: String): Result<Unit> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
         val uid = user.uid
@@ -661,25 +738,12 @@ class AviaryCoreRepository(
                     )
                     userRef.set(profile.toCreateMap()).await()
                 } else {
-                    val updates = buildUserProfileRepairUpdates(snap, user)
-                    updates["experienceMode"] = normalized
-                    updates["modeSelected"] = true
-                    updates["updatedAt"] = FieldValue.serverTimestamp()
-                    try {
-                        userRef.update(updates).await()
-                    } catch (e: FirebaseFirestoreException) {
-                        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                            userRef.update(
-                                mapOf(
-                                    "experienceMode" to normalized,
-                                    "modeSelected" to true,
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            ).await()
-                        } else {
-                            throw e
-                        }
-                    }
+                    val minimal = mapOf(
+                        "experienceMode" to normalized,
+                        "modeSelected" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    applyResilientUserUpdate(userRef, snap, user, minimal)
                 }
             }
             Result.success(Unit)
@@ -716,14 +780,15 @@ class AviaryCoreRepository(
                     )
                     userRef.set(profile.toCreateMap()).await()
                 } else {
-                    val updates = buildUserProfileRepairUpdates(snap, user)
-                    updates["displayName"] = displayName.trim().take(80)
-                    updates["phoneNumber"] = phoneNumber.trim().take(40)
-                    updates["bio"] = bio.trim().take(300)
-                    updates["photoUrl"] = photoUrl.trim().take(900)
-                    updates["preferredLanguage"] = preferredLanguage.ifBlank { "English" }.take(32)
-                    updates["updatedAt"] = FieldValue.serverTimestamp()
-                    userRef.update(updates).await()
+                    val details = mapOf(
+                        "displayName" to displayName.trim().take(80),
+                        "phoneNumber" to phoneNumber.trim().take(40),
+                        "bio" to bio.trim().take(300),
+                        "photoUrl" to photoUrl.trim().take(900),
+                        "preferredLanguage" to preferredLanguage.ifBlank { "English" }.take(32),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    applyResilientUserUpdate(userRef, snap, user, details)
                 }
             }
             Result.success(Unit)
@@ -1562,7 +1627,8 @@ class AviaryCoreRepository(
                     "speciesId" to bird.speciesId,
                     "speciesName" to bird.speciesName.trim().take(80),
                     "variety" to bird.variety.trim().take(80),
-                    "mutation" to bird.mutation.trim().take(80),
+                    "mutation" to bird.mutation.trim().take(160),
+                    "splitFor" to bird.splitFor.trim().take(160),
                     "gender" to bird.gender,
                     "birthDate" to bird.birthDate.take(32),
                     "estimatedAgeMonths" to bird.estimatedAgeMonths.coerceIn(0L, 1200L),
@@ -1573,6 +1639,11 @@ class AviaryCoreRepository(
                     "sellingPrice" to bird.sellingPrice.coerceAtLeast(0.0),
                     "photoPaths" to bird.photoPaths.take(20),
                     "photoTimeline" to bird.photoTimeline.take(50),
+                    "dnaReportLabel" to bird.dnaReportLabel.trim().take(80),
+                    "dnaReportPath" to bird.dnaReportPath.take(300),
+                    "documentPaths" to bird.documentPaths.take(20),
+                    "publicCode" to bird.publicCode.trim().take(32),
+                    "publicPageEnabled" to bird.publicPageEnabled,
                     "fatherId" to bird.fatherId.take(128),
                     "motherId" to bird.motherId.take(128),
                     "fatherName" to bird.fatherName.trim().take(80),

@@ -185,6 +185,17 @@ object CredentialAuthManager {
     private fun activeProjectId(): String =
         runCatching { Firebase.auth.app.options.projectId }.getOrNull().orEmpty().ifBlank { "default" }
 
+    private fun isOperationNotAllowed(e: Throwable): Boolean {
+        if (e is FirebaseAuthException && e.errorCode == "ERROR_OPERATION_NOT_ALLOWED") return true
+        val msg = e.localizedMessage.orEmpty()
+        return msg.contains("operation is not allowed", ignoreCase = true) ||
+            msg.contains("sign-in provider is disabled", ignoreCase = true) ||
+            msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true)
+    }
+
+    private fun operationNotAllowedMessage(): String =
+        "Email/Password sign-in is not enabled on Firebase project '${activeProjectId()}'. Enable 'Email/Password' in Firebase Console > Authentication > Sign-in method, or tap Continue with Google below."
+
     suspend fun signInWithEmail(email: String, pass: String): AuthResult = withContext(Dispatchers.IO) {
         try {
             val cleanEmail = email.trim()
@@ -194,8 +205,7 @@ object CredentialAuthManager {
         } catch (e: FirebaseAuthException) {
             Log.w("CredentialAuthManager", "signInWithEmail failed [${e.errorCode}] project=${activeProjectId()}: ${e.localizedMessage}")
             val msg = when (e.errorCode) {
-                "ERROR_OPERATION_NOT_ALLOWED" ->
-                    "Email/Password sign-in is disabled on Firebase project '${activeProjectId()}'. Enable 'Email/Password' under Firebase Console > Authentication > Sign-in method for this project, or tap Continue with Google."
+                "ERROR_OPERATION_NOT_ALLOWED" -> operationNotAllowedMessage()
                 "ERROR_INVALID_CREDENTIAL", "ERROR_WRONG_PASSWORD" ->
                     "Incorrect email or password. If you previously signed in with Google, tap 'Continue with Google' below or use 'Forgot Password?' to create an email password."
                 "ERROR_USER_NOT_FOUND" ->
@@ -206,12 +216,16 @@ object CredentialAuthManager {
                     "This account has been disabled."
                 "ERROR_TOO_MANY_REQUESTS" ->
                     "Too many failed login attempts. Please wait a moment or reset your password."
-                else -> "${e.localizedMessage ?: "Sign-in failed."} (${e.errorCode})"
+                else -> if (isOperationNotAllowed(e)) operationNotAllowedMessage()
+                else "${e.localizedMessage ?: "Sign-in failed."} (${e.errorCode})"
             }
             AuthResult.Error(msg)
         } catch (e: Exception) {
             Log.w("CredentialAuthManager", "signInWithEmail error: ${e.localizedMessage}", e)
-            AuthResult.Error(e.localizedMessage ?: "Sign-in failed.")
+            AuthResult.Error(
+                if (isOperationNotAllowed(e)) operationNotAllowedMessage()
+                else e.localizedMessage ?: "Sign-in failed."
+            )
         }
     }
 
@@ -235,20 +249,23 @@ object CredentialAuthManager {
         } catch (e: FirebaseAuthException) {
             Log.w("CredentialAuthManager", "signUpWithEmail failed [${e.errorCode}] project=${activeProjectId()}: ${e.localizedMessage}")
             val msg = when (e.errorCode) {
-                "ERROR_OPERATION_NOT_ALLOWED" ->
-                    "Email/Password provider is not enabled on Firebase project '${activeProjectId()}'. Enable 'Email/Password' in Firebase Console > Authentication > Sign-in method for this project, or continue with Google."
+                "ERROR_OPERATION_NOT_ALLOWED" -> operationNotAllowedMessage()
                 "ERROR_EMAIL_ALREADY_IN_USE" ->
                     "An account with this email already exists. Switch to Sign In, tap 'Forgot Password?' if you previously joined via Google, or use Continue with Google."
                 "ERROR_WEAK_PASSWORD" ->
                     "Password is too weak. Please use at least 6 characters."
                 "ERROR_INVALID_EMAIL" ->
                     "Invalid email address format."
-                else -> "${e.localizedMessage ?: "Sign-up failed."} (${e.errorCode})"
+                else -> if (isOperationNotAllowed(e)) operationNotAllowedMessage()
+                else "${e.localizedMessage ?: "Sign-up failed."} (${e.errorCode})"
             }
             AuthResult.Error(msg)
         } catch (e: Exception) {
             Log.w("CredentialAuthManager", "signUpWithEmail error: ${e.localizedMessage}", e)
-            AuthResult.Error(e.localizedMessage ?: "Sign-up failed.")
+            AuthResult.Error(
+                if (isOperationNotAllowed(e)) operationNotAllowedMessage()
+                else e.localizedMessage ?: "Sign-up failed."
+            )
         }
     }
 
@@ -279,7 +296,10 @@ object CredentialAuthManager {
                         }
                         StaffAuthResult.Error(msg)
                     } catch (e: Exception) {
-                        StaffAuthResult.Error(e.localizedMessage ?: "Staff sign-in failed.")
+                        StaffAuthResult.Error(
+                            if (isOperationNotAllowed(e)) "Email/Password sign-in is disabled in Firebase Console. Tap 'Verify & Sign In with Google (Staff)' below."
+                            else e.localizedMessage ?: "Staff sign-in failed."
+                        )
                     }
                 }
                 "ERROR_OPERATION_NOT_ALLOWED" ->
@@ -291,10 +311,16 @@ object CredentialAuthManager {
                 "ERROR_TOO_MANY_REQUESTS" ->
                     StaffAuthResult.Error("Too many attempts. Wait a moment or sign in with Google below.")
                 else ->
-                    StaffAuthResult.Error(signInErr.localizedMessage ?: "Staff sign-in failed.")
+                    StaffAuthResult.Error(
+                        if (isOperationNotAllowed(signInErr)) "Email/Password sign-in is disabled in Firebase Console. Tap 'Verify & Sign In with Google (Staff)' below."
+                        else signInErr.localizedMessage ?: "Staff sign-in failed."
+                    )
             }
         } catch (e: Exception) {
-            StaffAuthResult.Error(e.localizedMessage ?: "Staff sign-in failed.")
+            StaffAuthResult.Error(
+                if (isOperationNotAllowed(e)) "Email/Password sign-in is disabled in Firebase Console. Tap 'Verify & Sign In with Google (Staff)' below."
+                else e.localizedMessage ?: "Staff sign-in failed."
+            )
         }
     }
 
@@ -563,12 +589,44 @@ fun AuthScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = activeError,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
-                            )
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = activeError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                if (selectedTab != 2 && (
+                                        activeError.contains("not enabled", ignoreCase = true) ||
+                                            activeError.contains("disabled", ignoreCase = true) ||
+                                            activeError.contains("Continue with Google", ignoreCase = true)
+                                        )
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            localError = null
+                                            val enteredPhone = if (selectedTab == 0) signInPhone else signUpPhone
+                                            onGoogleSignIn(formatFullPhoneNumber(selectedCountry, enteredPhone))
+                                        },
+                                        enabled = !isLoading,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("error_banner_google_sign_in_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AccountCircle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(s.continueWithGoogle, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(12.dp))
                     }
