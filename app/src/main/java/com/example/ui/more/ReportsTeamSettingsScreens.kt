@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.Aviary
 import com.example.data.model.StaffInvite
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.AvibreedTopBar
 import com.example.ui.components.CreateStaffCredentialDialog
@@ -81,6 +83,7 @@ import com.example.ui.components.ResetStaffPasswordDialog
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.util.ReportExporter
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -164,90 +167,99 @@ fun ReportsScreen(
         }
     }
 
-    Scaffold(
-        topBar = { AvibreedTopBar("14 Aviary Reports", "PDF, CSV & Excel (.xls) exports", onBack = onBack) }
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item {
-                    Card(
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Date Filter Range", style = MaterialTheme.typography.titleSmall)
-                            DatePickerField(
-                                label = "Start Date",
-                                value = startDate,
-                                onDateSelected = { startDate = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                testTag = "reports_start_date"
-                            )
-                            DatePickerField(
-                                label = "End Date",
-                                value = endDate,
-                                onDateSelected = { endDate = it },
-                                modifier = Modifier.fillMaxWidth(),
-                                testTag = "reports_end_date"
-                            )
-                            if (data.aviaries.size > 1) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Consolidated Multi-Aviary Report")
-                                    Switch(checked = consolidatedMode, onCheckedChange = { consolidatedMode = it })
+    val ext = LocalAviBreedColors.current
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = { AvibreedTopBar("14 Aviary Reports", "PDF, CSV & Excel (.xls) exports", onBack = onBack) }
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Date Filter Range", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                DatePickerField(
+                                    label = "Start Date",
+                                    value = startDate,
+                                    onDateSelected = { startDate = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    testTag = "reports_start_date"
+                                )
+                                DatePickerField(
+                                    label = "End Date",
+                                    value = endDate,
+                                    onDateSelected = { endDate = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    testTag = "reports_end_date"
+                                )
+                                if (data.aviaries.size > 1) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Consolidated Multi-Aviary Report")
+                                        Switch(checked = consolidatedMode, onCheckedChange = { consolidatedMode = it })
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                items(reports) { rep ->
-                    Card(
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(rep.title, style = MaterialTheme.typography.titleSmall)
-                                StatusPill("${rep.rows.size} rows", PillTone.PRIMARY)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        ReportExporter.exportTablePdf(
-                                            context = context,
-                                            fileName = "${rep.title}.pdf",
-                                            title = "${data.activeAviary?.name ?: "AVIBREED"} — ${rep.title}",
-                                            subtitle = "Range: $startDate to $endDate",
-                                            headers = rep.headers,
-                                            rows = rep.rows
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("PDF")
+                    items(reports) { rep ->
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(rep.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    StatusPill("${rep.rows.size} rows", PillTone.PRIMARY)
                                 }
-                                OutlinedButton(
-                                    onClick = { ReportExporter.exportCsv(context, "${rep.title}.csv", rep.headers, rep.rows) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("CSV")
-                                }
-                                OutlinedButton(
-                                    onClick = { ReportExporter.exportExcelXml(context, "${rep.title}.xls", rep.title, rep.headers, rep.rows) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.TableChart, contentDescription = null)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Excel")
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        onClick = {
+                                            ReportExporter.exportTablePdf(
+                                                context = context,
+                                                fileName = "${rep.title}.pdf",
+                                                title = "${data.activeAviary?.name ?: "AVIBREED"} — ${rep.title}",
+                                                subtitle = "Range: $startDate to $endDate",
+                                                headers = rep.headers,
+                                                rows = rep.rows
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("PDF")
+                                    }
+                                    OutlinedButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        onClick = { ReportExporter.exportCsv(context, "${rep.title}.csv", rep.headers, rep.rows) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("CSV")
+                                    }
+                                    OutlinedButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        onClick = { ReportExporter.exportExcelXml(context, "${rep.title}.xls", rep.title, rep.headers, rep.rows) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Rounded.TableChart, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Excel")
+                                    }
                                 }
                             }
                         }
@@ -297,242 +309,260 @@ fun TeamAndAviaryScreen(
     var inviteForPasswordReset by remember { mutableStateOf<StaffInvite?>(null) }
     val aviary = data.activeAviary
 
-    Scaffold(
-        topBar = { AvibreedTopBar("Team & Multi-Aviary", "${data.aviaries.size} aviaries • ${data.members.size} members", onBack = onBack) }
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (data.myPendingStaffInvites.isNotEmpty()) {
-                    item {
-                        SectionHeader("Pending Staff Invites For You (${data.myPendingStaffInvites.size})")
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            data.myPendingStaffInvites.forEach { inv ->
-                                Card(
-                                    shape = MaterialTheme.shapes.medium,
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val ext = LocalAviBreedColors.current
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = { AvibreedTopBar("Team & Multi-Aviary", "${data.aviaries.size} aviaries • ${data.members.size} members", onBack = onBack) }
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (data.myPendingStaffInvites.isNotEmpty()) {
+                        item {
+                            SectionHeader("Pending Staff Invites For You (${data.myPendingStaffInvites.size})")
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                data.myPendingStaffInvites.forEach { inv ->
+                                    Card(
+                                        shape = RoundedCornerShape(20.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(inv.aviaryName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                "Role: ${inv.role} • Code: ${inv.aviaryCode}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Button(onClick = {
-                                            preloadedJoinInvite = inv
-                                            showJoinStaff = true
-                                        }) {
-                                            Text("Join")
+                                        Row(
+                                            modifier = Modifier.padding(16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(inv.aviaryName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    "Role: ${inv.role} • Code: ${inv.aviaryCode}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Button(
+                                                shape = RoundedCornerShape(14.dp),
+                                                onClick = {
+                                                    preloadedJoinInvite = inv
+                                                    showJoinStaff = true
+                                                }
+                                            ) {
+                                                Text("Join")
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                item {
-                    val clipboard = LocalClipboardManager.current
-                    SectionHeader("My Aviaries", actionLabel = "+ New Aviary", onAction = { showCreateAviary = true })
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        data.aviaries.forEach { av ->
-                            val isActive = av.id == aviary?.id
-                            Card(
-                                shape = MaterialTheme.shapes.medium,
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surface
-                                ),
-                                border = BorderStroke(1.dp, if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
+                    item {
+                        val clipboard = LocalClipboardManager.current
+                        SectionHeader("My Aviaries", actionLabel = "+ New Aviary", onAction = { showCreateAviary = true })
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            data.aviaries.forEach { av ->
+                                val isActive = av.id == aviary?.id
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (isActive) ext.secondarySurface else MaterialTheme.colorScheme.surface
+                                    ),
+                                    border = BorderStroke(if (isActive) 1.2.dp else 0.75.dp, if (isActive) MaterialTheme.colorScheme.primary else ext.divider),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PhotoThumbnail(av.logoPath, av.name, size = 46.dp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(av.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text("${av.address.ifBlank { "No address" }} • ${av.currencyCode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            if (av.aviaryCode.isNotBlank()) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        "Code: ${av.aviaryCode}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                    IconButton(
+                                                        onClick = { clipboard.setText(AnnotatedString(av.aviaryCode)) },
+                                                        modifier = Modifier.size(28.dp)
+                                                    ) {
+                                                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Aviary Code", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (isActive) {
+                                            OutlinedButton(shape = RoundedCornerShape(14.dp), onClick = { showEditAviary = true }) { Text("Edit") }
+                                        } else {
+                                            Button(shape = RoundedCornerShape(14.dp), onClick = { onSwitchAviary(av.id) }) { Text("Switch") }
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                shape = RoundedCornerShape(16.dp),
+                                onClick = {
+                                    preloadedJoinInvite = null
+                                    showJoinStaff = true
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("team_join_staff_button")
                             ) {
-                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    PhotoThumbnail(av.logoPath, av.name, size = 46.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(av.name, style = MaterialTheme.typography.titleSmall)
-                                        Text("${av.address.ifBlank { "No address" }} • ${av.currencyCode}", style = MaterialTheme.typography.bodySmall)
-                                        if (av.aviaryCode.isNotBlank()) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    "Code: ${av.aviaryCode}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                                IconButton(
-                                                    onClick = { clipboard.setText(AnnotatedString(av.aviaryCode)) },
-                                                    modifier = Modifier.size(28.dp)
+                                Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Join Another Aviary as Staff (Email & Password)")
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionHeader(
+                            "Team Roles & Access (${data.members.size})",
+                            actionLabel = if (data.canManageTeam) "+ Staff" else null,
+                            onAction = if (data.canManageTeam) ({ showAddMember = true }) else null
+                        )
+                        if (data.canManageTeam && data.members.size > 1) {
+                            OutlinedButton(
+                                shape = RoundedCornerShape(14.dp),
+                                onClick = onSyncTeamAccess,
+                                modifier = Modifier.fillMaxWidth().testTag("sync_team_access_button")
+                            ) {
+                                Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sync Team Access Across Records")
+                            }
+                        }
+                    }
+                    items(data.members, key = { "member_${it.id}" }) { m ->
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(m.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    StatusPill(m.role, PillTone.PRIMARY)
+                                }
+                                Text(m.email.ifBlank { m.userId }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    "Perms: Birds=${m.canManageBirds}, Breeding=${m.canManageBreeding}, Health=${m.canManageHealth}, Finance=${m.canManageFinance}, Team=${m.canManageTeam}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (data.canManageTeam || data.staffInvites.isNotEmpty()) {
+                        item {
+                            SectionHeader(
+                                "Staff Email Credentials & Invites (${data.staffInvites.size})",
+                                actionLabel = if (data.canManageTeam) "+ Create Staff" else null,
+                                onAction = if (data.canManageTeam) ({ showAddMember = true }) else null
+                            )
+                        }
+                        if (data.staffInvites.isEmpty()) {
+                            item {
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(0.75.dp, ext.divider),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.GroupAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            "No staff email accounts yet. Tap + Create Staff to set an email & password for your staff.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            items(data.staffInvites, key = { "invite_${it.id}" }) { inv ->
+                                val statusTone = when (inv.status) {
+                                    "Active" -> PillTone.SUCCESS
+                                    "Revoked" -> PillTone.ALERT
+                                    else -> PillTone.WARNING
+                                }
+                                Card(
+                                    shape = RoundedCornerShape(20.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(0.75.dp, ext.divider),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(inv.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                StatusPill(inv.role, PillTone.PRIMARY)
+                                                StatusPill(inv.status, statusTone)
+                                            }
+                                        }
+                                        Text(
+                                            "${inv.email} • Aviary Code: ${inv.aviaryCode}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (data.canManageTeam && inv.status != "Revoked") {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                OutlinedButton(
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    onClick = { inviteForPasswordReset = inv },
+                                                    modifier = Modifier.testTag("reset_password_${inv.id}")
                                                 ) {
-                                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy Aviary Code", modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text("Reset Password")
+                                                }
+                                                TextButton(
+                                                    onClick = { onRevokeStaffInvite(inv) },
+                                                    modifier = Modifier.testTag("revoke_invite_${inv.id}")
+                                                ) {
+                                                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = ext.alert)
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text("Remove", color = ext.alert)
                                                 }
                                             }
                                         }
                                     }
-                                    if (isActive) {
-                                        OutlinedButton(onClick = { showEditAviary = true }) { Text("Edit") }
-                                    } else {
-                                        Button(onClick = { onSwitchAviary(av.id) }) { Text("Switch") }
-                                    }
                                 }
                             }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                preloadedJoinInvite = null
-                                showJoinStaff = true
-                            },
-                            modifier = Modifier.fillMaxWidth().testTag("team_join_staff_button")
+                    }
+
+                    item { SectionHeader("Immutable Activity Logs (${data.activityLogs.size})") }
+                    items(data.activityLogs.take(30), key = { it.id }) { log ->
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = ext.secondarySurface.copy(alpha = 0.72f)),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Join Another Aviary as Staff (Email & Password)")
-                        }
-                    }
-                }
-
-                item {
-                    SectionHeader(
-                        "Team Roles & Access (${data.members.size})",
-                        actionLabel = if (data.canManageTeam) "+ Staff" else null,
-                        onAction = if (data.canManageTeam) ({ showAddMember = true }) else null
-                    )
-                    if (data.canManageTeam && data.members.size > 1) {
-                        OutlinedButton(
-                            onClick = onSyncTeamAccess,
-                            modifier = Modifier.fillMaxWidth().testTag("sync_team_access_button")
-                        ) {
-                            Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Sync Team Access Across Records")
-                        }
-                    }
-                }
-                items(data.members, key = { "member_${it.id}" }) { m ->
-                    Card(
-                        shape = MaterialTheme.shapes.medium,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(m.displayName, style = MaterialTheme.typography.titleSmall)
-                                StatusPill(m.role, PillTone.PRIMARY)
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text("${log.action} ${log.entityType} • ${log.actorName}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                Text(log.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(m.email.ifBlank { m.userId }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                "Perms: Birds=${m.canManageBirds}, Breeding=${m.canManageBreeding}, Health=${m.canManageHealth}, Finance=${m.canManageFinance}, Team=${m.canManageTeam}",
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-                    }
-                }
-
-                if (data.canManageTeam || data.staffInvites.isNotEmpty()) {
-                    item {
-                        SectionHeader(
-                            "Staff Email Credentials & Invites (${data.staffInvites.size})",
-                            actionLabel = if (data.canManageTeam) "+ Create Staff" else null,
-                            onAction = if (data.canManageTeam) ({ showAddMember = true }) else null
-                        )
-                    }
-                    if (data.staffInvites.isEmpty()) {
-                        item {
-                            Card(
-                                shape = MaterialTheme.shapes.medium,
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(Icons.Rounded.GroupAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    Text(
-                                        "No staff email accounts yet. Tap + Create Staff to set an email & password for your staff.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        items(data.staffInvites, key = { "invite_${it.id}" }) { inv ->
-                            val statusTone = when (inv.status) {
-                                "Active" -> PillTone.SUCCESS
-                                "Revoked" -> PillTone.ALERT
-                                else -> PillTone.WARNING
-                            }
-                            Card(
-                                shape = MaterialTheme.shapes.medium,
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(inv.displayName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            StatusPill(inv.role, PillTone.PRIMARY)
-                                            StatusPill(inv.status, statusTone)
-                                        }
-                                    }
-                                    Text(
-                                        "${inv.email} • Aviary Code: ${inv.aviaryCode}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (data.canManageTeam && inv.status != "Revoked") {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedButton(
-                                                onClick = { inviteForPasswordReset = inv },
-                                                modifier = Modifier.testTag("reset_password_${inv.id}")
-                                            ) {
-                                                Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                                Text("Reset Password")
-                                            }
-                                            TextButton(
-                                                onClick = { onRevokeStaffInvite(inv) },
-                                                modifier = Modifier.testTag("revoke_invite_${inv.id}")
-                                            ) {
-                                                Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error)
-                                                Spacer(Modifier.width(4.dp))
-                                                Text("Remove", color = MaterialTheme.colorScheme.error)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item { SectionHeader("Immutable Activity Logs (${data.activityLogs.size})") }
-                items(data.activityLogs.take(30), key = { it.id }) { log ->
-                    Card(
-                        shape = MaterialTheme.shapes.small,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text("${log.action} ${log.entityType} • ${log.actorName}", style = MaterialTheme.typography.labelMedium)
-                            Text(log.summary, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -640,75 +670,79 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(
-        topBar = { AvibreedTopBar("Settings & Backup", data.userProfile?.email, onBack = onBack) }
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    val themeChoices = listOf(
-                        Triple("White", "White (Day)", "Crisp daylight canvas"),
-                        Triple("Black", "Black (Night)", "True AMOLED dark mode"),
-                        Triple("Sunset", "Sunset (Evening)", "Warm dusk palette"),
-                        Triple("Auto", "Auto Schedule", "Day · Sunset · Night")
-                    )
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Appearance & Theme", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Auto switches cleanly across Day (06–17 White), Evening (17–20 Sunset), and Night (20–06 Black).",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                themeChoices.chunked(2).forEach { pair ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        pair.forEach { (modeKey, label, desc) ->
-                                            val selected = currentThemeMode == modeKey
-                                            val icon = when (modeKey) {
-                                                "White" -> Icons.Rounded.LightMode
-                                                "Black" -> Icons.Rounded.DarkMode
-                                                "Sunset" -> Icons.Rounded.WbTwilight
-                                                else -> Icons.Rounded.AutoAwesome
-                                            }
-                                            Card(
-                                                shape = RoundedCornerShape(14.dp),
-                                                colors = CardDefaults.cardColors(
-                                                    containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                                ),
-                                                border = BorderStroke(
-                                                    width = if (selected) 1.5.dp else 1.dp,
-                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                                ),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .clickable { onSelectThemeMode(modeKey) }
-                                                    .testTag("theme_option_${modeKey.lowercase()}")
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(12.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+    val ext = LocalAviBreedColors.current
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = { AvibreedTopBar("Settings & Backup", data.userProfile?.email, onBack = onBack) }
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        val themeChoices = listOf(
+                            Triple("White", "White (Day)", "Crisp daylight canvas"),
+                            Triple("Black", "Black (Night)", "True dark violet mode"),
+                            Triple("Sunset", "Sunset (Evening)", "Warm dusk palette"),
+                            Triple("Auto", "Auto Schedule", "Day · Sunset · Night")
+                        )
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Appearance & Theme", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Auto switches cleanly across Day (06–17 White), Evening (17–20 Sunset), and Night (20–06 Black).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    themeChoices.chunked(2).forEach { pair ->
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            pair.forEach { (modeKey, label, desc) ->
+                                                val selected = currentThemeMode == modeKey
+                                                val icon = when (modeKey) {
+                                                    "White" -> Icons.Rounded.LightMode
+                                                    "Black" -> Icons.Rounded.DarkMode
+                                                    "Sunset" -> Icons.Rounded.WbTwilight
+                                                    else -> Icons.Rounded.AutoAwesome
+                                                }
+                                                Card(
+                                                    shape = RoundedCornerShape(16.dp),
+                                                    colors = CardDefaults.cardColors(
+                                                        containerColor = if (selected) ext.secondarySurface else MaterialTheme.colorScheme.surface
+                                                    ),
+                                                    border = BorderStroke(
+                                                        width = if (selected) 1.5.dp else 0.75.dp,
+                                                        color = if (selected) MaterialTheme.colorScheme.primary else ext.divider
+                                                    ),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clickable { onSelectThemeMode(modeKey) }
+                                                        .testTag("theme_option_${modeKey.lowercase()}")
                                                 ) {
-                                                    Icon(
-                                                        imageVector = icon,
-                                                        contentDescription = label,
-                                                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                    Column {
-                                                        Text(label, style = MaterialTheme.typography.labelLarge)
-                                                        Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Row(
+                                                        modifier = Modifier.padding(12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = icon,
+                                                            contentDescription = label,
+                                                            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                        Column {
+                                                            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                            Text(desc, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        }
                                                     }
                                                 }
                                             }
@@ -718,90 +752,96 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
 
-                item {
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Currency & Measurement Units", style = MaterialTheme.typography.titleMedium)
-                            DropdownSelector(
-                                "Preferred Currency",
-                                currency,
-                                listOf("USD", "EUR", "GBP", "INR", "AUD", "CAD", "AED", "ZAR", "JPY"),
-                                onSelect = { currency = it }
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                Column {
-                                    Text("Metric Units (g, °C, cm)", style = MaterialTheme.typography.bodyMedium)
-                                    Text("Switch off for Imperial (oz, °F)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Currency & Measurement Units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                DropdownSelector(
+                                    "Preferred Currency",
+                                    currency,
+                                    listOf("USD", "EUR", "GBP", "INR", "AUD", "CAD", "AED", "ZAR", "JPY"),
+                                    onSelect = { currency = it }
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                    Column {
+                                        Text("Metric Units (g, °C, cm)", style = MaterialTheme.typography.bodyMedium)
+                                        Text("Switch off for Imperial (oz, °F)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    Switch(checked = useMetric, onCheckedChange = { useMetric = it })
                                 }
-                                Switch(checked = useMetric, onCheckedChange = { useMetric = it })
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                                Text("Local Aviary Reminders", style = MaterialTheme.typography.bodyMedium)
-                                Switch(checked = notifEnabled, onCheckedChange = { notifEnabled = it })
-                            }
-                            Button(
-                                onClick = { onUpdatePreferences(currency, useMetric, notifEnabled) },
-                                modifier = Modifier.fillMaxWidth().testTag("save_preferences_button")
-                            ) {
-                                Text("Save Preferences")
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Aviary Backup & Restore", style = MaterialTheme.typography.titleMedium)
-                            Text("Export all aviary collections to JSON or restore into your active aviary.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(
-                                    onClick = {
-                                        onExportBackup { json ->
-                                            pendingBackupJson = json
-                                            saveFileLauncher.launch("avibreed_backup_${BreedingAnalytics.todayIso()}.json")
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f).testTag("export_backup_btn")
-                                ) {
-                                    Icon(Icons.Rounded.Backup, contentDescription = null)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Backup JSON")
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Local Aviary Reminders", style = MaterialTheme.typography.bodyMedium)
+                                    Switch(checked = notifEnabled, onCheckedChange = { notifEnabled = it })
                                 }
-                                OutlinedButton(
-                                    onClick = { openFileLauncher.launch(arrayOf("application/json", "*/*")) },
-                                    modifier = Modifier.weight(1f).testTag("restore_backup_btn")
+                                Button(
+                                    shape = RoundedCornerShape(14.dp),
+                                    onClick = { onUpdatePreferences(currency, useMetric, notifEnabled) },
+                                    modifier = Modifier.fillMaxWidth().testTag("save_preferences_button")
                                 ) {
-                                    Icon(Icons.Rounded.Restore, contentDescription = null)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Restore JSON")
+                                    Text("Save Preferences")
                                 }
                             }
                         }
                     }
-                }
 
-                item {
-                    Button(
-                        onClick = onSignOut,
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth().testTag("sign_out_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Sign Out")
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Aviary Backup & Restore", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text("Export all aviary collections to JSON or restore into your active aviary.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        onClick = {
+                                            onExportBackup { json ->
+                                                pendingBackupJson = json
+                                                saveFileLauncher.launch("avibreed_backup_${BreedingAnalytics.todayIso()}.json")
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f).testTag("export_backup_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.Backup, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Backup JSON")
+                                    }
+                                    OutlinedButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        onClick = { openFileLauncher.launch(arrayOf("application/json", "*/*")) },
+                                        modifier = Modifier.weight(1f).testTag("restore_backup_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.Restore, contentDescription = null)
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Restore JSON")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Button(
+                            shape = RoundedCornerShape(16.dp),
+                            onClick = onSignOut,
+                            colors = ButtonDefaults.buttonColors(containerColor = ext.alert),
+                            modifier = Modifier.fillMaxWidth().testTag("sign_out_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Sign Out")
+                        }
                     }
                 }
             }

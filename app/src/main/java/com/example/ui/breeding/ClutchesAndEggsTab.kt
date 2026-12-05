@@ -55,13 +55,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AmberGold
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
-import com.example.ui.theme.HeroVioletMid
-import com.example.ui.theme.LocalResolvedVisualTheme
-import com.example.ui.theme.ResolvedVisualTheme
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -79,7 +73,7 @@ fun ClutchesAndEggsTab(
 
     val m = data.metrics
 
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -96,7 +90,7 @@ fun ClutchesAndEggsTab(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Brush.linearGradient(listOf(HeroIndigoStart, HeroVioletMid, HeroPlumEnd)))
+                        .background(Brush.linearGradient(ext.heroGradientColors))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -166,17 +160,16 @@ fun ClutchesAndEggsTab(
                 val fPct = BreedingAnalytics.fertilityRatePct(clutchEggs)
                 val hPct = BreedingAnalytics.hatchabilityRatePct(clutchEggs)
                 Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isDark) MaterialTheme.colorScheme.surface else Color(0xFFF6FEF9)
-                    ),
-                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(0.75.dp, ext.divider),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("${clutch.clutchCode} • ${pair?.pairCode ?: clutch.speciesName}", style = MaterialTheme.typography.titleMedium)
+                                Text("${clutch.clutchCode} • ${pair?.pairCode ?: clutch.speciesName}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text("Started: ${clutch.layingStartDate} • Mode: ${clutch.incubationMode} • Fertility ${"%.0f".format(fPct)}% / Hatch ${"%.0f".format(hPct)}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             StatusPill(clutch.status, toneForStatus(clutch.status))
@@ -185,6 +178,7 @@ fun ClutchesAndEggsTab(
                         if (data.canManageBreeding) {
                             OutlinedButton(
                                 onClick = { addEggForClutch = clutch },
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth().testTag("add_egg_${clutch.id}")
                             ) {
                                 Icon(Icons.Rounded.Egg, contentDescription = null)
@@ -198,11 +192,12 @@ fun ClutchesAndEggsTab(
                             val daysSince = BreedingAnalytics.daysBetween(egg.layingDate, today)
                             val daysRem = BreedingAnalytics.daysBetween(today, egg.expectedHatchDate)
                             Card(
-                                shape = MaterialTheme.shapes.medium,
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = ext.secondarySurface),
+                                border = BorderStroke(0.75.dp, ext.divider),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         PhotoThumbnail(egg.candlingPhotoPath.ifBlank { egg.photoPath }, "Egg ${egg.eggNumber}", size = 44.dp)
                                         Column(modifier = Modifier.weight(1f)) {

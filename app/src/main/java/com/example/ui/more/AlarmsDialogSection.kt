@@ -56,6 +56,7 @@ import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.FormDialog
 import com.example.ui.components.avibreedFieldColors
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.util.AlarmScheduler
 import com.example.util.NotificationHelper
 
@@ -78,6 +79,7 @@ fun AlarmsManagerDialog(
     onDeleteAlarm: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val ext = LocalAviBreedColors.current
     var editingAlarm by remember { mutableStateOf<AviaryAlarm?>(null) }
     var showCreateAlarm by remember { mutableStateOf(false) }
 
@@ -120,8 +122,9 @@ fun AlarmsManagerDialog(
             ) {
                 if (!AlarmScheduler.canScheduleExactAlarms(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(12.dp),
+                        color = ext.secondarySurface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(0.75.dp, ext.divider),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -136,7 +139,7 @@ fun AlarmsManagerDialog(
                         Text(
                             "Tap to allow Exact Alarms in Android Settings for down-to-the-minute feeding & incubation reminders.",
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(12.dp)
                         )
                     }
                 }
@@ -158,9 +161,10 @@ fun AlarmsManagerDialog(
                                 .joinToString(" · ")
                         }
                         Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { editingAlarm = alarm }

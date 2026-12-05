@@ -24,14 +24,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AviaryTask
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.AvibreedTopBar
 import com.example.ui.components.DatePickerField
@@ -65,6 +68,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.util.NotificationHelper
 import com.example.viewmodel.AviaryWorkspaceData
 import java.util.Calendar
@@ -119,7 +123,11 @@ fun CalendarScreen(
         }.sortedWith(compareBy<AviaryTask> { it.completed }.thenBy { it.dueDate })
     }
 
+    val ext = LocalAviBreedColors.current
+
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             AvibreedTopBar(
                 title = "Calendar & Tasks",
@@ -140,7 +148,11 @@ fun CalendarScreen(
                         },
                         modifier = Modifier.testTag("trigger_notification_button")
                     ) {
-                        Icon(Icons.Rounded.NotificationsActive, contentDescription = "Send Reminder Notification")
+                        Icon(
+                            Icons.Rounded.NotificationsActive,
+                            contentDescription = "Send Reminder Notification",
+                            tint = Color.White
+                        )
                     }
                 }
             )
@@ -149,6 +161,9 @@ fun CalendarScreen(
             if (!data.isReadOnlyViewer) {
                 FloatingActionButton(
                     onClick = { showCreateTask = true },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.testTag("add_task_fab")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add Task")
@@ -165,12 +180,13 @@ fun CalendarScreen(
                 // Monthly Strip / Grid
                 item {
                     Card(
-                        shape = MaterialTheme.shapes.large,
+                        shape = RoundedCornerShape(22.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(0.75.dp, ext.divider),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("Month Overview ($monthPrefix)", style = MaterialTheme.typography.titleSmall)
                                 if (selectedDayIso.isNotBlank()) {
@@ -188,13 +204,17 @@ fun CalendarScreen(
                                     val isSelected = selectedDayIso == iso
                                     val isToday = iso == BreedingAnalytics.todayIso()
                                     Card(
-                                        shape = MaterialTheme.shapes.small,
+                                        shape = RoundedCornerShape(12.dp),
                                         colors = CardDefaults.cardColors(
                                             containerColor = when {
                                                 isSelected -> MaterialTheme.colorScheme.primary
-                                                isToday -> MaterialTheme.colorScheme.primaryContainer
-                                                else -> MaterialTheme.colorScheme.surfaceVariant
+                                                isToday -> ext.secondarySurface
+                                                else -> MaterialTheme.colorScheme.surface
                                             }
+                                        ),
+                                        border = BorderStroke(
+                                            0.75.dp,
+                                            if (isSelected) MaterialTheme.colorScheme.primary else ext.divider
                                         ),
                                         modifier = Modifier.clickable {
                                             selectedDayIso = if (isSelected) "" else iso
@@ -207,6 +227,7 @@ fun CalendarScreen(
                                             Text(
                                                 text = day.toString(),
                                                 style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
                                                 color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                                             )
                                             Box(
@@ -215,8 +236,8 @@ fun CalendarScreen(
                                                     .clip(CircleShape)
                                                     .background(
                                                         if (hasEvents) {
-                                                            if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.tertiary
-                                                        } else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0f)
+                                                            if (isSelected) MaterialTheme.colorScheme.onPrimary else ext.accent
+                                                        } else Color.Transparent
                                                     )
                                             )
                                         }
@@ -231,10 +252,26 @@ fun CalendarScreen(
                 item {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf("All", "Urgent", "High", "Medium", "Low").forEach { p ->
-                            FilterChip(selected = priorityFilter == p, onClick = { priorityFilter = p }, label = { Text(p) })
+                            val isSelected = priorityFilter == p
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { priorityFilter = p },
+                                label = { Text(p, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = ext.divider
+                                )
+                            )
                         }
                         FilterChip(
                             selected = showNotifications,
@@ -242,7 +279,23 @@ fun CalendarScreen(
                                 if (onOpenNotifications != null) onOpenNotifications()
                                 else showNotifications = !showNotifications
                             },
-                            label = { Text("Notifications (${data.notifications.count { !it.read }} unread)") }
+                            label = {
+                                Text(
+                                    "Notifications (${data.notifications.count { !it.read }} unread)",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = showNotifications,
+                                borderColor = ext.divider
+                            )
                         )
                     }
                 }
@@ -251,12 +304,13 @@ fun CalendarScreen(
                     item { SectionHeader("Notification History") }
                     items(data.notifications, key = { "n_${it.id}" }) { n ->
                         Card(
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth().clickable { onMarkNotificationRead(n.id) }
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(n.title, style = MaterialTheme.typography.titleSmall, fontWeight = if (!n.read) FontWeight.Bold else FontWeight.Normal)
                                     Text(n.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -275,14 +329,15 @@ fun CalendarScreen(
                 } else {
                     items(filteredAuto, key = { it.id }) { m ->
                         Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = ext.secondarySurface),
+                            border = BorderStroke(0.75.dp, ext.divider),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(m.title, style = MaterialTheme.typography.titleSmall)
-                                    Text("${m.dueDate} • ${m.category} • ${m.subtitle}", style = MaterialTheme.typography.bodySmall)
+                                    Text(m.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("${m.dueDate} • ${m.category} • ${m.subtitle}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 StatusPill(m.priority, toneForStatus(m.priority))
                             }
@@ -304,12 +359,13 @@ fun CalendarScreen(
                     items(filteredTasks, key = { it.id }) { task ->
                         val assignee = data.members.firstOrNull { it.userId == task.assignedToUid }?.displayName
                         Card(
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(
                                     checked = task.completed,
                                     onCheckedChange = { checked ->
@@ -320,6 +376,7 @@ fun CalendarScreen(
                                     Text(
                                         text = task.title,
                                         style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
                                         textDecoration = if (task.completed) TextDecoration.LineThrough else null
                                     )
                                     Text(
@@ -335,6 +392,7 @@ fun CalendarScreen(
                 }
             }
         }
+    }
     }
 
     if (showCreateTask) {

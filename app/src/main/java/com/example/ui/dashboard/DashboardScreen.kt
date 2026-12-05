@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.UserProfile
 import com.example.domain.BreedingAnalytics
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.ChartPalette
 import com.example.ui.components.ChartSlice
 import com.example.ui.components.InteractiveBarChartCard
@@ -63,10 +65,7 @@ import com.example.ui.components.PillTone
 import com.example.ui.components.SearchFilterBar
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.AmberGold
-import com.example.ui.theme.CanopyGreen
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.ForestAccent
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.TerracottaAlert
 import com.example.viewmodel.AviaryWorkspaceData
 import java.util.Calendar
@@ -102,15 +101,17 @@ fun DashboardScreen(
     var showWidgetCustomizer by remember { mutableStateOf(false) }
     var showConsolidated by remember { mutableStateOf(false) }
 
+    val ext = LocalAviBreedColors.current
     val enabledWidgets = data.userProfile?.dashboardWidgets ?: UserProfile.DEFAULT_WIDGETS
     val currentThemeMode = data.userProfile?.themeMode ?: "White"
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+            contentAlignment = Alignment.TopCenter
+        ) {
         LazyColumn(
             modifier = Modifier
                 .widthIn(max = 820.dp)
@@ -163,39 +164,50 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(0.8.dp, ext.divider),
+                        shadowElevation = 2.dp,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .height(52.dp)
                             .clickable { showGlobalSearch = true }
                             .testTag("global_search_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 14.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Search, contentDescription = "Global Search", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                Icons.Rounded.Search,
+                                contentDescription = "Global Search",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 s.searchPlaceholder,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                        shape = RoundedCornerShape(18.dp),
+                        color = ext.secondarySurface,
+                        border = BorderStroke(0.8.dp, ext.divider),
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(52.dp)
                             .clickable { showWidgetCustomizer = true }
                             .testTag("customize_widgets_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.DashboardCustomize, contentDescription = "Customize Dashboard", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Rounded.DashboardCustomize,
+                                contentDescription = "Customize Dashboard",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
                         }
                     }
                 }
@@ -289,7 +301,7 @@ fun DashboardScreen(
                                 value = BreedingAnalytics.formatCurrency(metrics.monthlyIncome, currency),
                                 subtitle = "Exp: ${BreedingAnalytics.formatCurrency(metrics.monthlyExpenses, currency)}",
                                 icon = Icons.Rounded.AccountBalanceWallet,
-                                accentColor = EmeraldSuccess,
+                                accentColor = ext.accent,
                                 onClick = onOpenFinance,
                                 modifier = Modifier.weight(1f)
                             )
@@ -298,7 +310,7 @@ fun DashboardScreen(
                                 value = "${metrics.adultBirds} / ${metrics.juvenileBirds}",
                                 subtitle = "${metrics.totalChicks} nursery chicks",
                                 icon = Icons.Rounded.ChildCare,
-                                accentColor = CanopyGreen,
+                                accentColor = MaterialTheme.colorScheme.primary,
                                 onClick = onOpenBirds,
                                 modifier = Modifier.weight(1f)
                             )
@@ -309,7 +321,7 @@ fun DashboardScreen(
                                 value = metrics.availableForSale.toString(),
                                 subtitle = "${metrics.reservedBirds} reserved",
                                 icon = Icons.Rounded.Storefront,
-                                accentColor = ForestAccent,
+                                accentColor = MaterialTheme.colorScheme.secondary,
                                 onClick = onOpenCustomers,
                                 modifier = Modifier.weight(1f)
                             )
@@ -318,7 +330,7 @@ fun DashboardScreen(
                                 value = metrics.birdsRequiringAttention.toString(),
                                 subtitle = "${metrics.quarantinedCount} quarantined • ${metrics.lowStockItems.size} low feed",
                                 icon = Icons.Rounded.Warning,
-                                accentColor = if (metrics.birdsRequiringAttention > 0) TerracottaAlert else EmeraldSuccess,
+                                accentColor = if (metrics.birdsRequiringAttention > 0) ext.alert else ext.success,
                                 onClick = onOpenHealth,
                                 modifier = Modifier.weight(1f)
                             )
@@ -332,9 +344,9 @@ fun DashboardScreen(
             ) {
                 item {
                     Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)),
-                        border = BorderStroke(1.dp, TerracottaAlert.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = ext.alertContainer.copy(alpha = 0.72f)),
+                        border = BorderStroke(0.8.dp, ext.alert.copy(alpha = 0.3f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -396,10 +408,10 @@ fun DashboardScreen(
                             title = "Egg Fertility & Chick Survival",
                             subtitle = "Fertility ${"%.1f".format(metrics.fertilityRatePct)}% • Survival ${"%.1f".format(metrics.chickSurvivalRatePct)}%",
                             slices = listOf(
-                                ChartSlice("Hatched", metrics.hatchedEggs.toFloat(), EmeraldSuccess),
-                                ChartSlice("Fertile/Incub.", (metrics.fertileEggs - metrics.hatchedEggs).coerceAtLeast(0).toFloat(), CanopyGreen),
-                                ChartSlice("Infertile", metrics.infertileEggs.toFloat(), AmberGold),
-                                ChartSlice("Failed", metrics.failedEggs.toFloat(), TerracottaAlert)
+                                ChartSlice("Hatched", metrics.hatchedEggs.toFloat(), ext.success),
+                                ChartSlice("Fertile/Incub.", (metrics.fertileEggs - metrics.hatchedEggs).coerceAtLeast(0).toFloat(), MaterialTheme.colorScheme.secondary),
+                                ChartSlice("Infertile", metrics.infertileEggs.toFloat(), MaterialTheme.colorScheme.primary),
+                                ChartSlice("Failed", metrics.failedEggs.toFloat(), ext.alert)
                             )
                         )
                     }
@@ -416,10 +428,10 @@ fun DashboardScreen(
                             labels = metrics.monthlySeries.map { it.label },
                             seriesAName = "Income",
                             seriesA = metrics.monthlySeries.map { it.income.toFloat() },
-                            seriesAColor = EmeraldSuccess,
+                            seriesAColor = ext.success,
                             seriesBName = "Expenses",
                             seriesB = metrics.monthlySeries.map { it.expenses.toFloat() },
-                            seriesBColor = ForestAccent,
+                            seriesBColor = MaterialTheme.colorScheme.primary,
                             valueFormatter = { BreedingAnalytics.formatCurrency(it.toDouble(), currency) }
                         )
                         InteractiveBarChartCard(
@@ -441,6 +453,7 @@ fun DashboardScreen(
                 }
             }
         }
+    }
     }
 
     if (showGlobalSearch) {
@@ -503,13 +516,14 @@ fun DashboardScreen(
 @Composable
 private fun ConsolidatedSummaryCard(data: AviaryWorkspaceData) {
     val c = data.consolidated
+    val ext = LocalAviBreedColors.current
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+        border = BorderStroke(0.75.dp, ext.divider),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("All Aviaries Consolidated (${c.aviaryCount})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             Text(
                 "${c.totalBirds} Birds • ${c.totalPairs} Active Pairs • ${c.totalEggs} Eggs • ${c.totalChicks} Chicks",
@@ -517,9 +531,9 @@ private fun ConsolidatedSummaryCard(data: AviaryWorkspaceData) {
                 fontWeight = FontWeight.Medium
             )
             c.perAviaryRows.forEach { row ->
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.small) {
+                Surface(color = ext.secondarySurface, shape = RoundedCornerShape(14.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column {
@@ -527,8 +541,8 @@ private fun ConsolidatedSummaryCard(data: AviaryWorkspaceData) {
                             Text("${row.birdCount} birds • ${row.activePairs} pairs", style = MaterialTheme.typography.bodySmall)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("+${BreedingAnalytics.formatCurrency(row.totalIncome, row.currencyCode)}", color = EmeraldSuccess, style = MaterialTheme.typography.labelMedium)
-                            Text("-${BreedingAnalytics.formatCurrency(row.totalExpenses, row.currencyCode)}", color = TerracottaAlert, style = MaterialTheme.typography.labelSmall)
+                            Text("+${BreedingAnalytics.formatCurrency(row.totalIncome, row.currencyCode)}", color = ext.success, style = MaterialTheme.typography.labelMedium)
+                            Text("-${BreedingAnalytics.formatCurrency(row.totalExpenses, row.currencyCode)}", color = ext.alert, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

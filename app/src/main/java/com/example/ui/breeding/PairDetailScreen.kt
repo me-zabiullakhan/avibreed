@@ -78,6 +78,7 @@ import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.data.model.LedgerEntry
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.DropdownSelector
@@ -93,12 +94,10 @@ import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
-import com.example.ui.theme.LocalResolvedVisualTheme
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
-import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.SkyMaleBlue
+import com.example.ui.theme.isDarkTheme
 import com.example.util.ReportExporter
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -127,7 +126,8 @@ fun PairDetailScreen(
         if (pair != null) data.eggs.filter { it.pairId == pair.id }.sortedBy { it.eggNumber } else emptyList()
     }
     val context = LocalContext.current
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
+    val isDark = isDarkTheme()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedSeason by remember { mutableStateOf("2026") }
@@ -147,7 +147,9 @@ fun PairDetailScreen(
     var hatchingEgg by remember { mutableStateOf<Egg?>(null) }
     var ledgerDialogType by remember { mutableStateOf<String?>(null) } // "Income" or "Expense"
 
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             MinimalScreenHeader(
                 title = "Pair Details",
@@ -212,7 +214,7 @@ fun PairDetailScreen(
         }
 
         val cardShape = RoundedCornerShape(20.dp)
-        val outlineBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        val outlineBorder = BorderStroke(0.75.dp, ext.divider)
 
         Column(
             modifier = Modifier
@@ -223,8 +225,8 @@ fun PairDetailScreen(
             // Segmented Overview | Breeding toggle
             Surface(
                 shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.55f else 0.7f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                color = Color.White.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
                 modifier = Modifier
                     .widthIn(max = 680.dp)
                     .fillMaxWidth()
@@ -252,8 +254,8 @@ fun PairDetailScreen(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (active) MaterialTheme.colorScheme.primary else Color.White
                                 )
                             }
                         }
@@ -275,8 +277,15 @@ fun PairDetailScreen(
                     ) {
                         // HERO SECTION (Portraits + Title + Status + Summary Strip)
                         item {
+                            Card(
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = outlineBorder,
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Row(
@@ -331,7 +340,7 @@ fun PairDetailScreen(
                                         modifier = Modifier
                                             .size(38.dp)
                                             .clip(CircleShape)
-                                            .background(Brush.linearGradient(listOf(HeroIndigoStart, HeroPlumEnd))),
+                                            .background(Brush.linearGradient(ext.heroGradientColors)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -421,10 +430,10 @@ fun PairDetailScreen(
 
                                 Spacer(Modifier.height(14.dp))
 
-                                // 3-Column Metrics Card: Box | Season | Incubation
-                                Card(
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                // 3-Column Metrics Strip: Box | Season | Incubation
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = ext.secondarySurface,
                                     border = outlineBorder,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -441,13 +450,13 @@ fun PairDetailScreen(
                                                 .weight(1f)
                                                 .clickable(enabled = data.canManageBreeding) { showEditPair = true }
                                         )
-                                        Box(Modifier.width(1.dp).height(28.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                        Box(Modifier.width(1.dp).height(28.dp).background(ext.divider))
                                         PairSummaryColumn(
                                             label = "Season",
                                             value = seasonText,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        Box(Modifier.width(1.dp).height(28.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                                        Box(Modifier.width(1.dp).height(28.dp).background(ext.divider))
                                         PairSummaryColumn(
                                             label = if (data.canManageBreeding) "Incubation ✎" else "Incubation",
                                             value = "$incubationDays days",
@@ -457,6 +466,7 @@ fun PairDetailScreen(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
 
@@ -660,7 +670,7 @@ fun PairDetailScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                                .background(ext.secondarySurface)
                                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
@@ -668,13 +678,13 @@ fun PairDetailScreen(
                                                 "In: ${BreedingAnalytics.formatCurrency(totalIn, data.currencyCode)}",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
-                                                color = EmeraldSuccess
+                                                color = ext.success
                                             )
                                             Text(
                                                 "Out: ${BreedingAnalytics.formatCurrency(totalOut, data.currencyCode)}",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFE11D48)
+                                                color = ext.alert
                                             )
                                         }
                                         pairLedgerLines.forEachIndexed { idx, (entry, isInc) ->
@@ -695,11 +705,11 @@ fun PairDetailScreen(
                                                     text = (if (isInc) "+" else "-") + BreedingAnalytics.formatCurrency(entry.amount, data.currencyCode),
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (isInc) EmeraldSuccess else Color(0xFFE11D48)
+                                                    color = if (isInc) ext.success else ext.alert
                                                 )
                                             }
                                             if (idx < pairLedgerLines.lastIndex) {
-                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                                                HorizontalDivider(color = ext.divider)
                                             }
                                         }
                                     }
@@ -711,11 +721,11 @@ fun PairDetailScreen(
                                         ) {
                                             Surface(
                                                 shape = RoundedCornerShape(14.dp),
-                                                color = if (isDark) Color(0xFF0E3326) else Color(0xFFE8F7F0),
-                                                border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.25f)),
+                                                color = ext.successContainer,
+                                                border = BorderStroke(1.dp, ext.success.copy(alpha = 0.25f)),
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .defaultMinSize(minHeight = 46.dp)
+                                                    .defaultMinSize(minHeight = 48.dp)
                                                     .clickable { ledgerDialogType = "Income" }
                                                     .testTag("pair_log_money_in_btn")
                                             ) {
@@ -724,18 +734,18 @@ fun PairDetailScreen(
                                                     horizontalArrangement = Arrangement.Center,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = EmeraldSuccess, modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = ext.success, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(5.dp))
-                                                    Text("Log money in", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = EmeraldSuccess, maxLines = 1)
+                                                    Text("Log money in", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = ext.success, maxLines = 1)
                                                 }
                                             }
                                             Surface(
                                                 shape = RoundedCornerShape(14.dp),
-                                                color = if (isDark) Color(0xFF42151D) else Color(0xFFFDECEC),
-                                                border = BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = 0.25f)),
+                                                color = ext.alertContainer,
+                                                border = BorderStroke(1.dp, ext.alert.copy(alpha = 0.25f)),
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .defaultMinSize(minHeight = 46.dp)
+                                                    .defaultMinSize(minHeight = 48.dp)
                                                     .clickable { ledgerDialogType = "Expense" }
                                                     .testTag("pair_log_money_out_btn")
                                             ) {
@@ -744,9 +754,9 @@ fun PairDetailScreen(
                                                     horizontalArrangement = Arrangement.Center,
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = Color(0xFFE11D48), modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = ext.alert, modifier = Modifier.size(16.dp))
                                                     Spacer(Modifier.width(5.dp))
-                                                    Text("Log money out", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color(0xFFE11D48), maxLines = 1)
+                                                    Text("Log money out", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = ext.alert, maxLines = 1)
                                                 }
                                             }
                                         }
@@ -764,8 +774,8 @@ fun PairDetailScreen(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.35f else 0.55f),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 50.dp)
@@ -784,8 +794,8 @@ fun PairDetailScreen(
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(16.dp),
-                                        color = if (isDark) Color(0xFF45121B) else Color(0xFFFDECEC),
-                                        border = BorderStroke(1.dp, Color(0xFFEA4335).copy(alpha = 0.25f)),
+                                        color = ext.alertContainer,
+                                        border = BorderStroke(1.dp, ext.alert.copy(alpha = 0.25f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .defaultMinSize(minHeight = 50.dp)
@@ -797,9 +807,9 @@ fun PairDetailScreen(
                                             horizontalArrangement = Arrangement.Center,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = Color(0xFFE11D48), modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = ext.alert, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Delete pair", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFFE11D48))
+                                            Text("Delete pair", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = ext.alert)
                                         }
                                     }
                                 }
@@ -834,13 +844,13 @@ fun PairDetailScreen(
                                         val isSelected = selectedSeason == yr
                                         Surface(
                                             shape = RoundedCornerShape(50),
-                                            color = if (isSelected) Color.Transparent else if (isDark) Color(0xFF1E1A2E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                                            border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                                            color = if (isSelected) Color.Transparent else ext.secondarySurface,
+                                            border = if (isSelected) null else BorderStroke(0.75.dp, ext.divider),
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(50))
                                                 .then(
                                                     if (isSelected) Modifier.background(
-                                                        Brush.horizontalGradient(listOf(Color(0xFF6366F1), Color(0xFFD946EF)))
+                                                        Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
                                                     ) else Modifier
                                                 )
                                                 .clickable { selectedSeason = yr }
@@ -862,7 +872,7 @@ fun PairDetailScreen(
                                         .height(3.dp)
                                         .clip(RoundedCornerShape(50))
                                         .background(
-                                            Brush.horizontalGradient(listOf(Color(0xFF6366F1), Color(0xFFD946EF)))
+                                            Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
                                         )
                                 )
                             }
@@ -902,11 +912,9 @@ fun PairDetailScreen(
                                 val clutchEggs = pairEggs.filter { it.clutchId == clutch.id }
                                 Card(
                                     shape = RoundedCornerShape(20.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = if (isDark) Color(0xFF141120) else MaterialTheme.colorScheme.surface
-                                    ),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.8f)),
-                                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                    border = BorderStroke(0.75.dp, ext.divider),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(
@@ -935,8 +943,8 @@ fun PairDetailScreen(
                                             if (data.canManageBreeding) {
                                                 Surface(
                                                     shape = CircleShape,
-                                                    color = if (isDark) Color(0xFF2C2245) else MaterialTheme.colorScheme.surfaceVariant,
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                                    color = ext.secondarySurface,
+                                                    border = BorderStroke(0.75.dp, ext.divider),
                                                     modifier = Modifier
                                                         .size(36.dp)
                                                         .clickable { addEggForClutch = clutch }
@@ -1073,10 +1081,9 @@ fun PairDetailScreen(
                                 item {
                                     Card(
                                         shape = RoundedCornerShape(20.dp),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = if (isDark) Color(0xFF141120) else MaterialTheme.colorScheme.surface
-                                        ),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDark) 0.35f else 0.8f)),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        border = BorderStroke(0.75.dp, ext.divider),
+                                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1096,7 +1103,7 @@ fun PairDetailScreen(
                                                         modifier = Modifier
                                                             .size(46.dp)
                                                             .clip(CircleShape)
-                                                            .background(Color.White.copy(alpha = if (isDark) 0.08f else 0.5f)),
+                                                            .background(ext.secondarySurface),
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         EggStatusGraphic(status = egg.status, size = 30.dp)
@@ -1113,7 +1120,7 @@ fun PairDetailScreen(
                                                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                                                 }
                                                 if (idx < orphanEggs.lastIndex) {
-                                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+                                                    HorizontalDivider(color = ext.divider)
                                                 }
                                             }
                                         }
@@ -1127,8 +1134,8 @@ fun PairDetailScreen(
                             item {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
-                                    color = if (isDark) Color(0xFF1B1629) else MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(0.75.dp, ext.divider),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 54.dp)
@@ -1144,7 +1151,7 @@ fun PairDetailScreen(
                                             modifier = Modifier
                                                 .size(24.dp)
                                                 .clip(RoundedCornerShape(6.dp))
-                                                .background(Color.White.copy(alpha = if (isDark) 0.12f else 0.4f)),
+                                                .background(ext.secondarySurface),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(Icons.Rounded.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(16.dp))
@@ -1201,6 +1208,7 @@ fun PairDetailScreen(
                 }
             }
         }
+    }
     }
 
     if (showEditPair && pair != null) {
@@ -1259,7 +1267,7 @@ fun PairDetailScreen(
                         onBack()
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFEA4335),
+                        containerColor = ext.alert,
                         contentColor = Color.White
                     )
                 ) {
@@ -1400,7 +1408,7 @@ fun PairDetailScreen(
                         onDeleteEgg(egg)
                         eggToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48))
+                    colors = ButtonDefaults.buttonColors(containerColor = ext.alert)
                 ) {
                     Text("Delete", color = Color.White)
                 }
@@ -1499,7 +1507,7 @@ fun PairDetailScreen(
             FormSectionCard(
                 title = if (isIncome) "Pair Income" else "Pair Expense",
                 icon = Icons.Rounded.MonetizationOn,
-                accentColor = if (isIncome) EmeraldSuccess else Color(0xFFE11D48)
+                accentColor = if (isIncome) ext.success else ext.alert
             ) {
                 OutlinedTextField(
                     value = title,
@@ -1707,10 +1715,11 @@ private fun PlaceholderIllustrationBadge(icon: androidx.compose.ui.graphics.vect
             shadowElevation = 4.dp,
             modifier = Modifier.size(44.dp)
         ) {
+            val ext = LocalAviBreedColors.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Brush.linearGradient(listOf(HeroIndigoStart, HeroPlumEnd))),
+                    .background(Brush.linearGradient(ext.heroGradientColors)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))

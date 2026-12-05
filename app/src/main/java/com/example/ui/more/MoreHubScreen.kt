@@ -1,6 +1,7 @@
 package com.example.ui.more
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -26,7 +28,6 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
@@ -39,13 +40,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedTopBar
-import com.example.ui.components.SectionHeader
+import com.example.ui.dashboard.AccentSectionHeader
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -66,139 +72,142 @@ fun MoreHubScreen(
     onOpenSettings: () -> Unit,
 ) {
     val s = LocalAppStrings.current
-    Scaffold(
-        topBar = {
-            AvibreedTopBar(
-                title = s.aviaryOperations,
-                subtitle = "${data.activeAviary?.name ?: "AVIBREED"} • ${data.currentMember?.role ?: "Owner"}"
-            )
-        }
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item { SectionHeader(s.communityAndAlerts) }
-                item {
-                    val unread = data.notifications.count { !it.read }
-                    val pendingTransfers = data.incomingTransfers.count { it.status == "Pending" }
-                    HubMenuItem(
-                        title = s.notificationsAndTransfers,
-                        subtitle = "$unread unread • $pendingTransfers incoming bird transfers • AI checklist",
-                        icon = Icons.Rounded.NotificationsActive,
-                        testTag = "hub_notifications_btn",
-                        onClick = onOpenNotifications
-                    )
-                }
-                item {
-                    val vis = data.myShowcase?.visibility ?: "Off"
-                    val itemCount = data.myShowcase?.items?.size ?: 0
-                    HubMenuItem(
-                        title = s.showcaseSharing,
-                        subtitle = "Visibility: $vis • $itemCount featured birds • Browse & Share",
-                        icon = Icons.Rounded.Public,
-                        testTag = "hub_showcase_btn",
-                        onClick = onOpenShowcase
-                    )
-                }
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                AvibreedTopBar(
+                    title = s.aviaryOperations,
+                    subtitle = "${data.activeAviary?.name ?: "AVIBREED"} • ${data.currentMember?.role ?: "Owner"}"
+                )
+            }
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item { AccentSectionHeader(s.communityAndAlerts) }
+                    item {
+                        val unread = data.notifications.count { !it.read }
+                        val pendingTransfers = data.incomingTransfers.count { it.status == "Pending" }
+                        HubMenuItem(
+                            title = s.notificationsAndTransfers,
+                            subtitle = "$unread unread • $pendingTransfers incoming bird transfers • AI checklist",
+                            icon = Icons.Rounded.NotificationsActive,
+                            testTag = "hub_notifications_btn",
+                            onClick = onOpenNotifications
+                        )
+                    }
+                    item {
+                        val vis = data.myShowcase?.visibility ?: "Off"
+                        val itemCount = data.myShowcase?.items?.size ?: 0
+                        HubMenuItem(
+                            title = s.showcaseSharing,
+                            subtitle = "Visibility: $vis • $itemCount featured birds • Browse & Share",
+                            icon = Icons.Rounded.Public,
+                            testTag = "hub_showcase_btn",
+                            onClick = onOpenShowcase
+                        )
+                    }
 
-                item { SectionHeader(s.tasksHousingHealth) }
-                item {
-                    HubMenuItem(
-                        title = s.calendarTasksAlerts,
-                        subtitle = "${data.metrics.todaysTasksCount} due today • ${data.notifications.count { !it.read }} unread alerts",
-                        icon = Icons.Rounded.CalendarMonth,
-                        testTag = "hub_calendar_btn",
-                        onClick = onOpenCalendar
-                    )
-                }
-                item {
-                    HubMenuItem(
-                        title = s.cagesHousing,
-                        subtitle = "${data.cages.size} cages • ${data.metrics.overcrowdedCages.size} overcrowded",
-                        icon = Icons.Rounded.GridView,
-                        testTag = "hub_cages_btn",
-                        onClick = onOpenCages
-                    )
-                }
-                item {
-                    HubMenuItem(
-                        title = s.feedInventory,
-                        subtitle = "${data.inventory.size} items • ${data.metrics.lowStockItems.size} low stock • ${data.suppliers.size} suppliers",
-                        icon = Icons.Rounded.Inventory2,
-                        testTag = "hub_inventory_btn",
-                        onClick = onOpenInventory
-                    )
-                }
-                item {
-                    HubMenuItem(
-                        title = s.healthQuarantine,
-                        subtitle = "${data.healthRecords.size} records • ${data.metrics.quarantinedCount} quarantined",
-                        icon = Icons.Rounded.MedicalServices,
-                        testTag = "hub_health_btn",
-                        onClick = onOpenHealth
-                    )
-                }
+                    item { AccentSectionHeader(s.tasksHousingHealth) }
+                    item {
+                        HubMenuItem(
+                            title = s.calendarTasksAlerts,
+                            subtitle = "${data.metrics.todaysTasksCount} due today • ${data.notifications.count { !it.read }} unread alerts",
+                            icon = Icons.Rounded.CalendarMonth,
+                            testTag = "hub_calendar_btn",
+                            onClick = onOpenCalendar
+                        )
+                    }
+                    item {
+                        HubMenuItem(
+                            title = s.cagesHousing,
+                            subtitle = "${data.cages.size} cages • ${data.metrics.overcrowdedCages.size} overcrowded",
+                            icon = Icons.Rounded.GridView,
+                            testTag = "hub_cages_btn",
+                            onClick = onOpenCages
+                        )
+                    }
+                    item {
+                        HubMenuItem(
+                            title = s.feedInventory,
+                            subtitle = "${data.inventory.size} items • ${data.metrics.lowStockItems.size} low stock • ${data.suppliers.size} suppliers",
+                            icon = Icons.Rounded.Inventory2,
+                            testTag = "hub_inventory_btn",
+                            onClick = onOpenInventory
+                        )
+                    }
+                    item {
+                        HubMenuItem(
+                            title = s.healthQuarantine,
+                            subtitle = "${data.healthRecords.size} records • ${data.metrics.quarantinedCount} quarantined",
+                            icon = Icons.Rounded.MedicalServices,
+                            testTag = "hub_health_btn",
+                            onClick = onOpenHealth
+                        )
+                    }
 
-                item { SectionHeader(s.salesFinanceReports) }
-                item {
-                    HubMenuItem(
-                        title = s.customersInvoices,
-                        subtitle = "${data.customers.size} customers • ${data.sales.size} sales completed",
-                        icon = Icons.Rounded.Storefront,
-                        testTag = "hub_customers_btn",
-                        onClick = onOpenCustomers
-                    )
-                }
-                item {
-                    HubMenuItem(
-                        title = s.financialLedger,
-                        subtitle = "${s.finance}: ${BreedingAnalytics.formatCurrency(data.metrics.netProfit, data.currencyCode)}",
-                        icon = Icons.Rounded.AccountBalanceWallet,
-                        testTag = "hub_finance_btn",
-                        onClick = onOpenFinance
-                    )
-                }
-                item {
-                    HubMenuItem(
-                        title = s.exportableReports,
-                        subtitle = "Date-filtered & consolidated aviary reports",
-                        icon = Icons.Rounded.Assessment,
-                        testTag = "hub_reports_btn",
-                        onClick = onOpenReports
-                    )
-                }
+                    item { AccentSectionHeader(s.salesFinanceReports) }
+                    item {
+                        HubMenuItem(
+                            title = s.customersInvoices,
+                            subtitle = "${data.customers.size} customers • ${data.sales.size} sales completed",
+                            icon = Icons.Rounded.Storefront,
+                            testTag = "hub_customers_btn",
+                            onClick = onOpenCustomers
+                        )
+                    }
+                    item {
+                        HubMenuItem(
+                            title = s.financialLedger,
+                            subtitle = "${s.finance}: ${BreedingAnalytics.formatCurrency(data.metrics.netProfit, data.currencyCode)}",
+                            icon = Icons.Rounded.AccountBalanceWallet,
+                            testTag = "hub_finance_btn",
+                            onClick = onOpenFinance
+                        )
+                    }
+                    item {
+                        HubMenuItem(
+                            title = s.exportableReports,
+                            subtitle = "Date-filtered & consolidated aviary reports",
+                            icon = Icons.Rounded.Assessment,
+                            testTag = "hub_reports_btn",
+                            onClick = onOpenReports
+                        )
+                    }
 
-                item { SectionHeader(s.catalogTeamProfile) }
-                item {
-                    HubMenuItem(
-                        title = s.speciesCatalog,
-                        subtitle = "${data.species.size} bird species (incl. Jumbo Finch)",
-                        icon = Icons.Rounded.Category,
-                        testTag = "hub_species_btn",
-                        onClick = onOpenSpecies
-                    )
-                }
-                item {
-                    HubMenuItem(
-                        title = s.teamMultiAviary,
-                        subtitle = "${data.aviaries.size} aviaries • ${data.members.size} team members",
-                        icon = Icons.Rounded.Group,
-                        testTag = "hub_team_btn",
-                        onClick = onOpenTeam
-                    )
-                }
-                item {
-                    val activeAlarms = data.alarms.count { it.enabled }
-                    HubMenuItem(
-                        title = s.profileAlarmsSettings,
-                        subtitle = "${data.currencyCode} • $activeAlarms alarms • ${data.userProfile?.themeMode ?: "White"} theme",
-                        icon = Icons.Rounded.Settings,
-                        testTag = "hub_settings_btn",
-                        onClick = onOpenSettings
-                    )
+                    item { AccentSectionHeader(s.catalogTeamProfile) }
+                    item {
+                        HubMenuItem(
+                            title = s.speciesCatalog,
+                            subtitle = "${data.species.size} bird species (incl. Jumbo Finch)",
+                            icon = Icons.Rounded.Category,
+                            testTag = "hub_species_btn",
+                            onClick = onOpenSpecies
+                        )
+                    }
+                    item {
+                        HubMenuItem(
+                            title = s.teamMultiAviary,
+                            subtitle = "${data.aviaries.size} aviaries • ${data.members.size} team members",
+                            icon = Icons.Rounded.Group,
+                            testTag = "hub_team_btn",
+                            onClick = onOpenTeam
+                        )
+                    }
+                    item {
+                        val activeAlarms = data.alarms.count { it.enabled }
+                        HubMenuItem(
+                            title = s.profileAlarmsSettings,
+                            subtitle = "${data.currencyCode} • $activeAlarms alarms • ${data.userProfile?.themeMode ?: "White"} theme",
+                            icon = Icons.Rounded.Settings,
+                            testTag = "hub_settings_btn",
+                            onClick = onOpenSettings
+                        )
+                    }
                 }
             }
         }
@@ -213,23 +222,33 @@ private fun HubMenuItem(
     testTag: String,
     onClick: () -> Unit,
 ) {
+    val ext = LocalAviBreedColors.current
     Card(
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.75.dp, ext.divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(ext.secondarySurface),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)

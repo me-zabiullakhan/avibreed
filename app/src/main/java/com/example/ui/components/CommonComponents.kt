@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -109,31 +111,50 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-import androidx.compose.material.icons.rounded.Eco
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
-import com.example.ui.theme.HeroVioletMid
-import com.example.ui.theme.SunsetHeroEnd
-import com.example.ui.theme.SunsetHeroMid
-import com.example.ui.theme.SunsetHeroStart
+import com.example.ui.theme.LocalAviBreedColors
+import com.example.ui.theme.isDarkTheme
 
 enum class PillTone { PRIMARY, SUCCESS, WARNING, ALERT, NEUTRAL }
 
 private val LocalHeaderOnGradient = staticCompositionLocalOf { false }
 
+/**
+ * Reusable screen-level vertical gradient backdrop spanning the top ~45% of the screen
+ * and fading smoothly into the active theme background with no visible seam.
+ */
+@Composable
+fun AviBreedGradientBackground(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val ext = LocalAviBreedColors.current
+    val bg = MaterialTheme.colorScheme.background
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(bg)
+    ) {
+        val gradientHeight = (maxHeight * 0.45f).coerceIn(260.dp, 460.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(gradientHeight)
+                .background(Brush.verticalGradient(ext.topGradientStops))
+        )
+        content()
+    }
+}
+
 @Composable
 private fun rememberHeaderGradient(): Brush {
-    val resolved = LocalResolvedVisualTheme.current
-    return remember(resolved) {
-        if (resolved == ResolvedVisualTheme.SUNSET) {
-            Brush.horizontalGradient(listOf(SunsetHeroStart, SunsetHeroMid, SunsetHeroEnd))
-        } else {
-            Brush.horizontalGradient(listOf(HeroIndigoStart, HeroVioletMid, HeroPlumEnd))
-        }
+    val ext = LocalAviBreedColors.current
+    return remember(ext) {
+        Brush.verticalGradient(ext.topGradientStops.take(2))
     }
 }
 
@@ -143,21 +164,22 @@ fun AvibreedTopBar(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
+    transparentOnGradient: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val headerGradient = rememberHeaderGradient()
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(headerGradient)
+            .then(if (transparentOnGradient) Modifier else Modifier.background(headerGradient))
     ) {
         TopAppBar(
             title = {
                 Column {
                     Text(
                         text = title,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -166,7 +188,7 @@ fun AvibreedTopBar(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -204,6 +226,7 @@ fun MinimalScreenHeader(
     title: String,
     onBack: (() -> Unit)? = null,
     leftAction: (@Composable () -> Unit)? = null,
+    transparentOnGradient: Boolean = true,
     rightActions: @Composable RowScope.() -> Unit = {},
 ) {
     val headerGradient = rememberHeaderGradient()
@@ -211,9 +234,9 @@ fun MinimalScreenHeader(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(headerGradient)
+                .then(if (transparentOnGradient) Modifier else Modifier.background(headerGradient))
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             CompositionLocalProvider(LocalHeaderOnGradient provides true) {
                 Row(
@@ -233,7 +256,7 @@ fun MinimalScreenHeader(
                             leftAction()
                         }
                         else -> {
-                            Spacer(Modifier.size(40.dp))
+                            Spacer(Modifier.size(44.dp))
                         }
                     }
 
@@ -256,7 +279,7 @@ fun MinimalScreenHeader(
                     }
 
                     Row(
-                        modifier = Modifier.widthIn(min = 40.dp),
+                        modifier = Modifier.widthIn(min = 44.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                         content = rightActions
@@ -275,16 +298,19 @@ fun HeaderCircleButton(
     testTag: String = "",
 ) {
     val onGradient = LocalHeaderOnGradient.current
-    val bgColor = if (onGradient) Color.White.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surface
-    val borderColor = if (onGradient) Color.White.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+    val ext = LocalAviBreedColors.current
+    val bgColor = if (onGradient) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface
+    val borderColor = if (onGradient) Color.White.copy(alpha = 0.34f) else ext.divider
     val iconTint = if (onGradient) Color.White else MaterialTheme.colorScheme.onSurface
     Surface(
         shape = CircleShape,
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (onGradient) 0.dp else 1.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier
-            .size(40.dp)
+            .minimumInteractiveComponentSize()
+            .size(44.dp)
+            .clip(CircleShape)
             .clickable(onClick = onClick)
             .then(if (testTag.isNotBlank()) Modifier.testTag(testTag) else Modifier)
     ) {
@@ -310,30 +336,31 @@ fun SearchWithTuneBar(
     tuneContentDescription: String = "Filters & Sort",
     modifier: Modifier = Modifier,
 ) {
+    val ext = LocalAviBreedColors.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 1.dp,
+            border = BorderStroke(0.8.dp, ext.divider),
+            shadowElevation = 2.dp,
             modifier = Modifier
                 .weight(1f)
-                .height(50.dp)
+                .height(52.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     Icons.Rounded.Search,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(10.dp))
@@ -359,7 +386,7 @@ fun SearchWithTuneBar(
                     )
                 }
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(36.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
                     }
                 }
@@ -367,11 +394,13 @@ fun SearchWithTuneBar(
         }
 
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = if (tuneActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            shape = RoundedCornerShape(18.dp),
+            color = if (tuneActive) MaterialTheme.colorScheme.primary else ext.secondarySurface,
+            border = BorderStroke(0.8.dp, if (tuneActive) MaterialTheme.colorScheme.primary else ext.divider),
+            shadowElevation = if (tuneActive) 2.dp else 0.dp,
             modifier = Modifier
-                .size(50.dp)
+                .size(52.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .clickable(onClick = onTuneClick)
                 .testTag("filter_tune_button")
         ) {
@@ -454,13 +483,14 @@ fun KpiMetricCard(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     onClick: (() -> Unit)? = null,
 ) {
+    val ext = LocalAviBreedColors.current
     Card(
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.75.dp, ext.divider),
         modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -477,7 +507,7 @@ fun KpiMetricCard(
                 Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(accentColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
@@ -490,18 +520,17 @@ fun KpiMetricCard(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = value,
-                fontSize = 28.sp,
-                lineHeight = 32.sp,
+                style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -516,13 +545,13 @@ fun KpiMetricCard(
 
 @Composable
 fun StatusPill(text: String, tone: PillTone = PillTone.NEUTRAL, modifier: Modifier = Modifier) {
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
     val (bg, fg) = when (tone) {
-        PillTone.PRIMARY -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        PillTone.SUCCESS -> if (isDark) Color(0xFF064E3B) to Color(0xFF6EE7B7) else EmeraldContainer to EmeraldSuccess
-        PillTone.WARNING -> if (isDark) Color(0xFF451A03) to Color(0xFFFCD34D) else AmberContainer to AmberGold
-        PillTone.ALERT -> if (isDark) Color(0xFF7F1D1D) to Color(0xFFFCA5A5) else TerracottaContainer to TerracottaAlert
-        PillTone.NEUTRAL -> if (isDark) MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant else SlateContainer to SlateNeutral
+        PillTone.PRIMARY -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        PillTone.SUCCESS -> ext.successContainer to ext.success
+        PillTone.WARNING -> ext.warningContainer to ext.warning
+        PillTone.ALERT -> ext.alertContainer to ext.alert
+        PillTone.NEUTRAL -> ext.secondarySurface to MaterialTheme.colorScheme.onSurfaceVariant
     }
     Surface(
         color = bg,
@@ -530,7 +559,7 @@ fun StatusPill(text: String, tone: PillTone = PillTone.NEUTRAL, modifier: Modifi
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -571,14 +600,20 @@ fun SectionHeader(
     ) {
         Text(
             text = title,
-            fontSize = 21.sp,
-            lineHeight = 25.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
         if (!actionLabel.isNullOrBlank() && onAction != null) {
-            TextButton(onClick = onAction) {
-                Text(actionLabel)
+            TextButton(
+                onClick = onAction,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
@@ -592,10 +627,11 @@ fun EmptyStateCard(
     onButtonClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val ext = LocalAviBreedColors.current
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.75.dp, ext.divider),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -609,21 +645,28 @@ fun EmptyStateCard(
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(120.dp)
+                    .size(116.dp)
                     .clip(CircleShape)
             )
             Spacer(Modifier.height(14.dp))
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Text(text = title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(6.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
             if (!buttonLabel.isNullOrBlank() && onButtonClick != null) {
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onButtonClick, modifier = Modifier.testTag("empty_state_action_button")) {
-                    Text(buttonLabel)
+                Button(
+                    onClick = onButtonClick,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("empty_state_action_button")
+                ) {
+                    Text(buttonLabel, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -743,11 +786,12 @@ fun SearchFilterBar(
     placeholder: String,
     modifier: Modifier = Modifier,
 ) {
+    val ext = LocalAviBreedColors.current
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text(placeholder) },
-        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
@@ -756,7 +800,15 @@ fun SearchFilterBar(
             }
         },
         singleLine = true,
-        shape = MaterialTheme.shapes.medium,
+        shape = RoundedCornerShape(18.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = ext.divider,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+        ),
         modifier = modifier
             .fillMaxWidth()
             .testTag("search_input")
@@ -766,12 +818,13 @@ fun SearchFilterBar(
 @Composable
 fun avibreedFieldColors(): TextFieldColors {
     val cs = MaterialTheme.colorScheme
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
+    val isDark = isDarkTheme()
     return OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = if (isDark) cs.surfaceVariant.copy(alpha = 0.55f) else cs.primaryContainer.copy(alpha = 0.14f),
-        unfocusedContainerColor = if (isDark) cs.surfaceVariant.copy(alpha = 0.35f) else cs.surfaceVariant.copy(alpha = 0.48f),
+        focusedContainerColor = if (isDark) ext.secondarySurface.copy(alpha = 0.72f) else ext.secondarySurface.copy(alpha = 0.55f),
+        unfocusedContainerColor = if (isDark) ext.secondarySurface.copy(alpha = 0.48f) else ext.secondarySurface.copy(alpha = 0.35f),
         focusedBorderColor = cs.primary,
-        unfocusedBorderColor = cs.outline.copy(alpha = 0.85f),
+        unfocusedBorderColor = ext.divider,
         focusedLabelColor = cs.primary,
         unfocusedLabelColor = cs.onSurfaceVariant,
         focusedTextColor = cs.onSurface,
@@ -795,16 +848,15 @@ fun FormSectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (isDark) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(20.dp),
+        color = ext.secondarySurface.copy(alpha = if (ext.isDark) 0.52f else 0.58f),
+        border = BorderStroke(0.75.dp, ext.divider),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -1008,6 +1060,7 @@ fun FormDialog(
     subtitle: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val ext = LocalAviBreedColors.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1017,15 +1070,15 @@ fun FormDialog(
                 .fillMaxWidth(0.94f)
                 .widthIn(max = 560.dp)
                 .heightIn(max = 760.dp),
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 4.dp,
-            shadowElevation = 12.dp
+            border = BorderStroke(0.75.dp, ext.divider),
+            tonalElevation = 2.dp,
+            shadowElevation = 10.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                    color = ext.secondarySurface,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -1063,7 +1116,7 @@ fun FormDialog(
                         }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = ext.divider)
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -1073,7 +1126,7 @@ fun FormDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     content = content
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(color = ext.divider)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1086,9 +1139,10 @@ fun FormDialog(
                         contentPadding = PaddingValues(vertical = 12.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .testTag("dialog_cancel_button")
                     ) {
-                        Text("Cancel", maxLines = 1, softWrap = false)
+                        Text("Cancel", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = onSave,
@@ -1097,9 +1151,10 @@ fun FormDialog(
                         contentPadding = PaddingValues(vertical = 12.dp),
                         modifier = Modifier
                             .weight(1.3f)
+                            .heightIn(min = 48.dp)
                             .testTag("dialog_save_button")
                     ) {
-                        Text(saveLabel, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                        Text(saveLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
                     }
                 }
             }

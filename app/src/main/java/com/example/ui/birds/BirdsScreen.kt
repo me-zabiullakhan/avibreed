@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Bird
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.HeaderCircleButton
 import com.example.ui.components.MinimalScreenHeader
@@ -67,6 +68,7 @@ import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.toneForStatus
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.MutedInk
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -134,15 +136,16 @@ fun BirdsScreen(
 
     val hasActiveFilter = statusFilter != "All" || genderFilter != "All" || ageFilter != "All" || speciesFilter != "All"
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxSize()
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 820.dp)
+                    .fillMaxSize()
+            ) {
             MinimalScreenHeader(
                 title = s.navBirds,
                 leftAction = if (onOpenProfile != null) {
@@ -337,6 +340,7 @@ fun BirdsScreen(
             }
         }
     }
+    }
 
     if (showCreateDialog || editingBird != null) {
         BirdFormDialog(
@@ -382,6 +386,7 @@ private fun BirdDirectoryCard(
     bird: Bird,
     onClick: () -> Unit,
 ) {
+    val ext = LocalAviBreedColors.current
     val (sexGlyph, sexColor) = when (bird.gender) {
         "Male" -> "♂" to SkyMaleBlue
         "Female" -> "♀" to PinkFemaleRose
@@ -391,7 +396,7 @@ private fun BirdDirectoryCard(
         val days = BreedingAnalytics.daysBetween(bird.birthDate, BreedingAnalytics.todayIso())
         if (days != null && days >= 0L) (days / 30L).toInt() else bird.estimatedAgeMonths.toInt()
     }
-    val subtitleLine = listOf(bird.speciesName, bird.mutation, bird.variety)
+    val mutationText = listOf(bird.mutation, bird.variety)
         .filter { it.isNotBlank() }
         .joinToString(" · ")
     val titleText = bird.name.ifBlank { bird.birdCode }
@@ -399,7 +404,7 @@ private fun BirdDirectoryCard(
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.75.dp, ext.divider),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -407,20 +412,20 @@ private fun BirdDirectoryCard(
             .testTag("bird_card_${bird.id}")
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PhotoThumbnail(
                 path = bird.photoPaths.firstOrNull().orEmpty(),
                 contentDescription = bird.displayTitle(),
-                size = 58.dp,
-                circle = true,
-                borderColor = MaterialTheme.colorScheme.primary
+                size = 68.dp,
+                circle = false,
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             )
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(14.dp))
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -428,33 +433,65 @@ private fun BirdDirectoryCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = sexGlyph,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = sexColor
-                    )
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(sexColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = sexGlyph,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = sexColor
+                        )
+                    }
                 }
-                Text(
-                    text = subtitleLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (bird.speciesName.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(ext.secondarySurface)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = bird.speciesName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (mutationText.isNotBlank()) {
+                        Text(
+                            text = mutationText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "# ${bird.ringNumber.ifBlank { "No ring" }}",
+                        text = "#${bird.ringNumber.ifBlank { "No ring" }}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text("|", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                    Text("·", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             Icons.Rounded.Schedule,
@@ -480,8 +517,8 @@ private fun BirdDirectoryCard(
                 Icon(
                     Icons.Rounded.ArrowOutward,
                     contentDescription = "Open Bird Details",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

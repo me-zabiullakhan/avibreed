@@ -19,14 +19,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,11 +44,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Species
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.AvibreedTopBar
 import com.example.ui.components.DropdownSelector
@@ -56,6 +60,7 @@ import com.example.ui.components.PillTone
 import com.example.ui.components.SearchFilterBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -86,17 +91,25 @@ fun SpeciesScreen(
         }
     }
 
+    val ext = LocalAviBreedColors.current
+
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             AvibreedTopBar(
                 title = "Bird Species & Mutations",
                 subtitle = "${birdSpecies.size} bird species (incl. Jumbo Finch)",
                 onBack = onBack,
                 actions = {
-                    TextButton(onClick = onSyncCatalog, modifier = Modifier.testTag("sync_species_catalog_button")) {
+                    TextButton(
+                        onClick = onSyncCatalog,
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                        modifier = Modifier.testTag("sync_species_catalog_button")
+                    ) {
                         Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Sync All")
+                        Text("Sync All", fontWeight = FontWeight.SemiBold)
                     }
                 }
             )
@@ -105,6 +118,9 @@ fun SpeciesScreen(
             if (data.canManageBirds) {
                 FloatingActionButton(
                     onClick = { creating = true },
+                    shape = RoundedCornerShape(18.dp),
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.testTag("add_species_fab")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Add Custom Bird Species")
@@ -116,7 +132,7 @@ fun SpeciesScreen(
             LazyColumn(
                 modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
                     SearchFilterBar(
@@ -128,21 +144,22 @@ fun SpeciesScreen(
                 items(filtered, key = { it.id }) { sp ->
                     val stats = data.metrics.speciesFinancials.firstOrNull { it.speciesId == sp.id }
                     Card(
-                        shape = MaterialTheme.shapes.medium,
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(0.75.dp, ext.divider),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { if (data.canManageBirds) editing = sp }
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(sp.name, style = MaterialTheme.typography.titleMedium)
+                                    Text(sp.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     if (sp.scientificName.isNotBlank()) {
                                         Text(sp.scientificName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -191,6 +208,7 @@ fun SpeciesScreen(
                 }
             }
         }
+    }
     }
 
     if (creating || editing != null) {

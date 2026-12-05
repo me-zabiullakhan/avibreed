@@ -65,8 +65,7 @@ import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.domain.BreedingAnalytics
-import com.example.ui.theme.LocalResolvedVisualTheme
-import com.example.ui.theme.ResolvedVisualTheme
+import com.example.ui.theme.LocalAviBreedColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -411,13 +410,13 @@ fun EggDetailsBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val statusType = EggStatusType.from(egg.status)
     val season = egg.seasonLabel.ifBlank { clutch?.seasonLabel.orEmpty().ifBlank { "2026" } }
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
     var showFosterPicker by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isDark) Color(0xFF13111E) else MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -425,7 +424,7 @@ fun EggDetailsBottomSheet(
                     .width(42.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.25f))
+                    .background(ext.divider)
             )
         }
     ) {
@@ -485,9 +484,9 @@ fun EggDetailsBottomSheet(
 
             // Status Callout Card with left accent line
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (isDark) Color(0xFF1E1A2E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(18.dp),
+                color = ext.secondarySurface,
+                border = BorderStroke(0.75.dp, ext.divider),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -510,18 +509,18 @@ fun EggDetailsBottomSheet(
 
             // Properties list card
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = if (isDark) Color(0xFF1E1A2E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(18.dp),
+                color = ext.secondarySurface,
+                border = BorderStroke(0.75.dp, ext.divider),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     PropertyRow("Egg", egg.eggNumber.ifBlank { "Egg 1" })
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    HorizontalDivider(color = ext.divider)
                     PropertyRow("Clutch", clutch?.clutchCode ?: "Clutch")
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    HorizontalDivider(color = ext.divider)
                     PropertyRow("Season", season)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    HorizontalDivider(color = ext.divider)
                     val updatedDisplay = remember(egg.layingDate) {
                         BreedingAnalytics.formatBirthDateDisplay(egg.layingDate)
                     }
@@ -565,9 +564,9 @@ fun EggDetailsBottomSheet(
                     letterSpacing = 1.sp
                 )
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isDark) Color(0xFF1E1A2E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(18.dp),
+                    color = ext.secondarySurface,
+                    border = BorderStroke(0.75.dp, ext.divider),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -601,9 +600,9 @@ fun EggDetailsBottomSheet(
             ) {
                 // Edit Egg button
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isDark) Color(0xFF2C2245) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -623,9 +622,9 @@ fun EggDetailsBottomSheet(
 
                 // Delete Egg button
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isDark) Color(0xFF38141E) else Color(0xFFFDECEC),
-                    border = BorderStroke(1.dp, Color(0xFFE11D48).copy(alpha = 0.25f)),
+                    shape = RoundedCornerShape(16.dp),
+                    color = ext.alertContainer,
+                    border = BorderStroke(1.dp, ext.alert.copy(alpha = 0.28f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
@@ -637,9 +636,9 @@ fun EggDetailsBottomSheet(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = Color(0xFFE11D48), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = ext.alert, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Delete egg", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = Color(0xFFE11D48))
+                        Text("Delete egg", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = ext.alert)
                     }
                 }
 
@@ -668,7 +667,7 @@ fun UpdateEggBottomSheet(
     onSave: (status: String, date: String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
     val season = egg?.seasonLabel?.ifBlank { clutch?.seasonLabel.orEmpty().ifBlank { defaultSeason } } ?: defaultSeason
 
     var selectedStatus by remember {
@@ -684,7 +683,7 @@ fun UpdateEggBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isDark) Color(0xFF13111E) else MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -692,7 +691,7 @@ fun UpdateEggBottomSheet(
                     .width(42.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.25f))
+                    .background(ext.divider)
             )
         }
     ) {
@@ -709,11 +708,7 @@ fun UpdateEggBottomSheet(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(Color(0xFF6366F1), Color(0xFFD946EF))
-                            )
-                        ),
+                        .background(Brush.linearGradient(ext.heroGradientColors)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -769,10 +764,10 @@ fun UpdateEggBottomSheet(
                                 val isSelected = selectedStatus == st.key
                                 Surface(
                                     shape = RoundedCornerShape(16.dp),
-                                    color = if (isDark) Color(0xFF1B182B) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else ext.secondarySurface,
                                     border = BorderStroke(
-                                        width = if (isSelected) 2.dp else 1.dp,
-                                        color = if (isSelected) Color(0xFFE11D48) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                        width = if (isSelected) 2.dp else 0.75.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else ext.divider
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
@@ -789,7 +784,7 @@ fun UpdateEggBottomSheet(
                                             text = st.label,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) Color(0xFFE11D48) else MaterialTheme.colorScheme.onSurface,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
@@ -804,9 +799,9 @@ fun UpdateEggBottomSheet(
 
             // Date picker button
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0xFF1E1A2E) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(16.dp),
+                color = ext.secondarySurface,
+                border = BorderStroke(0.75.dp, ext.divider),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { showDatePicker = true }
@@ -859,7 +854,7 @@ fun UpdateEggBottomSheet(
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF6366F1), Color(0xFFC026D3))
+                                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
                             )
                         )
                         .testTag("save_egg_changes_btn")

@@ -45,11 +45,9 @@ import com.example.ui.components.PillTone
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.LocalResolvedVisualTheme
-import com.example.ui.theme.ResolvedVisualTheme
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -71,11 +69,12 @@ fun IncubatorsTab(
             item {
                 Button(
                     onClick = { showCreateIncubator = true },
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().testTag("add_incubator_button")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Register Incubator")
+                    Text("Register Incubator", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -97,16 +96,15 @@ fun IncubatorsTab(
                 val hatchRate = BreedingAnalytics.incubatorHatchRatePct(inc.id, data.eggs)
                 val latestEnv = inc.envLogs.lastOrNull()
 
-                val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+                val ext = LocalAviBreedColors.current
                 Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isDark) MaterialTheme.colorScheme.surface else Color(0xFFFFFBF4)
-                    ),
-                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(0.75.dp, ext.divider),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("${inc.name} (${inc.incubatorCode})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)

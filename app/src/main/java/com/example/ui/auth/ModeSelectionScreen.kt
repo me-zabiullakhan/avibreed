@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,15 +55,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.StaffInvite
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.JoinAviaryAsStaffDialog
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
-import com.example.ui.theme.LocalResolvedVisualTheme
-import com.example.ui.theme.ResolvedVisualTheme
-import com.example.ui.theme.TileBlueStart
-import com.example.ui.theme.TileEmeraldStart
-
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalAviBreedColors
+import com.example.ui.theme.isDarkTheme
 
 @Composable
 fun ModeSelectionScreen(
@@ -83,12 +80,13 @@ fun ModeSelectionScreen(
     var chosenMode by remember { mutableStateOf("Advanced") }
     var showJoinStaffDialog by remember { mutableStateOf(false) }
     var selectedInvite by remember { mutableStateOf<StaffInvite?>(null) }
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val ext = LocalAviBreedColors.current
+    val isDark = isDarkTheme()
 
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .systemBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
@@ -103,10 +101,11 @@ fun ModeSelectionScreen(
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = Color.Transparent,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(listOf(HeroIndigoStart, HeroPlumEnd)))
+                    .background(Brush.linearGradient(ext.heroGradientColors))
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -114,7 +113,7 @@ fun ModeSelectionScreen(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.16f)
+                        color = Color.White.copy(alpha = 0.18f)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -144,7 +143,7 @@ fun ModeSelectionScreen(
                     Text(
                         text = s.modeSwitchHint,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.86f)
+                        color = Color.White.copy(alpha = 0.88f)
                     )
                 }
             }
@@ -158,7 +157,7 @@ fun ModeSelectionScreen(
                     Icons.Rounded.Favorite to s.breedingSub,
                     Icons.Rounded.Eco to s.chicks
                 ),
-                accentColor = TileEmeraldStart,
+                accentColor = ext.accent,
                 selected = chosenMode == "Simple",
                 isDark = isDark,
                 testTag = "mode_simple_card",
@@ -173,7 +172,7 @@ fun ModeSelectionScreen(
                     Icons.Rounded.DashboardCustomize to s.yourAviary,
                     Icons.Rounded.AutoAwesome to s.salesAndBuyersSub
                 ),
-                accentColor = TileBlueStart,
+                accentColor = MaterialTheme.colorScheme.primary,
                 selected = chosenMode == "Advanced",
                 isDark = isDark,
                 testTag = "mode_advanced_card",
@@ -183,15 +182,16 @@ fun ModeSelectionScreen(
             if (pendingStaffInvites.isNotEmpty()) {
                 pendingStaffInvites.forEach { inv ->
                     Card(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            containerColor = ext.secondarySurface
                         ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -207,10 +207,13 @@ fun ModeSelectionScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Button(onClick = {
-                                selectedInvite = inv
-                                showJoinStaffDialog = true
-                            }) {
+                            Button(
+                                onClick = {
+                                    selectedInvite = inv
+                                    showJoinStaffDialog = true
+                                },
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
                                 Text("Join Now")
                             }
                         }
@@ -257,6 +260,11 @@ fun ModeSelectionScreen(
                 },
                 enabled = !isSavingMode,
                 shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.primary
+                ),
+                border = BorderStroke(0.75.dp, ext.divider),
                 contentPadding = PaddingValues(vertical = 13.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -267,6 +275,7 @@ fun ModeSelectionScreen(
                 Text(s.staffJoinOwner, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
     }
 
     if (showJoinStaffDialog) {
@@ -294,18 +303,16 @@ private fun ModeOptionCard(
     testTag: String,
     onClick: () -> Unit,
 ) {
-    val containerColor = when {
-        selected && isDark -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-        selected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f)
-        else -> MaterialTheme.colorScheme.surface
-    }
+    val ext = LocalAviBreedColors.current
+    val containerColor = if (selected) ext.secondarySurface else MaterialTheme.colorScheme.surface
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(
-            width = if (selected) 2.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+            width = if (selected) 1.75.dp else 0.75.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary else ext.divider
         ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 3.dp else 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)

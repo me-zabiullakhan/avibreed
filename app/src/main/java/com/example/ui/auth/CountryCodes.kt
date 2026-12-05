@@ -1,5 +1,6 @@
 package com.example.ui.auth
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +49,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.avibreedFieldColors
+import com.example.ui.theme.LocalAviBreedColors
 import java.util.Locale
 
 data class CountryDialCode(
@@ -331,84 +334,166 @@ fun CountryPhoneNumberField(
     testTagPrefix: String,
     imeAction: ImeAction = ImeAction.Next,
 ) {
+    val ext = LocalAviBreedColors.current
     var showCountryPicker by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = AvibreedFieldShape,
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            modifier = Modifier
-                .height(56.dp)
-                .padding(top = 6.dp)
-                .clickable { showCountryPicker = true }
-                .testTag("${testTagPrefix}_country_code_btn")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = selectedCountry.flagEmoji,
-                    fontSize = 20.sp
-                )
-                Text(
-                    text = selectedCountry.dialCode,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Icon(
-                    imageVector = Icons.Rounded.ArrowDropDown,
-                    contentDescription = "Select country code",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+    var search by remember { mutableStateOf("") }
+    val filteredCountries = remember(search) {
+        val q = search.trim().lowercase(Locale.US)
+        if (q.isBlank()) WORLD_COUNTRIES
+        else WORLD_COUNTRIES.filter {
+            it.name.lowercase(Locale.US).contains(q) ||
+                it.dialCode.contains(q) ||
+                it.isoCode.lowercase(Locale.US).contains(q)
         }
-
-        OutlinedTextField(
-            value = phoneNumber,
-            onValueChange = { input ->
-                val cleaned = input.filter { it.isDigit() || it == ' ' || it == '-' }
-                if (cleaned.length <= 18) onPhoneNumberChange(cleaned)
-            },
-            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            placeholder = { Text("98765 43210") },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Phone,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Phone,
-                imeAction = imeAction
-            ),
-            shape = AvibreedFieldShape,
-            colors = avibreedFieldColors(),
-            modifier = Modifier
-                .weight(1f)
-                .testTag("${testTagPrefix}_phone_input")
-        )
     }
 
-    if (showCountryPicker) {
-        CountryPickerDialog(
-            selected = selectedCountry,
-            onSelect = {
-                onCountrySelected(it)
-                showCountryPicker = false
-            },
-            onDismiss = { showCountryPicker = false }
-        )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = AvibreedFieldShape,
+                color = if (showCountryPicker) ext.secondarySurface else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (showCountryPicker) 1.5.dp else 1.dp,
+                    color = if (showCountryPicker) MaterialTheme.colorScheme.primary else ext.divider
+                ),
+                modifier = Modifier
+                    .height(56.dp)
+                    .padding(top = 6.dp)
+                    .clickable { showCountryPicker = !showCountryPicker }
+                    .testTag("${testTagPrefix}_country_code_btn")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = selectedCountry.flagEmoji,
+                        fontSize = 20.sp
+                    )
+                    Text(
+                        text = selectedCountry.dialCode,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Icon(
+                        imageVector = if (showCountryPicker) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.ArrowDropDown,
+                        contentDescription = "Select country code",
+                        tint = if (showCountryPicker) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = phoneNumber,
+                onValueChange = { input ->
+                    val cleaned = input.filter { it.isDigit() || it == ' ' || it == '-' }
+                    if (cleaned.length <= 18) onPhoneNumberChange(cleaned)
+                },
+                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text("98765 43210") },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Phone,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Phone,
+                    imeAction = imeAction
+                ),
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("${testTagPrefix}_phone_input")
+            )
+        }
+
+        AnimatedVisibility(visible = showCountryPicker) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, ext.divider),
+                shadowElevation = 3.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        placeholder = { Text("Search country name or +code...") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (search.isNotEmpty()) {
+                                IconButton(onClick = { search = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = AvibreedFieldShape,
+                        colors = avibreedFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("country_picker_search")
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                    ) {
+                        items(filteredCountries, key = { it.isoCode + it.dialCode }) { item ->
+                            val isCurrent = item.isoCode == selectedCountry.isoCode
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onCountrySelected(item)
+                                        showCountryPicker = false
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = item.flagEmoji,
+                                    fontSize = 20.sp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = item.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = item.dialCode,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            HorizontalDivider(color = ext.divider)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

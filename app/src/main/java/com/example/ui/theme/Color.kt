@@ -2,63 +2,108 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// White (Day) Crisp Emerald Forest & Ocean Sapphire Aviary Ledger Palette (Zero Purple/Pink)
-val CanopyGreen = Color(0xFF065F46)        // Deep Forest Emerald (Primary)
-val ForestAccent = Color(0xFF0E7490)       // Deep Ocean Teal (Secondary)
-val MossGreen = Color(0xFF0D9488)          // Vibrant Jade Teal Accent
-val SoftSage = Color(0xFFD1FAE5)           // Soft Mint Emerald Container
-val SageTint = Color(0xFFE0F2FE)           // Soft Ocean Sky Tint
-val AlabasterBg = Color(0xFFF8FAFC)        // Crisp Bright Off-White Canvas
+// =============================================================================
+// AviBreed Centralized 3-Theme Color System (Light, Dark, Sunset)
+// =============================================================================
+
+// 1. LIGHT MODE ("White")
+val LightPrimary = Color(0xFFFC8019)
+val LightSecondary = Color(0xFF3D1766)
+val LightAccent = Color(0xFF16A085)
+val LightBackground = Color(0xFFFFFFFF)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSecondarySurface = Color(0xFFFFF2E8)
+val LightPrimaryText = Color(0xFF242424)
+val LightSecondaryText = Color(0xFF757575)
+val LightDivider = Color(0xFFEEEEEE)
+
+val LightTopGradientStops = listOf(
+    Color(0xFFFC8019),
+    Color(0xFFFFB46B),
+    Color(0xFFFFD6AE),
+    Color(0xFFFFF0E2),
+    Color(0xFFFFFFFF),
+)
+
+// 2. DARK MODE ("Black")
+val DarkPrimary = Color(0xFFFF963F)
+val DarkSecondary = Color(0xFFA77AD4)
+val DarkAccent = Color(0xFF35B99A)
+val DarkBackground = Color(0xFF17131E)
+val DarkSurface = Color(0xFF241F2C)
+val DarkSecondarySurface = Color(0xFF30283A)
+val DarkPrimaryText = Color(0xFFFFFFFF)
+val DarkSecondaryText = Color(0xFFB9B0C5)
+val DarkDivider = Color(0xFF393242)
+
+val DarkTopGradientStops = listOf(
+    Color(0xFF42166B),
+    Color(0xFF302047),
+    Color(0xFF211A2C),
+    Color(0xFF17131E),
+)
+
+// 3. SUNSET MODE ("Sunset")
+val SunsetPrimary = Color(0xFFF05B3D)
+val SunsetSecondary = Color(0xFF713B69)
+val SunsetAccent = Color(0xFF278C7C)
+val SunsetBackground = Color(0xFFFFFFFF)
+val SunsetSurface = Color(0xFFFFFFFF)
+val SunsetSecondarySurface = Color(0xFFFFF0E8)
+val SunsetPrimaryText = Color(0xFF292323)
+val SunsetSecondaryText = Color(0xFF786B68)
+val SunsetDivider = Color(0xFFF0E5E0)
+
+val SunsetTopGradientStops = listOf(
+    Color(0xFFF05B3D),
+    Color(0xFFFF9860),
+    Color(0xFFFFC19D),
+    Color(0xFFFFF0E8),
+    Color(0xFFFFFFFF),
+)
+
+// =============================================================================
+// Shared Semantic & Domain Colors (harmonized across Light, Dark, Sunset)
+// =============================================================================
 val PureWhite = Color(0xFFFFFFFF)
-val SageSurfaceVariant = Color(0xFFF1F5F9)
-val CrispOutline = Color(0xFFE2E8F0)
+val DeepInk = LightPrimaryText
+val MutedInk = LightSecondaryText
 
-// Hero & Bento Gradient Stops (Forest Emerald -> Rainforest Teal -> Ocean Sapphire)
-val HeroIndigoStart = Color(0xFF064E3B)    // Deep Forest Emerald
-val HeroVioletMid = Color(0xFF0F766E)      // Rich Jade Teal
-val HeroPlumEnd = Color(0xFF0369A1)        // Deep Ocean Sapphire
+val EmeraldSuccess = LightAccent              // #16A085 (Positive / Healthy / Hatched)
+val EmeraldContainer = Color(0xFFE0F5F0)
+val AmberGold = LightPrimary                  // #FC8019 (Warning / Incubating / Pending)
+val AmberContainer = LightSecondarySurface    // #FFF2E8
+val TerracottaAlert = Color(0xFFE53935)       // Alert / Critical / Error
+val TerracottaContainer = Color(0xFFFFEBEE)
+val SlateNeutral = Color(0xFF6B6574)
+val SlateContainer = Color(0xFFF2EFF6)
 
-val SunsetHeroStart = Color(0xFF431407)
-val SunsetHeroMid = Color(0xFF9A3412)
-val SunsetHeroEnd = Color(0xFFD97706)
+val SkyMaleBlue = Color(0xFF0284C7)           // Male indicator
+val PinkFemaleRose = Color(0xFFF05B3D)        // Female indicator (coral-orange)
 
-val TilePlumStart = Color(0xFF047857)      // Emerald Gradient Start
-val TilePlumEnd = Color(0xFF14B8A6)        // Bright Jade Teal End
-val TileBlueStart = Color(0xFF0369A1)      // Sapphire Start
-val TileBlueEnd = Color(0xFF0EA5E9)        // Sky Ocean End
-val TileOrangeStart = Color(0xFFC2410C)    // Warm Amber Copper Start
-val TileOrangeEnd = Color(0xFFF59E0B)      // Golden Amber End
-val TileEmeraldStart = Color(0xFF065F46)   // Forest Start
-val TileEmeraldEnd = Color(0xFF10B981)     // Emerald End
+// Backward-compatible semantic aliases harmonized to the new design system
+val CanopyGreen = LightAccent
+val ForestAccent = LightSecondary
+val MossGreen = DarkAccent
+val SoftSage = EmeraldContainer
+val SageTint = LightSecondarySurface
+val AlabasterBg = LightBackground
+val SageSurfaceVariant = LightSecondarySurface
+val CrispOutline = LightDivider
 
-val AmberGold = Color(0xFFD97706)
-val AmberContainer = Color(0xFFFEF3C7)
-val TerracottaAlert = Color(0xFFDC2626)
-val TerracottaContainer = Color(0xFFFEE2E2)
-val EmeraldSuccess = Color(0xFF059669)
-val EmeraldContainer = Color(0xFFD1FAE5)
-val SlateNeutral = Color(0xFF475569)
-val SlateContainer = Color(0xFFE2E8F0)
-val SkyMaleBlue = Color(0xFF0284C7)
-val PinkFemaleRose = Color(0xFFEA580C)     // Warm Sunset Coral (distinct Female contrast without pink/purple)
+val HeroIndigoStart = LightSecondary          // #3D1766
+val HeroVioletMid = Color(0xFF7D2E5D)
+val HeroPlumEnd = LightPrimary                // #FC8019
 
-val DeepInk = Color(0xFF0F172A)
-val MutedInk = Color(0xFF64748B)
+val SunsetHeroStart = SunsetSecondary         // #713B69
+val SunsetHeroMid = Color(0xFFB54B53)
+val SunsetHeroEnd = SunsetPrimary             // #F05B3D
 
-// Black (Night / AMOLED) Theme Tokens
-val BlackNightBg = Color(0xFF050A09)
-val BlackNightSurface = Color(0xFF0E1715)
-val BlackNightSurfaceVariant = Color(0xFF182622)
-val BlackNightPrimary = Color(0xFF34D399)
-val BlackNightPrimaryContainer = Color(0xFF064E3B)
-val BlackNightInk = Color(0xFFF1F5F9)
-val BlackNightMutedInk = Color(0xFF94A3B8)
-
-// Sunset (Evening) Theme Tokens
-val SunsetEveningBg = Color(0xFF1A1109)
-val SunsetEveningSurface = Color(0xFF261A0E)
-val SunsetEveningSurfaceVariant = Color(0xFF342415)
-val SunsetEveningPrimary = Color(0xFFFB923C)
-val SunsetEveningPrimaryContainer = Color(0xFF5A2812)
-val SunsetEveningInk = Color(0xFFFFF7ED)
-val SunsetEveningMutedInk = Color(0xFFD6C3B3)
+val TilePlumStart = LightSecondary
+val TilePlumEnd = Color(0xFF6A2B91)
+val TileBlueStart = LightAccent
+val TileBlueEnd = DarkAccent
+val TileOrangeStart = LightPrimary
+val TileOrangeEnd = Color(0xFFFFB46B)
+val TileEmeraldStart = SunsetSecondary
+val TileEmeraldEnd = SunsetPrimary

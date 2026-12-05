@@ -53,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,13 +61,13 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.Aviary
 import com.example.data.model.BirdTransferRequest
 import com.example.data.model.NotificationItem
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.HeaderCircleButton
 import com.example.ui.components.MinimalScreenHeader
 import com.example.ui.components.PillTone
 import com.example.ui.components.StatusPill
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,6 +105,9 @@ fun NotificationsScreen(
             }
     }
 
+    val ext = LocalAviBreedColors.current
+
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
@@ -136,8 +138,9 @@ fun NotificationsScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.75.dp, ext.divider),
+                    shadowElevation = 2.dp,
                     modifier = Modifier
                         .clickable(enabled = !aiChecklistLoading, onClick = onGenerateAiChecklist)
                         .testTag("generate_ai_checklist_button")
@@ -164,6 +167,7 @@ fun NotificationsScreen(
                         Text(
                             text = if (aiChecklistLoading) "Generating..." else "AI Checklist",
                             style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -180,15 +184,11 @@ fun NotificationsScreen(
                     val selected = selectedFilter == key
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (selected) Color.Transparent else MaterialTheme.colorScheme.surface,
-                        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        color = if (selected) MaterialTheme.colorScheme.surface else Color.White.copy(alpha = 0.22f),
+                        border = if (selected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.36f)),
+                        shadowElevation = if (selected) 2.dp else 0.dp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .then(
-                                if (selected) {
-                                    Modifier.background(Brush.horizontalGradient(listOf(HeroIndigoStart, HeroPlumEnd)))
-                                } else Modifier
-                            )
                             .clickable { selectedFilter = key }
                             .testTag("notif_filter_${key.lowercase().replace(" ", "_")}")
                     ) {
@@ -200,17 +200,19 @@ fun NotificationsScreen(
                             Text(
                                 text = key,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.White
                             )
                             if (badgeCount != null && badgeCount > 0) {
                                 Surface(
-                                    color = if (selected) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
+                                    color = if (selected) ext.secondarySurface else Color.White.copy(alpha = 0.26f),
                                     shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
                                         text = badgeCount.toString(),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else Color.White,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                     )
                                 }
@@ -227,23 +229,32 @@ fun NotificationsScreen(
             ) {
                 if (pendingTransfers.isNotEmpty()) {
                     item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "INCOMING BIRD TRANSFERS",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "${pendingTransfers.size} pending",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "INCOMING BIRD TRANSFERS",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "${pendingTransfers.size} pending",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                     items(pendingTransfers, key = { "tr_${it.id}" }) { transfer ->
@@ -257,32 +268,42 @@ fun NotificationsScreen(
                 }
 
                 item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(0.75.dp, ext.divider),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "EARLIER",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "$unreadCount new",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "EARLIER",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "$unreadCount new",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
 
                 if (filtered.isEmpty() && pendingTransfers.isEmpty()) {
                     item {
                         Card(
-                            shape = MaterialTheme.shapes.large,
+                            shape = RoundedCornerShape(22.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -320,7 +341,8 @@ fun NotificationsScreen(
                         Card(
                             shape = RoundedCornerShape(22.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -336,8 +358,8 @@ fun NotificationsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp)
-                                                .height(1.dp)
-                                                .background(MaterialTheme.colorScheme.outlineVariant)
+                                                .height(0.75.dp)
+                                                .background(ext.divider)
                                         )
                                     }
                                 }
@@ -347,6 +369,7 @@ fun NotificationsScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -363,19 +386,21 @@ private fun IncomingTransferCard(
     var selectedAviaryId by remember(transfer.id, defaultTarget) { mutableStateOf(defaultTarget?.id.orEmpty()) }
     val chosenAviary = aviaries.firstOrNull { it.id == selectedAviaryId } ?: defaultTarget
 
+    val ext = LocalAviBreedColors.current
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        border = BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier.fillMaxWidth().testTag("incoming_transfer_${transfer.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(ext.secondarySurface),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -456,18 +481,19 @@ private fun NotificationRowItem(
         else -> Icons.Rounded.Notifications
     }
 
+    val ext = LocalAviBreedColors.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
+                .background(ext.secondarySurface),
             contentAlignment = Alignment.Center
         ) {
             Icon(

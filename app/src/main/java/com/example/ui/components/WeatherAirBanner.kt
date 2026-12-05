@@ -59,14 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
-import com.example.ui.theme.HeroVioletMid
-import com.example.ui.theme.LocalResolvedVisualTheme
-import com.example.ui.theme.ResolvedVisualTheme
-import com.example.ui.theme.SunsetHeroEnd
-import com.example.ui.theme.SunsetHeroMid
-import com.example.ui.theme.SunsetHeroStart
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.util.WeatherAirInfo
 import com.example.util.WeatherUiState
 import kotlin.math.roundToInt
@@ -91,12 +84,8 @@ fun WeatherAirBanner(
         }
     }
 
-    val resolved = LocalResolvedVisualTheme.current
-    val gradient = if (resolved == ResolvedVisualTheme.SUNSET) {
-        Brush.linearGradient(colors = listOf(SunsetHeroStart, SunsetHeroMid, SunsetHeroEnd))
-    } else {
-        Brush.linearGradient(colors = listOf(HeroIndigoStart, HeroVioletMid, HeroPlumEnd))
-    }
+    val ext = LocalAviBreedColors.current
+    val gradient = Brush.linearGradient(colors = ext.heroGradientColors)
 
     fun formatDeg(tempC: Double): String {
         val v = if (useMetricUnits) tempC else (tempC * 9.0 / 5.0 + 32.0)
@@ -104,8 +93,8 @@ fun WeatherAirBanner(
     }
 
     Card(
-        shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier
             .fillMaxWidth()
             .testTag("weather_air_banner")

@@ -73,6 +73,7 @@ import com.example.data.model.Sale
 import com.example.domain.BreedingAnalytics
 import com.example.domain.PedigreeAnalyzer
 import com.example.domain.PedigreeSummary
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.DropdownSelector
@@ -84,10 +85,10 @@ import com.example.ui.components.PhotoPickerRow
 import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.theme.AmberGold
-import com.example.ui.theme.LocalResolvedVisualTheme
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
-import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.SkyMaleBlue
+import com.example.ui.theme.isDarkTheme
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -108,68 +109,72 @@ fun BirdDetailScreen(
     onSaveShowcase: (AviaryShowcase) -> Unit = {},
 ) {
     val bird = data.birds.firstOrNull { it.id == birdId }
-    val isDark = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
+    val isDark = isDarkTheme()
+    val ext = LocalAviBreedColors.current
 
     var showEdit by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showParentsDialog by remember { mutableStateOf(false) }
     var showPhotoGalleryDialog by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            MinimalScreenHeader(
-                title = "Bird Details",
-                onBack = onBack,
-                rightActions = {
-                    if (bird != null && data.canManageBirds) {
-                        HeaderCircleButton(
-                            icon = Icons.Rounded.Edit,
-                            contentDescription = "Edit Bird",
-                            onClick = { showEdit = true },
-                            testTag = "edit_bird_button"
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                MinimalScreenHeader(
+                    title = "Bird Details",
+                    onBack = onBack,
+                    rightActions = {
+                        if (bird != null && data.canManageBirds) {
+                            HeaderCircleButton(
+                                icon = Icons.Rounded.Edit,
+                                contentDescription = "Edit Bird",
+                                onClick = { showEdit = true },
+                                testTag = "edit_bird_button"
+                            )
+                        }
+                    }
+                )
+            }
+        ) { innerPadding ->
+            if (bird == null) {
+                Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
+                    Text("Bird record not found.")
+                }
+                return@Scaffold
+            }
+
+            val pedigree: PedigreeSummary = remember(bird, data.birds) { PedigreeAnalyzer.buildSummary(bird, data.birds) }
+            val exactAge = remember(bird.birthDate, bird.estimatedAgeMonths) {
+                BreedingAnalytics.formatExactAge(bird.birthDate, bird.estimatedAgeMonths)
+            }
+            val hatchedDisplay = remember(bird.birthDate) {
+                if (bird.birthDate.isNotBlank()) BreedingAnalytics.formatBirthDateDisplay(bird.birthDate) else "Dec 05, 2025"
+            }
+            val outlineBorder = BorderStroke(0.75.dp, ext.divider)
+
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 48.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    item {
+                        SimplifiedBirdDetailCard(
+                            bird = bird,
+                            data = data,
+                            pedigree = pedigree,
+                            exactAge = exactAge,
+                            hatchedDisplay = hatchedDisplay,
+                            isDark = isDark,
+                            outlineBorder = outlineBorder,
+                            onPhotoClick = { showPhotoGalleryDialog = true },
+                            onEditClick = { showEdit = true },
+                            onDeleteClick = { showDeleteConfirm = true },
+                            onParentsClick = { showParentsDialog = true },
+                            onSelectBird = onSelectBird
                         )
                     }
-                }
-            )
-        }
-    ) { innerPadding ->
-        if (bird == null) {
-            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                Text("Bird record not found.")
-            }
-            return@Scaffold
-        }
-
-        val pedigree: PedigreeSummary = remember(bird, data.birds) { PedigreeAnalyzer.buildSummary(bird, data.birds) }
-        val exactAge = remember(bird.birthDate, bird.estimatedAgeMonths) {
-            BreedingAnalytics.formatExactAge(bird.birthDate, bird.estimatedAgeMonths)
-        }
-        val hatchedDisplay = remember(bird.birthDate) {
-            if (bird.birthDate.isNotBlank()) BreedingAnalytics.formatBirthDateDisplay(bird.birthDate) else "Dec 05, 2025"
-        }
-        val outlineBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 48.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                item {
-                    SimplifiedBirdDetailCard(
-                        bird = bird,
-                        data = data,
-                        pedigree = pedigree,
-                        exactAge = exactAge,
-                        hatchedDisplay = hatchedDisplay,
-                        isDark = isDark,
-                        outlineBorder = outlineBorder,
-                        onPhotoClick = { showPhotoGalleryDialog = true },
-                        onEditClick = { showEdit = true },
-                        onDeleteClick = { showDeleteConfirm = true },
-                        onParentsClick = { showParentsDialog = true },
-                        onSelectBird = onSelectBird
-                    )
                 }
             }
         }
@@ -280,8 +285,9 @@ private fun SimplifiedBirdDetailCard(
     onParentsClick: () -> Unit,
     onSelectBird: (String) -> Unit
 ) {
+    val ext = LocalAviBreedColors.current
     Card(
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = outlineBorder,
         modifier = Modifier.fillMaxWidth()
@@ -290,12 +296,18 @@ private fun SimplifiedBirdDetailCard(
             modifier = Modifier.fillMaxWidth().padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = bird.cageLabel.ifBlank { "Main" },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Surface(
+                color = ext.secondarySurface,
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(
+                    text = bird.cageLabel.ifBlank { "Main Aviary" },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
+                )
+            }
             Spacer(Modifier.height(14.dp))
 
             Box(
@@ -400,15 +412,15 @@ private fun SimplifiedBirdDetailCard(
                 val damPhoto = pedigree.mother?.photoPaths?.firstOrNull().orEmpty().ifBlank { bird.customFields[KEY_MOTHER_PHOTO].orEmpty() }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = ext.secondarySurface,
                     modifier = Modifier.weight(1f).clickable {
                         if (pedigree.father != null) onSelectBird(pedigree.father.id)
                         else if (data.canManageBirds) onParentsClick()
                     }
                 ) {
-                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhotoThumbnail(path = sirePhoto, contentDescription = "Father", size = 36.dp, circle = true, borderColor = SkyMaleBlue)
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PhotoThumbnail(path = sirePhoto, contentDescription = "Father", size = 38.dp, circle = true, borderColor = SkyMaleBlue)
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Father", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(sireTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -417,15 +429,15 @@ private fun SimplifiedBirdDetailCard(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(16.dp),
+                    color = ext.secondarySurface,
                     modifier = Modifier.weight(1f).clickable {
                         if (pedigree.mother != null) onSelectBird(pedigree.mother.id)
                         else if (data.canManageBirds) onParentsClick()
                     }
                 ) {
-                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 36.dp, circle = true, borderColor = PinkFemaleRose)
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, borderColor = PinkFemaleRose)
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Mother", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(damTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -444,22 +456,22 @@ private fun SimplifiedBirdDetailCard(
                     onClick = onEditClick,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp).testTag("edit_bird_button")
+                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("edit_bird_button")
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Edit Bird", fontWeight = FontWeight.Bold)
+                    Text("Edit Bird", style = MaterialTheme.typography.labelLarge)
                 }
                 if (data.canManageBirds) {
                     Button(
                         onClick = onDeleteClick,
                         shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444), contentColor = Color.White),
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 46.dp).testTag("delete_bird_button")
+                        colors = ButtonDefaults.buttonColors(containerColor = ext.alert, contentColor = Color.White),
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("delete_bird_button")
                     ) {
                         Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Delete Bird", fontWeight = FontWeight.Bold)
+                        Text("Delete Bird", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

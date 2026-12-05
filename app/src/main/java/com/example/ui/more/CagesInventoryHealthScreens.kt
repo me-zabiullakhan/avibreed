@@ -36,10 +36,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Cage
@@ -47,6 +50,7 @@ import com.example.data.model.HealthRecord
 import com.example.data.model.InventoryItem
 import com.example.data.model.Supplier
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.AvibreedTopBar
 import com.example.ui.components.DatePickerField
@@ -60,6 +64,7 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -71,68 +76,80 @@ fun CagesScreen(
     var showCreate by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Cage?>(null) }
 
-    Scaffold(
-        topBar = { AvibreedTopBar("Cages & Housing", "${data.cages.size} cages", onBack = onBack) },
-        floatingActionButton = {
-            if (data.canManageBirds) {
-                FloatingActionButton(onClick = { showCreate = true }, modifier = Modifier.testTag("add_cage_fab")) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add Cage")
+    val ext = LocalAviBreedColors.current
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = { AvibreedTopBar("Cages & Housing", "${data.cages.size} cages", onBack = onBack) },
+            floatingActionButton = {
+                if (data.canManageBirds) {
+                    FloatingActionButton(
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        onClick = { showCreate = true },
+                        modifier = Modifier.testTag("add_cage_fab")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add Cage")
+                    }
                 }
             }
-        }
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (data.cages.isEmpty()) {
-                    item {
-                        EmptyStateCard("No Cages Registered", "Add breeding cages, flights, or quarantine enclosures to track occupancy and cleaning.")
-                    }
-                } else {
-                    items(data.cages, key = { it.id }) { cage ->
-                        val occupants = data.birds.filter {
-                            !it.archived && it.availabilityStatus !in listOf("Sold", "Deceased") && it.cageId == cage.id
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (data.cages.isEmpty()) {
+                        item {
+                            EmptyStateCard("No Cages Registered", "Add breeding cages, flights, or quarantine enclosures to track occupancy and cleaning.")
                         }
-                        val overcrowded = occupants.size > cage.capacity
-                        Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, if (overcrowded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    PhotoThumbnail(cage.photoPath, cage.cageNumber, size = 48.dp)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("${cage.cageNumber} • ${cage.sectionName}", style = MaterialTheme.typography.titleMedium)
-                                        Text("${cage.cageType} • ${cage.dimensionsCm.ifBlank { "Standard" }} • Nest Boxes: ${cage.nestBoxCount}", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    StatusPill(
-                                        "${occupants.size}/${cage.capacity}",
-                                        if (overcrowded) PillTone.ALERT else PillTone.SUCCESS
-                                    )
-                                }
-                                if (cage.quarantineZone) StatusPill("Quarantine Zone", PillTone.ALERT)
-                                if (cage.cleaningLogs.isNotEmpty()) {
-                                    Text("Last Cleaned: ${cage.cleaningLogs.last()["date"]}", style = MaterialTheme.typography.labelSmall)
-                                }
-                                if (data.canManageBirds) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                val log = mapOf("date" to BreedingAnalytics.todayIso(), "note" to "Cleaned & disinfected")
-                                                onSaveCage(cage.copy(cleaningLogs = (cage.cleaningLogs + log).takeLast(200)))
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Rounded.CleaningServices, contentDescription = null)
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Log Clean")
+                    } else {
+                        items(data.cages, key = { it.id }) { cage ->
+                            val occupants = data.birds.filter {
+                                !it.archived && it.availabilityStatus !in listOf("Sold", "Deceased") && it.cageId == cage.id
+                            }
+                            val overcrowded = occupants.size > cage.capacity
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(if (overcrowded) 1.dp else 0.75.dp, if (overcrowded) ext.alert else ext.divider),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        PhotoThumbnail(cage.photoPath, cage.cageNumber, size = 48.dp)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${cage.cageNumber} • ${cage.sectionName}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                            Text("${cage.cageType} • ${cage.dimensionsCm.ifBlank { "Standard" }} • Nest Boxes: ${cage.nestBoxCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        OutlinedButton(onClick = { editing = cage }, modifier = Modifier.weight(1f)) { Text("Edit") }
+                                        StatusPill(
+                                            "${occupants.size}/${cage.capacity}",
+                                            if (overcrowded) PillTone.ALERT else PillTone.SUCCESS
+                                        )
+                                    }
+                                    if (cage.quarantineZone) StatusPill("Quarantine Zone", PillTone.ALERT)
+                                    if (cage.cleaningLogs.isNotEmpty()) {
+                                        Text("Last Cleaned: ${cage.cleaningLogs.last()["date"]}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (data.canManageBirds) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            OutlinedButton(
+                                                shape = RoundedCornerShape(14.dp),
+                                                onClick = {
+                                                    val log = mapOf("date" to BreedingAnalytics.todayIso(), "note" to "Cleaned & disinfected")
+                                                    onSaveCage(cage.copy(cleaningLogs = (cage.cleaningLogs + log).takeLast(200)))
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Rounded.CleaningServices, contentDescription = null)
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Log Clean")
+                                            }
+                                            OutlinedButton(shape = RoundedCornerShape(14.dp), onClick = { editing = cage }, modifier = Modifier.weight(1f)) { Text("Edit") }
+                                        }
                                     }
                                 }
                             }
@@ -205,89 +222,103 @@ fun InventoryScreen(
 
     val totalValuation = data.inventory.sumOf { it.totalValue }
 
-    Scaffold(
-        topBar = {
-            AvibreedTopBar(
-                title = "Feed & Inventory",
-                subtitle = "Stock Value: ${BreedingAnalytics.formatCurrency(totalValuation, data.currencyCode)}",
-                onBack = onBack,
-                actions = {
-                    if (data.canManageBirds) {
-                        IconButton(onClick = { showAddSupplier = true }) {
-                            Icon(Icons.Rounded.LocalShipping, contentDescription = "Add Supplier")
+    val ext = LocalAviBreedColors.current
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                AvibreedTopBar(
+                    title = "Feed & Inventory",
+                    subtitle = "Stock Value: ${BreedingAnalytics.formatCurrency(totalValuation, data.currencyCode)}",
+                    onBack = onBack,
+                    actions = {
+                        if (data.canManageBirds) {
+                            IconButton(onClick = { showAddSupplier = true }) {
+                                Icon(Icons.Rounded.LocalShipping, contentDescription = "Add Supplier", tint = Color.White)
+                            }
                         }
                     }
-                }
-            )
-        },
-        floatingActionButton = {
-            if (data.canManageBirds) {
-                FloatingActionButton(onClick = { showAddItem = true }, modifier = Modifier.testTag("add_inventory_fab")) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Add Inventory Item")
+                )
+            },
+            floatingActionButton = {
+                if (data.canManageBirds) {
+                    FloatingActionButton(
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        onClick = { showAddItem = true },
+                        modifier = Modifier.testTag("add_inventory_fab")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add Inventory Item")
+                    }
                 }
             }
-        }
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (data.inventory.isEmpty()) {
-                    item {
-                        EmptyStateCard("Inventory Empty", "Track seeds, pellets, hand-feeding formula, supplements, medicines, and suppliers.")
-                    }
-                } else {
-                    items(data.inventory, key = { it.id }) { item ->
-                        val forecast = BreedingAnalytics.feedForecast(item)
-                        Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, if (item.isLowStock) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("${item.productName} (${item.category})", style = MaterialTheme.typography.titleSmall)
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (data.inventory.isEmpty()) {
+                        item {
+                            EmptyStateCard("Inventory Empty", "Track seeds, pellets, hand-feeding formula, supplements, medicines, and suppliers.")
+                        }
+                    } else {
+                        items(data.inventory, key = { it.id }) { item ->
+                            val forecast = BreedingAnalytics.feedForecast(item)
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(if (item.isLowStock) 1.dp else 0.75.dp, if (item.isLowStock) ext.alert else ext.divider),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("${item.productName} (${item.category})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                "Qty: ${item.quantity} ${item.unit} • Value: ${BreedingAnalytics.formatCurrency(item.totalValue, data.currencyCode)} • Supplier: ${item.supplierName.ifBlank { "—" }}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        StatusPill(if (item.isLowStock) "Low Stock" else "In Stock", if (item.isLowStock) PillTone.ALERT else PillTone.SUCCESS)
+                                    }
+                                    if (item.expiryDate.isNotBlank()) {
+                                        Text("Expires: ${item.expiryDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (forecast.dailyUsage > 0) {
                                         Text(
-                                            "Qty: ${item.quantity} ${item.unit} • Value: ${BreedingAnalytics.formatCurrency(item.totalValue, data.currencyCode)} • Supplier: ${item.supplierName.ifBlank { "—" }}",
-                                            style = MaterialTheme.typography.bodySmall
+                                            "Usage: ${"%.2f".format(forecast.dailyUsage)}/day • ${"%.1f".format(forecast.weeklyUsage)}/wk • Est. ${forecast.estimatedDaysRemaining ?: "?"} days left",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
-                                    StatusPill(if (item.isLowStock) "Low Stock" else "In Stock", if (item.isLowStock) PillTone.ALERT else PillTone.SUCCESS)
-                                }
-                                if (item.expiryDate.isNotBlank()) {
-                                    Text("Expires: ${item.expiryDate}", style = MaterialTheme.typography.labelSmall)
-                                }
-                                if (forecast.dailyUsage > 0) {
-                                    Text(
-                                        "Usage: ${"%.2f".format(forecast.dailyUsage)}/day • ${"%.1f".format(forecast.weeklyUsage)}/wk • Est. ${forecast.estimatedDaysRemaining ?: "?"} days left",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                if (data.canManageBirds) {
-                                    OutlinedButton(onClick = { consumeItem = item }, modifier = Modifier.fillMaxWidth()) {
-                                        Text("Record Usage / Restock")
+                                    if (data.canManageBirds) {
+                                        OutlinedButton(shape = RoundedCornerShape(14.dp), onClick = { consumeItem = item }, modifier = Modifier.fillMaxWidth()) {
+                                            Text("Record Usage / Restock")
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                if (data.suppliers.isNotEmpty()) {
-                    item { SectionHeader("Suppliers (${data.suppliers.size})") }
-                    items(data.suppliers, key = { "sup_${it.id}" }) { sup ->
-                        Card(
-                            shape = MaterialTheme.shapes.small,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text(sup.name, style = MaterialTheme.typography.titleSmall)
-                                Text("${sup.phone} • ${sup.location}", style = MaterialTheme.typography.bodySmall)
+                    if (data.suppliers.isNotEmpty()) {
+                        item { SectionHeader("Suppliers (${data.suppliers.size})") }
+                        items(data.suppliers, key = { "sup_${it.id}" }) { sup ->
+                            Card(
+                                shape = RoundedCornerShape(18.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(0.75.dp, ext.divider),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Text(sup.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("${sup.phone} • ${sup.location}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -394,65 +425,77 @@ fun HealthScreen(
 ) {
     var showCreate by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            AvibreedTopBar(
-                title = "Health & Quarantine",
-                subtitle = "${data.metrics.quarantinedCount} quarantined • ${data.healthRecords.size} records",
-                onBack = onBack
-            )
-        },
-        floatingActionButton = {
-            if (data.canManageHealth) {
-                FloatingActionButton(onClick = { showCreate = true }, modifier = Modifier.testTag("add_health_fab")) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Log Health Record")
+    val ext = LocalAviBreedColors.current
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                AvibreedTopBar(
+                    title = "Health & Quarantine",
+                    subtitle = "${data.metrics.quarantinedCount} quarantined • ${data.healthRecords.size} records",
+                    onBack = onBack
+                )
+            },
+            floatingActionButton = {
+                if (data.canManageHealth) {
+                    FloatingActionButton(
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        onClick = { showCreate = true },
+                        modifier = Modifier.testTag("add_health_fab")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Log Health Record")
+                    }
                 }
             }
-        }
-    ) { innerPadding ->
-        Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
-            LazyColumn(
-                modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (data.metrics.mortalityCauses.isNotEmpty()) {
-                    item {
-                        Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Mortality Analytics", style = MaterialTheme.typography.titleSmall)
-                                data.metrics.mortalityCauses.forEach { (cause, cnt) ->
-                                    Text("• $cause: $cnt", style = MaterialTheme.typography.bodySmall)
+        ) { innerPadding ->
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
+                LazyColumn(
+                    modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (data.metrics.mortalityCauses.isNotEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = ext.alertContainer),
+                                border = BorderStroke(0.75.dp, ext.alert.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Mortality Analytics", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = ext.alert)
+                                    data.metrics.mortalityCauses.forEach { (cause, cnt) ->
+                                        Text("• $cause: $cnt", style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if (data.healthRecords.isEmpty()) {
-                    item {
-                        EmptyStateCard("No Health Logs", "Record checkups, vet instructions, vaccinations, quarantine moves, and medical expenses.")
-                    }
-                } else {
-                    items(data.healthRecords, key = { it.id }) { hr ->
-                        Card(
-                            shape = MaterialTheme.shapes.medium,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("${hr.subjectLabel} (${hr.recordDate})", style = MaterialTheme.typography.titleSmall)
-                                    StatusPill(if (hr.quarantined) "Quarantined" else hr.recoveryStatus, toneForStatus(if (hr.quarantined) "Quarantined" else hr.recoveryStatus))
+                    if (data.healthRecords.isEmpty()) {
+                        item {
+                            EmptyStateCard("No Health Logs", "Record checkups, vet instructions, vaccinations, quarantine moves, and medical expenses.")
+                        }
+                    } else {
+                        items(data.healthRecords, key = { it.id }) { hr ->
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(0.75.dp, ext.divider),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${hr.subjectLabel} (${hr.recordDate})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        StatusPill(if (hr.quarantined) "Quarantined" else hr.recoveryStatus, toneForStatus(if (hr.quarantined) "Quarantined" else hr.recoveryStatus))
+                                    }
+                                    if (hr.symptoms.isNotBlank()) Text("Symptoms: ${hr.symptoms}", style = MaterialTheme.typography.bodySmall)
+                                    if (hr.diagnosis.isNotBlank()) Text("Diagnosis: ${hr.diagnosis}", style = MaterialTheme.typography.bodySmall)
+                                    if (hr.medication.isNotBlank()) Text("Medication (Vet ${hr.vetName}): ${hr.medication} — ${hr.dosageInstructions}", style = MaterialTheme.typography.bodySmall)
+                                    if (hr.followUpDate.isNotBlank()) Text("Follow-up: ${hr.followUpDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
-                                if (hr.symptoms.isNotBlank()) Text("Symptoms: ${hr.symptoms}", style = MaterialTheme.typography.bodySmall)
-                                if (hr.diagnosis.isNotBlank()) Text("Diagnosis: ${hr.diagnosis}", style = MaterialTheme.typography.bodySmall)
-                                if (hr.medication.isNotBlank()) Text("Medication (Vet ${hr.vetName}): ${hr.medication} — ${hr.dosageInstructions}", style = MaterialTheme.typography.bodySmall)
-                                if (hr.followUpDate.isNotBlank()) Text("Follow-up: ${hr.followUpDate}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }

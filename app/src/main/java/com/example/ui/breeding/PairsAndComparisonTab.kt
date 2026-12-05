@@ -77,7 +77,6 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.PillTone
 import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.SectionHeader
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.StatusPill
 import com.example.ui.components.WeatherAirBanner
@@ -85,20 +84,9 @@ import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
-import com.example.ui.theme.LocalResolvedVisualTheme
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
-import com.example.ui.theme.ResolvedVisualTheme
 import com.example.ui.theme.SkyMaleBlue
-import com.example.ui.theme.TileBlueEnd
-import com.example.ui.theme.TileBlueStart
-import com.example.ui.theme.TileEmeraldEnd
-import com.example.ui.theme.TileEmeraldStart
-import com.example.ui.theme.TileOrangeEnd
-import com.example.ui.theme.TileOrangeStart
-import com.example.ui.theme.TilePlumEnd
-import com.example.ui.theme.TilePlumStart
 import com.example.util.ReportExporter
 import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
@@ -170,8 +158,9 @@ fun PairsAndComparisonTab(
             }
         }
 
-        // Colorful Pairs Summary Cards with big bold numbers
+        // Pairs Summary Cards with 28sp bold KPI numbers
         item {
+            val ext = LocalAviBreedColors.current
             val activeCount = data.pairs.count {
                 it.status in setOf("Newly Paired", "Nesting", "Egg Laying", "Incubating", "Hatching", "Feeding Chicks", "Breeding", "Bonding")
             }
@@ -183,19 +172,19 @@ fun PairsAndComparisonTab(
                 PairsSummaryPillCard(
                     value = data.pairs.size.toString(),
                     label = "Total Pairs",
-                    gradient = listOf(TilePlumStart, TilePlumEnd),
+                    accentColor = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f)
                 )
                 PairsSummaryPillCard(
                     value = activeCount.toString(),
                     label = "Active",
-                    gradient = listOf(TileEmeraldStart, TileEmeraldEnd),
+                    accentColor = ext.accent,
                     modifier = Modifier.weight(1f)
                 )
                 PairsSummaryPillCard(
                     value = eggsCount.toString(),
                     label = "Total Eggs",
-                    gradient = listOf(TileOrangeStart, TileOrangeEnd),
+                    accentColor = MaterialTheme.colorScheme.primary,
                     onClick = onOpenClutchesTab,
                     modifier = Modifier.weight(1f)
                 )
@@ -221,13 +210,15 @@ fun PairsAndComparisonTab(
                 }
             } else {
                 items(data.metrics.pairRankings, key = { "rank_${it.pair.id}" }) { rank ->
+                    val ext = LocalAviBreedColors.current
                     Card(
                         shape = RoundedCornerShape(20.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(0.75.dp, ext.divider),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("${rank.pair.pairCode} • ${rank.pair.speciesName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 StatusPill("Score ${rank.productivityScore.toInt()}", PillTone.PRIMARY)
@@ -311,37 +302,19 @@ fun PairsAndComparisonTab(
                     val boxLabel = pair.nestBoxCode.ifBlank { pair.cageLabel.ifBlank { "—" } }
                     val clutchesVal = (stat?.clutches ?: pair.clutchesCount.toInt()).toString()
                     val eggsVal = (stat?.totalEggs ?: pair.eggsLaidCount.toInt()).toString()
-                    val isDarkTheme = LocalResolvedVisualTheme.current != ResolvedVisualTheme.WHITE
-                    val pairAccent = when (pair.status) {
-                        "Breeding", "Egg Laying", "Incubating", "Hatching" -> TilePlumEnd
-                        "Feeding Chicks" -> EmeraldSuccess
-                        "Newly Paired", "Bonding" -> SkyMaleBlue
-                        "Resting" -> AmberGold
-                        else -> MaterialTheme.colorScheme.primary
-                    }
-                    val cardBg = if (isDarkTheme) {
-                        MaterialTheme.colorScheme.surface
-                    } else {
-                        when (pair.status) {
-                            "Breeding", "Egg Laying", "Incubating", "Hatching" -> Color(0xFFF0FDF9)
-                            "Feeding Chicks" -> Color(0xFFECFDF5)
-                            "Newly Paired", "Bonding" -> Color(0xFFF0F9FF)
-                            "Resting" -> Color(0xFFFFFBEB)
-                            else -> Color(0xFFFFFFFF)
-                        }
-                    }
+                    val ext = LocalAviBreedColors.current
 
                     Card(
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = cardBg),
-                        border = BorderStroke(1.2.dp, pairAccent.copy(alpha = 0.38f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(0.75.dp, ext.divider),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onOpenPairDetail(pair.id) }
                             .testTag("pair_card_${pair.id}")
                     ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -411,7 +384,7 @@ fun PairsAndComparisonTab(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(HeroIndigoStart, HeroPlumEnd))),
+                                        .background(Brush.linearGradient(ext.heroGradientColors)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -460,22 +433,22 @@ fun PairsAndComparisonTab(
                                 }
                             }
 
-                            // 3-Column Colorful Metrics Strip: Box | Clutches | Eggs
+                            // 3-Column Metrics Strip: Box | Clutches | Eggs
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (isDarkTheme) MaterialTheme.colorScheme.surfaceVariant else Color.White.copy(alpha = 0.88f),
-                                border = BorderStroke(1.dp, pairAccent.copy(alpha = 0.22f)),
+                                color = ext.secondarySurface,
+                                border = BorderStroke(0.75.dp, ext.divider),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    PairMetricCell(boxLabel, "Box", TileBlueStart, Modifier.weight(1f))
-                                    Box(Modifier.width(1.dp).height(32.dp).background(pairAccent.copy(alpha = 0.22f)))
-                                    PairMetricCell(clutchesVal, "Clutches", AmberGold, Modifier.weight(1f))
-                                    Box(Modifier.width(1.dp).height(32.dp).background(pairAccent.copy(alpha = 0.22f)))
-                                    PairMetricCell(eggsVal, "Eggs", TilePlumEnd, Modifier.weight(1f))
+                                    PairMetricCell(boxLabel, "Box", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                                    Box(Modifier.width(1.dp).height(32.dp).background(ext.divider))
+                                    PairMetricCell(clutchesVal, "Clutches", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                    Box(Modifier.width(1.dp).height(32.dp).background(ext.divider))
+                                    PairMetricCell(eggsVal, "Eggs", ext.accent, Modifier.weight(1f))
                                 }
                             }
 
@@ -781,36 +754,46 @@ internal fun AddEggForPairDialog(
 private fun PairsSummaryPillCard(
     value: String,
     label: String,
-    gradient: List<Color>,
+    accentColor: Color,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val ext = LocalAviBreedColors.current
     Card(
         shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(0.75.dp, ext.divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(gradient))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Box(
+                modifier = Modifier
+                    .width(24.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(accentColor)
+            )
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
-                fontSize = 30.sp,
-                lineHeight = 32.sp,
+                fontSize = 28.sp,
+                lineHeight = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.9f),
+                fontWeight = FontWeight.SemiBold,
+                color = accentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

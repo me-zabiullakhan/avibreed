@@ -37,10 +37,10 @@ import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +57,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,12 +65,16 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AviaryShowcase
+import com.example.ui.components.AviBreedGradientBackground
+import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.MinimalScreenHeader
 import com.example.ui.components.PillTone
 import com.example.ui.components.SearchFilterBar
 import com.example.ui.components.StatusPill
+import com.example.ui.components.avibreedFieldColors
 import com.example.ui.dashboard.AccentSectionHeader
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
 private data class ShowcaseCandidate(
@@ -157,92 +162,121 @@ fun ShowcaseScreen(
     var showPrivateLookup by remember { mutableStateOf(false) }
     var activeViewedShowcase by remember { mutableStateOf<AviaryShowcase?>(null) }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxSize()
-        ) {
-            MinimalScreenHeader(title = "Aviary Showcase", onBack = onBack)
+    val ext = LocalAviBreedColors.current
 
-            Row(
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .widthIn(max = 820.dp)
+                    .fillMaxSize()
             ) {
-                FilterChip(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    label = { Text("My Showcase") },
-                    modifier = Modifier.testTag("showcase_tab_mine")
-                )
-                FilterChip(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    label = { Text("Explore (${data.publicShowcases.size + data.sharedShowcases.size})") },
-                    modifier = Modifier.testTag("showcase_tab_explore")
-                )
-            }
+                MinimalScreenHeader(title = "Aviary Showcase", onBack = onBack)
 
-            if (selectedTab == 0) {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    item {
-                        Card(
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("Sharing Visibility", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                    listOf(
-                                        Triple("Off", Icons.Rounded.VisibilityOff, "Hidden"),
-                                        Triple("Private", Icons.Rounded.Key, "By ID & Code"),
-                                        Triple("Public", Icons.Rounded.Public, "In Explore")
-                                    ).forEach { (mode, icon, sub) ->
-                                        val selected = visibility == mode
-                                        Card(
-                                            shape = RoundedCornerShape(14.dp),
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                            ),
-                                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clickable { visibility = mode }
-                                                .testTag("showcase_visibility_${mode.lowercase()}")
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(10.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally
+                    val mineSelected = selectedTab == 0
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (mineSelected) MaterialTheme.colorScheme.surface else Color.White.copy(alpha = 0.22f),
+                        border = if (mineSelected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.36f)),
+                        shadowElevation = if (mineSelected) 2.dp else 0.dp,
+                        modifier = Modifier
+                            .clickable { selectedTab = 0 }
+                            .testTag("showcase_tab_mine")
+                    ) {
+                        Text(
+                            text = "My Showcase",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (mineSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (mineSelected) MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                        )
+                    }
+                    val exploreSelected = selectedTab == 1
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (exploreSelected) MaterialTheme.colorScheme.surface else Color.White.copy(alpha = 0.22f),
+                        border = if (exploreSelected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.36f)),
+                        shadowElevation = if (exploreSelected) 2.dp else 0.dp,
+                        modifier = Modifier
+                            .clickable { selectedTab = 1 }
+                            .testTag("showcase_tab_explore")
+                    ) {
+                        Text(
+                            text = "Explore (${data.publicShowcases.size + data.sharedShowcases.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (exploreSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (exploreSelected) MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                        )
+                    }
+                }
+
+                if (selectedTab == 0) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(0.75.dp, ext.divider),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("Sharing Visibility", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        listOf(
+                                            Triple("Off", Icons.Rounded.VisibilityOff, "Hidden"),
+                                            Triple("Private", Icons.Rounded.Key, "By ID & Code"),
+                                            Triple("Public", Icons.Rounded.Public, "In Explore")
+                                        ).forEach { (mode, icon, sub) ->
+                                            val selected = visibility == mode
+                                            Card(
+                                                shape = RoundedCornerShape(16.dp),
+                                                colors = CardDefaults.cardColors(
+                                                    containerColor = if (selected) ext.secondarySurface else MaterialTheme.colorScheme.surface
+                                                ),
+                                                border = BorderStroke(if (selected) 1.5.dp else 0.75.dp, if (selected) MaterialTheme.colorScheme.primary else ext.divider),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { visibility = mode }
+                                                    .testTag("showcase_visibility_${mode.lowercase()}")
                                             ) {
-                                                Icon(icon, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Spacer(Modifier.height(4.dp))
-                                                Text(mode, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                                Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Column(
+                                                    modifier = Modifier.padding(10.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    Icon(icon, contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(mode, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                    Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
                                             }
                                         }
                                     }
-                                }
 
-                                if (aviary != null) {
-                                    if (aviary.aviaryCode.isNotBlank()) {
-                                        Surface(
-                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
+                                    if (aviary != null) {
+                                        if (aviary.aviaryCode.isNotBlank()) {
+                                            Surface(
+                                                color = ext.secondarySurface,
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = BorderStroke(0.75.dp, ext.divider),
+                                                modifier = Modifier.fillMaxWidth()
                                             ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text("My Aviary Code (Share for transfers & private showcases)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     Text(aviary.aviaryCode, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
@@ -282,101 +316,108 @@ fun ShowcaseScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        OutlinedTextField(
-                                            value = targetCodeInput,
-                                            onValueChange = { targetCodeInput = it.uppercase() },
-                                            label = { Text("Aviary Code (AV-...)") },
-                                            singleLine = true,
-                                            modifier = Modifier.weight(1f).testTag("showcase_allowed_code_input")
-                                        )
-                                        OutlinedButton(
-                                            onClick = {
-                                                val clean = targetCodeInput.trim().uppercase()
-                                                if (clean.isNotBlank() && clean !in allowedCodes) {
-                                                    allowedCodes = allowedCodes + clean
-                                                    targetCodeInput = ""
-                                                }
-                                            },
-                                            enabled = targetCodeInput.isNotBlank()
-                                        ) {
-                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Add")
-                                        }
+                                    OutlinedTextField(
+                                        value = targetCodeInput,
+                                        onValueChange = { targetCodeInput = it.uppercase() },
+                                        label = { Text("Aviary Code (AV-...)") },
+                                        singleLine = true,
+                                        shape = AvibreedFieldShape,
+                                        colors = avibreedFieldColors(),
+                                        modifier = Modifier.weight(1f).testTag("showcase_allowed_code_input")
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            val clean = targetCodeInput.trim().uppercase()
+                                            if (clean.isNotBlank() && clean !in allowedCodes) {
+                                                allowedCodes = allowedCodes + clean
+                                                targetCodeInput = ""
+                                            }
+                                        },
+                                        enabled = targetCodeInput.isNotBlank(),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Add")
                                     }
-                                    if (allowedCodes.isNotEmpty()) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            allowedCodes.forEach { code ->
-                                                Surface(
-                                                    shape = RoundedCornerShape(50),
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                                }
+                                if (allowedCodes.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        allowedCodes.forEach { code ->
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = ext.secondarySurface,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                 ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                    ) {
-                                                        Text(code, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Close,
-                                                            contentDescription = "Remove $code",
-                                                            modifier = Modifier
-                                                                .size(16.dp)
-                                                                .clickable { allowedCodes = allowedCodes - code }
-                                                        )
-                                                    }
+                                                    Text(code, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = "Remove $code",
+                                                        modifier = Modifier
+                                                            .size(16.dp)
+                                                            .clickable { allowedCodes = allowedCodes - code }
+                                                    )
                                                 }
                                             }
                                         }
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        OutlinedTextField(
-                                            value = accessCode,
-                                            onValueChange = { accessCode = it.uppercase() },
-                                            label = { Text("Private Access Code (for manual lookup)") },
-                                            singleLine = true,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        OutlinedButton(
-                                            onClick = {
-                                                val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-                                                accessCode = (1..6).map { chars.random() }.joinToString("")
-                                            }
-                                        ) {
-                                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("New")
-                                        }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = accessCode,
+                                        onValueChange = { accessCode = it.uppercase() },
+                                        label = { Text("Private Access Code (for manual lookup)") },
+                                        singleLine = true,
+                                        shape = AvibreedFieldShape,
+                                        colors = avibreedFieldColors(),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                                            accessCode = (1..6).map { chars.random() }.joinToString("")
+                                        },
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("New")
                                     }
                                 }
                             }
                         }
                     }
+                }
 
-                    item {
-                        Card(
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Contact & Aviary Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                OutlinedTextField(value = headline, onValueChange = { headline = it }, label = { Text("Showcase Headline (e.g. Exhibition Zebra Finches)") }, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(value = contactName, onValueChange = { contactName = it }, label = { Text("Contact Name") }, modifier = Modifier.fillMaxWidth())
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("Phone / WhatsApp") }, modifier = Modifier.weight(1f))
-                                    OutlinedTextField(value = contactEmail, onValueChange = { contactEmail = it }, label = { Text("Email") }, modifier = Modifier.weight(1f))
-                                }
-                                OutlinedTextField(value = cityLocation, onValueChange = { cityLocation = it }, label = { Text("City / Area") }, modifier = Modifier.fillMaxWidth())
-                                OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("About Your Aviary") }, modifier = Modifier.fillMaxWidth())
+                item {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(0.75.dp, ext.divider),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Contact & Aviary Info", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(value = headline, onValueChange = { headline = it }, label = { Text("Showcase Headline (e.g. Exhibition Zebra Finches)") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = contactName, onValueChange = { contactName = it }, label = { Text("Contact Name") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(value = contactPhone, onValueChange = { contactPhone = it }, label = { Text("Phone / WhatsApp") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.weight(1f))
+                                OutlinedTextField(value = contactEmail, onValueChange = { contactEmail = it }, label = { Text("Email") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.weight(1f))
                             }
+                            OutlinedTextField(value = cityLocation, onValueChange = { cityLocation = it }, label = { Text("City / Area") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("About Your Aviary") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
                         }
                     }
+                }
 
                     item {
                         AccentSectionHeader("Select Birds & Pairs (${selectedItemsMap.size} selected)")
@@ -396,15 +437,16 @@ fun ShowcaseScreen(
                             val currentEntry = selectedItemsMap[key]
                             val checked = currentEntry != null
                             Card(
-                                shape = MaterialTheme.shapes.medium,
+                                shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                    if (checked) 1.5.dp else 0.75.dp,
+                                    if (checked) MaterialTheme.colorScheme.primary else ext.divider
                                 ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(
                                             checked = checked,
@@ -452,6 +494,8 @@ fun ShowcaseScreen(
                                                 },
                                                 label = { Text("Price (${data.currencyCode})") },
                                                 singleLine = true,
+                                                shape = AvibreedFieldShape,
+                                                colors = avibreedFieldColors(),
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -461,6 +505,8 @@ fun ShowcaseScreen(
                                                 selectedItemsMap = selectedItemsMap + (key to (currentEntry + ("note" to n)))
                                             },
                                             label = { Text("Showcase Note (e.g. Ready to breed, tame hand-fed)") },
+                                            shape = AvibreedFieldShape,
+                                            colors = avibreedFieldColors(),
                                             modifier = Modifier.fillMaxWidth()
                                         )
                                     }
@@ -492,12 +538,13 @@ fun ShowcaseScreen(
                                     )
                                 )
                             },
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(52.dp)
                                 .testTag("save_showcase_button")
                         ) {
-                            Text("Save Aviary Showcase")
+                            Text("Save Aviary Showcase", fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.height(24.dp))
                     }
@@ -541,11 +588,19 @@ fun ShowcaseScreen(
                             )
                             OutlinedButton(
                                 onClick = { showPrivateLookup = true },
-                                modifier = Modifier.testTag("open_private_showcase_button")
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                ),
+                                border = BorderStroke(0.75.dp, ext.divider),
+                                modifier = Modifier
+                                    .height(54.dp)
+                                    .testTag("open_private_showcase_button")
                             ) {
                                 Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Lookup")
+                                Text("Lookup", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -564,9 +619,10 @@ fun ShowcaseScreen(
                     if (filteredShowcases.isEmpty() && filteredShared.isEmpty()) {
                         item {
                             Card(
-                                shape = MaterialTheme.shapes.large,
+                                shape = RoundedCornerShape(22.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(0.75.dp, ext.divider),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -596,6 +652,7 @@ fun ShowcaseScreen(
                 }
             }
         }
+        }
     }
 
     if (showPrivateLookup) {
@@ -613,6 +670,8 @@ fun ShowcaseScreen(
                         onValueChange = { idInput = it },
                         label = { Text("Aviary Code (AV-...) or Showcase ID *") },
                         singleLine = true,
+                        shape = AvibreedFieldShape,
+                        colors = avibreedFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -620,6 +679,8 @@ fun ShowcaseScreen(
                         onValueChange = { codeInput = it.uppercase() },
                         label = { Text("Private Access Code") },
                         singleLine = true,
+                        shape = AvibreedFieldShape,
+                        colors = avibreedFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (lookupError != null) {
@@ -737,15 +798,17 @@ private fun ShowcaseSummaryCard(
     badgeText: String? = null,
     onClick: () -> Unit,
 ) {
+    val ext = LocalAviBreedColors.current
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.75.dp, ext.divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(showcase.aviaryName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

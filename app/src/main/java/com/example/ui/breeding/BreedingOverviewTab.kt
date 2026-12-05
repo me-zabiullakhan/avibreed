@@ -44,14 +44,7 @@ import com.example.ui.dashboard.EggPipelineCard
 import com.example.ui.dashboard.ThisWeekPreviewCard
 import com.example.ui.dashboard.TodayTasksPreviewCard
 import com.example.ui.dashboard.TopPairsAndFlockMixCards
-import com.example.ui.theme.TileBlueEnd
-import com.example.ui.theme.TileBlueStart
-import com.example.ui.theme.TileEmeraldEnd
-import com.example.ui.theme.TileEmeraldStart
-import com.example.ui.theme.TileOrangeEnd
-import com.example.ui.theme.TileOrangeStart
-import com.example.ui.theme.TilePlumEnd
-import com.example.ui.theme.TilePlumStart
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
 import java.util.Calendar
@@ -89,6 +82,7 @@ fun BreedingOverviewTab(
         }
 
         item {
+            val ext = LocalAviBreedColors.current
             AccentSectionHeader("Breeding snapshot", "Pairs & Eggs >", onOpenPairsTab)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -97,7 +91,7 @@ fun BreedingOverviewTab(
                         label = "Active Pairs",
                         subtitle = "${m.totalPairs} total paired",
                         icon = Icons.Rounded.Favorite,
-                        gradient = listOf(TilePlumStart, TilePlumEnd),
+                        accentColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenPairsTab,
                         modifier = Modifier.weight(1f)
                     )
@@ -106,7 +100,7 @@ fun BreedingOverviewTab(
                         label = "Incubating Eggs",
                         subtitle = "${m.totalEggs} total eggs",
                         icon = Icons.Rounded.Egg,
-                        gradient = listOf(TileOrangeStart, TileOrangeEnd),
+                        accentColor = MaterialTheme.colorScheme.secondary,
                         onClick = onOpenClutchesTab,
                         modifier = Modifier.weight(1f)
                     )
@@ -117,7 +111,7 @@ fun BreedingOverviewTab(
                         label = "Nursery Chicks",
                         subtitle = "${"%.0f".format(m.chickSurvivalRatePct)}% survival",
                         icon = Icons.Rounded.ChildCare,
-                        gradient = listOf(TileEmeraldStart, TileEmeraldEnd),
+                        accentColor = ext.accent,
                         onClick = onOpenClutchesTab,
                         modifier = Modifier.weight(1f)
                     )
@@ -126,7 +120,7 @@ fun BreedingOverviewTab(
                         label = "Hatch Rate",
                         subtitle = "${"%.0f".format(m.fertilityRatePct)}% fertile",
                         icon = Icons.Rounded.AutoAwesome,
-                        gradient = listOf(TileBlueStart, TileBlueEnd),
+                        accentColor = ext.warning,
                         onClick = onOpenClutchesTab,
                         modifier = Modifier.weight(1f)
                     )
@@ -174,22 +168,23 @@ private fun BreedingGradientStatCard(
     label: String,
     subtitle: String,
     icon: ImageVector,
-    gradient: List<Color>,
+    accentColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val ext = LocalAviBreedColors.current
     Card(
-        shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(0.75.dp, ext.divider),
         modifier = modifier.clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.linearGradient(gradient))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -199,31 +194,32 @@ private fun BreedingGradientStatCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.92f)
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.2f)),
+                        .background(accentColor.copy(alpha = 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
                 }
             }
             Spacer(Modifier.height(2.dp))
             Text(
                 text = value,
-                fontSize = 36.sp,
-                lineHeight = 38.sp,
+                fontSize = 28.sp,
+                lineHeight = 32.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.85f)
+                style = MaterialTheme.typography.bodySmall,
+                color = accentColor,
+                fontWeight = FontWeight.Medium
             )
         }
     }

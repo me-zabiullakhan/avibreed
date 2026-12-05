@@ -46,9 +46,11 @@ import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.data.model.Incubator
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.HeaderCircleButton
 import com.example.ui.components.MinimalScreenHeader
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -107,16 +109,17 @@ fun BreedingScreen(
     val topSelectorTabs = if (isSimpleMode) listOf(s.navPairs, s.clutchesAndEggsTitle) else tabs
     val activeTopIndex = if (isSimpleMode) (if (simpleShowClutches) 1 else 0) else selectedTab
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 820.dp)
+                    .fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
             MinimalScreenHeader(
                 title = headerTitle,
                 onBack = if (isSimpleMode && simpleShowClutches) ({ simpleShowClutches = false }) else null,
@@ -188,26 +191,22 @@ fun BreedingScreen(
             ) {
                 topSelectorTabs.forEachIndexed { idx, label ->
                     val isSelected = activeTopIndex == idx
-                    val activeGradient = Brush.horizontalGradient(
-                        listOf(
-                            com.example.ui.theme.HeroIndigoStart,
-                            com.example.ui.theme.HeroPlumEnd
-                        )
-                    )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .then(
                                 if (isSelected) {
-                                    Modifier.background(activeGradient)
+                                    Modifier
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .border(
+                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
+                                            RoundedCornerShape(50)
+                                        )
                                 } else {
                                     Modifier
-                                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f))
+                                        .background(Color.White.copy(alpha = 0.22f))
                                         .border(
-                                            BorderStroke(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                            ),
+                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
                                             RoundedCornerShape(50)
                                         )
                                 }
@@ -226,8 +225,8 @@ fun BreedingScreen(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.primary
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White
                         )
                     }
                 }
@@ -293,5 +292,6 @@ fun BreedingScreen(
                 }
             }
         }
+    }
     }
 }

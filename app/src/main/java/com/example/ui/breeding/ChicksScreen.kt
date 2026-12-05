@@ -63,6 +63,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Chick
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.CuteBabyChickAvatar
 import com.example.ui.components.DatePickerField
@@ -79,6 +80,7 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.MutedInk
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -127,15 +129,16 @@ fun ChicksScreen(
         }.sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxSize()
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 820.dp)
+                    .fillMaxSize()
+            ) {
             MinimalScreenHeader(
                 title = s.chicks,
                 leftAction = if (onOpenProfile != null) ({
@@ -270,6 +273,7 @@ fun ChicksScreen(
                 }
             }
         }
+    }
     }
 
     if (selectedChickDetail != null) {
@@ -467,18 +471,19 @@ private fun ChickNurseryCard(
     val firstPhoto = chick.photoPaths.firstOrNull().orEmpty()
     val speciesSubtitle = chick.speciesName
 
+    val ext = LocalAviBreedColors.current
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = BorderStroke(0.75.dp, ext.divider),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .testTag("chick_card_${chick.id}")
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (firstPhoto.isNotBlank()) {

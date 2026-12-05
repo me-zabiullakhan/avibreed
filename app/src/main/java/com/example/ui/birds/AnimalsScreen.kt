@@ -46,6 +46,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.PetAnimal
 import com.example.domain.BreedingAnalytics
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.DropdownSelector
@@ -61,6 +63,7 @@ import com.example.ui.components.SearchFilterBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -92,12 +95,14 @@ fun AnimalsScreen(
         }.sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 820.dp)
-                .fillMaxSize()
-        ) {
+    val ext = LocalAviBreedColors.current
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 820.dp)
+                    .fillMaxSize()
+            ) {
             MinimalScreenHeader(
                 title = "Pet Animals & Exotics",
                 onBack = onBack,
@@ -166,24 +171,24 @@ fun AnimalsScreen(
                 } else {
                     items(filtered, key = { it.id }) { animal ->
                         Card(
-                            shape = MaterialTheme.shapes.large,
+                            shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            border = BorderStroke(0.75.dp, ext.divider),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { if (data.canManageBirds) editing = animal }
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 PhotoThumbnail(
                                     path = animal.photoPaths.firstOrNull().orEmpty(),
                                     contentDescription = animal.displayTitle(),
-                                    size = 58.dp,
-                                    circle = true
+                                    size = 64.dp,
+                                    circle = false
                                 )
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -218,6 +223,7 @@ fun AnimalsScreen(
                 }
             }
         }
+    }
     }
 
     if (showCreate || editing != null) {

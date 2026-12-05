@@ -87,12 +87,14 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.SUPPORTED_LANGUAGES
 import com.example.ui.i18n.languageDisplayLabel
 import com.example.ui.i18n.normalizeLanguageKey
+import com.example.ui.theme.LocalAviBreedColors
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -124,10 +126,16 @@ sealed interface StaffAuthResult {
 }
 
 object CredentialAuthManager {
+    private fun resolveWebClientId(context: Context): String {
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        return if (resId != 0) context.getString(resId).trim() else ""
+    }
+
     suspend fun attemptAutoSignIn(context: Context): FirebaseUser? {
         Firebase.auth.currentUser?.let { return it }
         return try {
-            val serverClientId = context.getString(R.string.default_web_client_id)
+            val serverClientId = resolveWebClientId(context)
+            if (serverClientId.isBlank()) return null
             val option = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
                 .setAutoSelectEnabled(true)
@@ -152,7 +160,10 @@ object CredentialAuthManager {
 
     suspend fun onGoogleSignInClicked(context: Context): AuthResult {
         return try {
-            val serverClientId = context.getString(R.string.default_web_client_id)
+            val serverClientId = resolveWebClientId(context)
+            if (serverClientId.isBlank()) {
+                return AuthResult.Error("Google Sign-In is unavailable because google-services.json is not configured. Please sign in with Email & Password.")
+            }
             val signInOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInOption)
@@ -390,11 +401,12 @@ fun AuthScreen(
     var otpTargetEmail by remember { mutableStateOf("") }
 
     val focusManager = LocalFocusManager.current
+    val ext = LocalAviBreedColors.current
 
+    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .systemBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
@@ -408,9 +420,10 @@ fun AuthScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Card(
-                shape = MaterialTheme.shapes.extraLarge,
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(0.75.dp, ext.divider),
+                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -421,7 +434,8 @@ fun AuthScreen(
                         Box {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                color = ext.secondarySurface,
+                                border = BorderStroke(0.75.dp, ext.divider),
                                 modifier = Modifier
                                     .clickable { showLanguageMenu = true }
                                     .testTag("auth_language_button")
@@ -479,7 +493,8 @@ fun AuthScreen(
                     )
                     Spacer(Modifier.height(14.dp))
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = ext.secondarySurface,
+                        border = BorderStroke(0.75.dp, ext.divider),
                         shape = RoundedCornerShape(50)
                     ) {
                         Row(
@@ -496,6 +511,7 @@ fun AuthScreen(
                             Text(
                                 text = s.authTagline,
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -513,10 +529,10 @@ fun AuthScreen(
                     // Tab selector: Sign In vs Sign Up vs Staff Login
                     TabRow(
                         selectedTabIndex = selectedTab,
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        containerColor = ext.secondarySurface,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                     ) {
                         Tab(
                             selected = selectedTab == 0,
@@ -669,11 +685,11 @@ fun AuthScreen(
                                 }
                             },
                             enabled = !isLoading,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(52.dp)
                                 .testTag("email_sign_in_button")
                         ) {
                             if (isLoading) {
@@ -825,11 +841,11 @@ fun AuthScreen(
                                 }
                             },
                             enabled = !isLoading,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(52.dp)
                                 .testTag("email_sign_up_button")
                         ) {
                             if (isLoading) {
@@ -843,8 +859,9 @@ fun AuthScreen(
                     } else {
                         // ----------------- STAFF LOGIN FORM -----------------
                         Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(12.dp),
+                            color = ext.secondarySurface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(0.75.dp, ext.divider),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -860,7 +877,7 @@ fun AuthScreen(
                                 Text(
                                     text = "Enter the Aviary Code, Staff Email & Password created by your aviary owner.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
@@ -960,11 +977,11 @@ fun AuthScreen(
                                 }
                             },
                             enabled = !isLoading,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(52.dp)
                                 .testTag("landing_staff_sign_in_button")
                         ) {
                             if (isLoading) {
@@ -996,10 +1013,11 @@ fun AuthScreen(
                                 }
                             },
                             enabled = !isLoading,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(0.75.dp, ext.divider),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(50.dp)
                                 .testTag("landing_staff_google_button")
                         ) {
                             Icon(
@@ -1018,36 +1036,38 @@ fun AuthScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = ext.divider)
                             Text(
                                 text = "  ${s.orLabel}  ",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = ext.divider)
                         }
                         Spacer(Modifier.height(16.dp))
 
                         // Instant Google Sign In
-                        Button(
+                        OutlinedButton(
                             onClick = {
                                 val enteredPhone = if (selectedTab == 0) signInPhone else signUpPhone
                                 onGoogleSignIn(formatFullPhoneNumber(selectedCountry, enteredPhone))
                             },
                             enabled = !isLoading,
-                            shape = MaterialTheme.shapes.medium,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = ext.secondarySurface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
                             ),
+                            border = BorderStroke(0.75.dp, ext.divider),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
+                                .height(52.dp)
                                 .testTag("google_sign_in_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AccountCircle,
                                 contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(Modifier.width(10.dp))
@@ -1070,6 +1090,7 @@ fun AuthScreen(
                 }
             }
         }
+    }
     }
 
     // ----------------- FORGOT PASSWORD DIALOG -----------------

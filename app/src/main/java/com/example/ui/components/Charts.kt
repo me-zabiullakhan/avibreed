@@ -40,12 +40,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AmberGold
-import com.example.ui.theme.CanopyGreen
-import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.ForestAccent
-import com.example.ui.theme.MossGreen
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.example.ui.theme.LightAccent
+import com.example.ui.theme.LightPrimary
+import com.example.ui.theme.LightSecondary
+import com.example.ui.theme.LocalAviBreedColors
+import com.example.ui.theme.SkyMaleBlue
 import com.example.ui.theme.SlateNeutral
+import com.example.ui.theme.SunsetPrimary
 import com.example.ui.theme.TerracottaAlert
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -58,14 +60,14 @@ data class ChartSlice(
 )
 
 val ChartPalette = listOf(
-    CanopyGreen,
-    ForestAccent,
-    AmberGold,
-    MossGreen,
-    TerracottaAlert,
+    LightPrimary,
+    LightAccent,
+    LightSecondary,
+    SunsetPrimary,
+    SkyMaleBlue,
+    Color(0xFFA77AD4),
+    Color(0xFFF59E0B),
     SlateNeutral,
-    Color(0xFF0E7490),
-    Color(0xFF0284C7),
 )
 
 @Composable
@@ -77,12 +79,12 @@ fun InteractiveBarChartCard(
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by remember(items) { mutableIntStateOf(if (items.isNotEmpty()) 0 else -1) }
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val gridColor = LocalAviBreedColors.current.divider
 
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, gridColor),
+        border = BorderStroke(0.75.dp, gridColor),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -165,12 +167,12 @@ fun InteractiveDonutChartCard(
     val nonZero = remember(slices) { slices.filter { it.value > 0f } }
     var selectedIdx by remember(nonZero) { mutableIntStateOf(if (nonZero.isNotEmpty()) 0 else -1) }
     val bgHole = MaterialTheme.colorScheme.surface
-    val outline = MaterialTheme.colorScheme.outlineVariant
+    val outline = LocalAviBreedColors.current.divider
 
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = bgHole),
-        border = BorderStroke(1.dp, outline),
+        border = BorderStroke(0.75.dp, outline),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -273,7 +275,7 @@ fun InteractiveDualBarChartCard(
     labels: List<String>,
     seriesAName: String,
     seriesA: List<Float>,
-    seriesAColor: Color = EmeraldSuccess,
+    seriesAColor: Color = LocalAviBreedColors.current.accent,
     seriesBName: String,
     seriesB: List<Float>,
     seriesBColor: Color = TerracottaAlert,
@@ -281,12 +283,12 @@ fun InteractiveDualBarChartCard(
     modifier: Modifier = Modifier,
 ) {
     var selectedIdx by remember(labels) { mutableIntStateOf(if (labels.isNotEmpty()) labels.lastIndex else -1) }
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val gridColor = LocalAviBreedColors.current.divider
 
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, gridColor),
+        border = BorderStroke(0.75.dp, gridColor),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -374,14 +376,14 @@ fun InteractiveGrowthCurveChart(
     unitLabel: String = "g",
     modifier: Modifier = Modifier,
 ) {
-    val lineColor = CanopyGreen
-    val dotColor = AmberGold
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val lineColor = LocalAviBreedColors.current.accent
+    val dotColor = MaterialTheme.colorScheme.primary
+    val gridColor = LocalAviBreedColors.current.divider
 
     Card(
-        shape = MaterialTheme.shapes.large,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, gridColor),
+        border = BorderStroke(0.75.dp, gridColor),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

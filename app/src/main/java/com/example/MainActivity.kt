@@ -89,6 +89,7 @@ import com.example.ui.breeding.PairDetailScreen
 import com.example.ui.calendar.CalendarScreen
 import com.example.ui.calendar.NotificationsScreen
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.rememberAppUpdateController
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.i18n.LocalAppStrings
@@ -107,12 +108,7 @@ import com.example.ui.more.ShowcaseScreen
 import com.example.ui.more.TeamAndAviaryScreen
 import com.example.ui.species.SpeciesScreen
 import com.example.ui.theme.AvibreedTheme
-import com.example.ui.theme.HeroIndigoStart
-import com.example.ui.theme.HeroPlumEnd
-import com.example.ui.theme.LocalResolvedVisualTheme
-import com.example.ui.theme.ResolvedVisualTheme
-import com.example.ui.theme.SunsetHeroEnd
-import com.example.ui.theme.SunsetHeroStart
+import com.example.ui.theme.LocalAviBreedColors
 import com.example.util.ApkUpdateManager
 import com.example.util.NotificationHelper
 import com.example.util.configureAppCheck
@@ -270,8 +266,10 @@ fun AvibreedRoot() {
                 val user = currentUser
                 when {
                     !authChecked -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                        AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                     user == null || holdAuthScreenForFlow -> {
@@ -488,11 +486,17 @@ fun AvibreedRoot() {
                         }
                     }
                     aviaryProvisionedUid != user.uid -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator()
-                                Spacer(Modifier.height(12.dp))
-                                Text("Preparing your AVIBREED workspace...", style = MaterialTheme.typography.bodyMedium)
+                        AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(
+                                        "Preparing your AVIBREED workspace...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
                             }
                         }
                     }
@@ -645,6 +649,7 @@ private fun AvibreedWorkspaceShell(
     val useRail = LocalConfiguration.current.screenWidthDp >= 700
 
     Scaffold(
+        containerColor = Color.Transparent,
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -977,21 +982,22 @@ private fun FloatingPillBottomBar(
     onSelect: (AppDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val resolvedTheme = LocalResolvedVisualTheme.current
-    val activeGradient = remember(resolvedTheme) {
-        if (resolvedTheme == ResolvedVisualTheme.SUNSET) {
-            Brush.horizontalGradient(listOf(SunsetHeroStart, SunsetHeroEnd))
-        } else {
-            Brush.horizontalGradient(listOf(HeroIndigoStart, HeroPlumEnd))
-        }
-    }
+    val ext = LocalAviBreedColors.current
+    val activeBrush = Brush.horizontalGradient(
+        listOf(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)
+        )
+    )
 
     Surface(
-        shape = RoundedCornerShape(32.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        shadowElevation = 10.dp,
-        modifier = modifier.widthIn(max = 520.dp).fillMaxWidth()
+        shape = RoundedCornerShape(30.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        border = BorderStroke(0.8.dp, ext.divider),
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
@@ -1003,14 +1009,15 @@ private fun FloatingPillBottomBar(
             tabs.forEach { tab ->
                 val selected = currentDest == tab.dest
                 val interactionSource = remember { MutableInteractionSource() }
+                val activeTint = MaterialTheme.colorScheme.onPrimary
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .then(
-                            if (selected) Modifier.background(activeGradient)
+                            if (selected) Modifier.background(activeBrush)
                             else Modifier
                         )
                         .clickable(
@@ -1027,16 +1034,15 @@ private fun FloatingPillBottomBar(
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
-                            tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (selected) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = tab.label,
-                            fontSize = 11.sp,
-                            lineHeight = 13.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (selected) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
