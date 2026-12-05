@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">AVIBREED</string>
+    <string name="default_web_client_id">107141071410-placeholder.apps.googleusercontent.com</string>
 </resources>
