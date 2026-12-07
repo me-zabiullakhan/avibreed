@@ -15,8 +15,16 @@ object FirestoreProvider {
         synchronized(this) {
             cachedDb?.let { return it }
             val appCtx = context.applicationContext
-            val databaseId = appCtx.getString(R.string.firestore_database_id)
-            val db = FirebaseFirestore.getInstance(databaseId)
+            val db = try {
+                FirebaseFirestore.getInstance()
+            } catch (_: Exception) {
+                val databaseId = runCatching { appCtx.getString(R.string.firestore_database_id) }.getOrNull().orEmpty()
+                if (databaseId.isNotBlank()) {
+                    FirebaseFirestore.getInstance(databaseId)
+                } else {
+                    FirebaseFirestore.getInstance()
+                }
+            }
             try {
                 val settings = FirebaseFirestoreSettings.Builder()
                     .setLocalCacheSettings(
