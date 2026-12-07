@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -88,6 +87,7 @@ import com.example.ui.auth.CredentialAuthManager
 import com.example.ui.auth.FeatureOnboardingScreen
 import com.example.ui.auth.ModeSelectionScreen
 import com.example.ui.auth.StaffAuthResult
+import com.example.ui.auth.findActivity
 import com.example.ui.birds.AnimalsScreen
 import com.example.ui.birds.BirdDetailScreen
 import com.example.ui.birds.BirdsScreen
@@ -98,6 +98,7 @@ import com.example.ui.breeding.PairDetailScreen
 import com.example.ui.calendar.CalendarScreen
 import com.example.ui.calendar.NotificationsScreen
 import com.example.ui.components.AppUpdateDialog
+import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.rememberAppUpdateController
 import com.example.ui.dashboard.DashboardScreen
@@ -131,6 +132,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.auth.userProfileChangeRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface AppDestination {
     data object Dashboard : AppDestination
@@ -261,15 +263,11 @@ fun AvibreedRoot() {
         if (user != null && !holdAuthScreenForFlow && aviaryProvisionedUid != user.uid) {
             val db = FirestoreProvider.getDatabase(context)
             val coreRepo = AviaryCoreRepository(db)
-            coreRepo.ensureUserAndDefaultAviary(user, pendingPhoneNumber)
-                .onSuccess {
-                    aviaryProvisionedUid = user.uid
-                    pendingPhoneNumber = ""
-                }
-                .onFailure { _ ->
-                    aviaryProvisionedUid = user.uid
-                    pendingPhoneNumber = ""
-                }
+            withTimeoutOrNull(12_000L) {
+                coreRepo.ensureUserAndDefaultAviary(user, pendingPhoneNumber)
+            }
+            aviaryProvisionedUid = user.uid
+            pendingPhoneNumber = ""
         }
     }
 
@@ -330,7 +328,8 @@ fun AvibreedRoot() {
                                     authError = null
                                     pendingPhoneNumber = phone
                                     holdAuthScreenForFlow = false
-                                    when (val res = CredentialAuthManager.onGoogleSignInClicked(context)) {
+                                    val hostActivity = context.findActivity() ?: context
+                                    when (val res = CredentialAuthManager.onGoogleSignInClicked(hostActivity)) {
                                         is AuthResult.Success -> currentUser = res.user
                                         AuthResult.Cancelled -> Unit
                                         is AuthResult.Error -> authError = res.message
@@ -382,6 +381,12 @@ fun AvibreedRoot() {
                                     }
                                     signInLoading = false
                                 }
+                            },
+                            onPhoneAuthSuccess = { user, e164Phone ->
+                                authError = null
+                                pendingPhoneNumber = e164Phone
+                                holdAuthScreenForFlow = false
+                                currentUser = user
                             },
                             onForgotPassword = { email, onDone ->
                                 scope.launch {
@@ -659,14 +664,14 @@ private fun AvibreedWorkspaceShell(
 
     val tabs = if (isSimpleMode) {
         listOf(
-            TopTab(AppDestination.Birds, s.navBirds, Icons.Rounded.Pets, "nav_birds"),
+            TopTab(AppDestination.Birds, s.navBirds, AviBirdVector, "nav_birds"),
             TopTab(AppDestination.Breeding, s.navPairs, Icons.Rounded.Favorite, "nav_breeding"),
             TopTab(AppDestination.Chicks, s.navChicks, Icons.Rounded.Eco, "nav_chicks"),
         )
     } else {
         listOf(
             TopTab(AppDestination.Dashboard, s.navHome, Icons.Rounded.Home, "nav_dashboard"),
-            TopTab(AppDestination.Birds, s.navBirds, Icons.Rounded.Pets, "nav_birds"),
+            TopTab(AppDestination.Birds, s.navBirds, AviBirdVector, "nav_birds"),
             TopTab(AppDestination.Breeding, s.navPairs, Icons.Rounded.Favorite, "nav_breeding"),
             TopTab(AppDestination.Chicks, s.navChicks, Icons.Rounded.Eco, "nav_chicks"),
             TopTab(AppDestination.More, s.navMenu, Icons.Rounded.Menu, "nav_more"),
@@ -775,6 +780,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenInventory = { navigateTo(AppDestination.Inventory) },
                                     onOpenCustomers = { navigateTo(AppDestination.CustomersSales) },
                                     onOpenReports = { navigateTo(AppDestination.Reports) },
+                                    onOpenTeam = { navigateTo(AppDestination.Team) },
                                     onCreateAviary = vm::createNewAviary,
                                 )
                                 AppDestination.Birds -> BirdsScreen(
@@ -784,6 +790,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenNotifications = if (isSimpleMode) ({ navigateTo(AppDestination.Notifications) }) else null,
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
                                     onSaveBird = vm::saveBird,
+                                    onSaveBirdWithMate = vm::saveBirdWithMate,
                                     onBulkSaveBirds = vm::bulkSaveBirds,
                                     onDeleteBird = vm::deleteBird,
                                 )
@@ -792,6 +799,7 @@ private fun AvibreedWorkspaceShell(
                                     data = data,
                                     onBack = { navigateBack() },
                                     onSaveBird = vm::saveBird,
+                                    onSaveBirdWithMate = vm::saveBirdWithMate,
                                     onDeleteBird = vm::deleteBird,
                                     onTransferCage = vm::transferBirdCage,
                                     onTransferAviary = vm::transferBirdToAviary,
@@ -909,6 +917,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenSpecies = { navigateTo(AppDestination.Species) },
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
                                     onOpenSettings = { navigateTo(AppDestination.Profile) },
+                                    onSwitchAviary = vm::switchAviary,
                                     onUpdateAviary = vm::updateActiveAviary,
                                     onCreateAviary = vm::createNewAviary,
                                 )

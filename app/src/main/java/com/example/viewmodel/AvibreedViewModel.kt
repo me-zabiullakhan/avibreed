@@ -554,6 +554,66 @@ class AvibreedViewModel(
         runAction("Saved bird ${bird.displayTitle()}") { aviary, _ -> coreRepo.saveBird(aviary, bird) }
     }
 
+    fun saveBirdWithMate(bird: Bird, mateBird: Bird?) {
+        val aviary = activeAviary() ?: run {
+            emitMessage("No active aviary selected.")
+            return
+        }
+        val data = currentData()
+        viewModelScope.launch {
+            coreRepo.saveBird(aviary, bird)
+                .onSuccess { savedBirdId ->
+                    val shouldAutoPair = bird.availabilityStatus == "Paired" &&
+                        mateBird != null &&
+                        mateBird.id.isNotBlank() &&
+                        mateBird.id != savedBirdId
+                    if (shouldAutoPair && mateBird != null) {
+                        val existingActivePair = data?.pairs?.any { p ->
+                            p.status !in listOf("Separated", "Retired") &&
+                                ((p.maleBirdId == savedBirdId && p.femaleBirdId == mateBird.id) ||
+                                    (p.femaleBirdId == savedBirdId && p.maleBirdId == mateBird.id))
+                        } == true
+                        if (existingActivePair) {
+                            emitMessage("Saved ${bird.displayTitle()}")
+                        } else {
+                            val savedBird = bird.copy(id = savedBirdId)
+                            val (male, female) = if (
+                                savedBird.gender == "Female" ||
+                                (savedBird.gender != "Male" && mateBird.gender == "Male")
+                            ) {
+                                mateBird to savedBird
+                            } else {
+                                savedBird to mateBird
+                            }
+                            val pair = BreedingPair(
+                                pairCode = "P-${(data?.pairs?.size ?: 0) + 1}",
+                                maleBirdId = male.id,
+                                femaleBirdId = female.id,
+                                maleLabel = male.displayTitle(),
+                                femaleLabel = female.displayTitle(),
+                                speciesId = savedBird.speciesId.ifBlank { mateBird.speciesId },
+                                speciesName = savedBird.speciesName.ifBlank { mateBird.speciesName },
+                                pairingDate = BreedingAnalytics.todayIso(),
+                                cageId = savedBird.cageId.ifBlank { mateBird.cageId },
+                                cageLabel = savedBird.cageLabel.ifBlank { mateBird.cageLabel },
+                                status = "Newly Paired"
+                            )
+                            breedingRepo.savePair(aviary, pair)
+                                .onSuccess {
+                                    emitMessage("Saved ${savedBird.displayTitle()} & paired with ${mateBird.displayTitle()}")
+                                }
+                                .onFailure { err ->
+                                    emitMessage("Bird saved, could not auto-pair: ${err.toUserFriendlyMessage()}")
+                                }
+                        }
+                    } else {
+                        emitMessage("Saved bird ${bird.displayTitle()}")
+                    }
+                }
+                .onFailure { emitMessage(it.toUserFriendlyMessage()) }
+        }
+    }
+
     fun bulkSaveBirds(birds: List<Bird>) {
         runAction("Registered ${birds.size} birds") { aviary, _ -> coreRepo.bulkSaveBirds(aviary, birds) }
     }

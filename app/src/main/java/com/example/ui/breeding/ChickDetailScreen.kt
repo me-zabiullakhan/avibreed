@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Female
 import androidx.compose.material.icons.rounded.Male
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.QuestionMark
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Upgrade
@@ -87,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Bird
 import com.example.data.model.Chick
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.CuteBabyChickAvatar
@@ -936,7 +936,7 @@ fun ChickDetailScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("chick_view_adult_bird_btn")
                                 ) {
-                                    Icon(Icons.Rounded.Pets, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(AviBirdVector, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text("View Adult Bird", style = MaterialTheme.typography.labelLarge)
                                 }

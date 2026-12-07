@@ -33,12 +33,14 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -81,12 +83,14 @@ fun MoreHubScreen(
     onOpenSpecies: () -> Unit,
     onOpenTeam: () -> Unit,
     onOpenSettings: () -> Unit,
+    onSwitchAviary: (String) -> Unit = {},
     onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val s = LocalAppStrings.current
     val ext = LocalAviBreedColors.current
     var showEditAviaryDialog by remember { mutableStateOf(false) }
+    var showSwitchAviaryDialog by remember { mutableStateOf(false) }
 
     AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -106,6 +110,12 @@ fun MoreHubScreen(
                 ) {
                     item {
                         val activeName = data.activeAviary?.name ?: "No Aviary Set Yet"
+                        val currentUid = data.userProfile?.userId.orEmpty()
+                        val roleLabel = when {
+                            data.activeAviary == null -> "Setup"
+                            data.activeAviary.ownerId == currentUid -> "Owner"
+                            else -> data.currentMember?.role?.ifBlank { "Staff" } ?: "Staff"
+                        }
                         Card(
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -116,49 +126,63 @@ fun MoreHubScreen(
                                 .clickable { showEditAviaryDialog = true }
                                 .testTag("hub_aviary_name_card")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(ext.warningContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.Star, contentDescription = null, tint = ext.warning, modifier = Modifier.size(22.dp))
-                                }
-                                Spacer(Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = activeName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (data.activeAviary != null) "Tap to rename your aviary" else "Tap to set aviary name & get started",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = ext.secondarySurface,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(ext.warningContainer),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Rounded.Star, contentDescription = null, tint = ext.warning, modifier = Modifier.size(22.dp))
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (data.activeAviary != null) "Rename" else "Set Name",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            text = activeName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (data.activeAviary != null) {
+                                                "$roleLabel · ${data.aviaries.size} aviaries available"
+                                            } else {
+                                                "Tap to set aviary name & get started"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = ext.secondarySurface,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
+                                            Text(
+                                                text = if (data.activeAviary != null) "Rename" else "Set Name",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                                if (data.aviaries.size > 1 || data.activeAviary?.ownerId != currentUid) {
+                                    OutlinedButton(
+                                        onClick = { showSwitchAviaryDialog = true },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth().testTag("hub_switch_aviary_button")
+                                    ) {
+                                        Icon(Icons.Rounded.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Switch Aviary (Owned / Staff)", fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -328,6 +352,68 @@ fun MoreHubScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showEditAviaryDialog = false }) { Text("Cancel") }
+                }
+            )
+        }
+
+        if (showSwitchAviaryDialog) {
+            val currentUid = data.userProfile?.userId.orEmpty()
+            AlertDialog(
+                onDismissRequest = { showSwitchAviaryDialog = false },
+                title = { Text("Switch Active Aviary", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        data.aviaries.forEach { av ->
+                            val isActive = av.id == data.activeAviary?.id
+                            val roleLabel = if (av.ownerId == currentUid) "Owner" else "Staff"
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isActive) MaterialTheme.colorScheme.primaryContainer else ext.secondarySurface,
+                                border = BorderStroke(
+                                    width = if (isActive) 1.25.dp else 0.75.dp,
+                                    color = if (isActive) MaterialTheme.colorScheme.primary else ext.divider
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onSwitchAviary(av.id)
+                                        showSwitchAviaryDialog = false
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(av.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            text = "$roleLabel${if (av.aviaryCode.isNotBlank()) " · Code: ${av.aviaryCode}" else ""}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = if (isActive) "Active" else "Switch",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showSwitchAviaryDialog = false
+                        onOpenTeam()
+                    }) {
+                        Text("Join / Manage Team")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSwitchAviaryDialog = false }) { Text("Close") }
                 }
             )
         }

@@ -3,6 +3,7 @@ package com.example.ui.birds
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Female
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Male
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -70,9 +70,11 @@ import com.example.data.model.AviaryShowcase
 import com.example.data.model.Bird
 import com.example.data.model.BreedingPair
 import com.example.data.model.Sale
+import com.example.domain.BirdCatalogHelpers
 import com.example.domain.BreedingAnalytics
 import com.example.domain.PedigreeAnalyzer
 import com.example.domain.PedigreeSummary
+import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
@@ -97,6 +99,7 @@ fun BirdDetailScreen(
     data: AviaryWorkspaceData,
     onBack: () -> Unit,
     onSaveBird: (Bird) -> Unit,
+    onSaveBirdWithMate: (Bird, Bird?) -> Unit = { b, _ -> onSaveBird(b) },
     onDeleteBird: (Bird) -> Unit = {},
     onTransferCage: (Bird, String, String, String, String) -> Unit,
     onTransferAviary: (Bird, Aviary, String, String) -> Unit,
@@ -129,6 +132,10 @@ fun BirdDetailScreen(
             onDismiss = { showEdit = false },
             onSave = { updated ->
                 onSaveBird(updated)
+                showEdit = false
+            },
+            onSaveWithMate = { updated, mate ->
+                onSaveBirdWithMate(updated, mate)
                 showEdit = false
             }
         )
@@ -224,6 +231,10 @@ fun BirdDetailScreen(
             onDismiss = { showEdit = false },
             onSave = { updated ->
                 onSaveBird(updated)
+                showEdit = false
+            },
+            onSaveWithMate = { updated, mate ->
+                onSaveBirdWithMate(updated, mate)
                 showEdit = false
             }
         )
@@ -546,7 +557,7 @@ private fun SimplifiedBirdDetailCard(
             Spacer(Modifier.height(16.dp))
 
             SimplifiedDetailItemRow(
-                icon = Icons.Rounded.Pets,
+                icon = AviBirdVector,
                 iconTint = MaterialTheme.colorScheme.primary,
                 text = "${bird.displayTitle()}${if (bird.mutation.isNotBlank()) " - ${bird.mutation}" else ""}"
             )
@@ -694,11 +705,13 @@ fun BirdFormDialog(
     data: AviaryWorkspaceData,
     onDismiss: () -> Unit,
     onSave: (Bird) -> Unit,
+    onSaveWithMate: ((Bird, Bird?) -> Unit)? = null,
 ) {
     BirdFormDialog(
         data = data,
         onDismiss = onDismiss,
         onSave = onSave,
+        onSaveWithMate = onSaveWithMate,
         existing = existing,
         initial = existing,
         title = title
@@ -713,13 +726,18 @@ fun BirdFormDialog(
     existing: Bird? = null,
     initial: Bird? = existing,
     title: String = if (existing != null || initial != null) "Edit Bird" else "Register New Bird",
+    onSaveWithMate: ((Bird, Bird?) -> Unit)? = null,
 ) {
     val currentBird = existing ?: initial
-    val defaultSpecies = data.species.firstOrNull { it.id == currentBird?.speciesId } ?: data.species.firstOrNull()
+    val sortedSpecies = remember(data.species) { BirdCatalogHelpers.sortSpeciesMostCommonFirst(data.species) }
+    val defaultSpecies = sortedSpecies.firstOrNull { it.id == currentBird?.speciesId } ?: sortedSpecies.firstOrNull()
     var birdCode by remember { mutableStateOf(currentBird?.birdCode ?: "B-${data.birds.size + 1}") }
     var ringNumber by remember { mutableStateOf(currentBird?.ringNumber.orEmpty()) }
     var name by remember { mutableStateOf(currentBird?.name.orEmpty()) }
     var selectedSpeciesName by remember { mutableStateOf(currentBird?.speciesName ?: defaultSpecies?.name.orEmpty()) }
+    val selectedSpecies = remember(selectedSpeciesName, sortedSpecies) {
+        sortedSpecies.firstOrNull { it.name == selectedSpeciesName } ?: defaultSpecies
+    }
     var mutation by remember { mutableStateOf(currentBird?.mutation.orEmpty()) }
     var variety by remember { mutableStateOf(currentBird?.variety.orEmpty()) }
     var gender by remember { mutableStateOf(currentBird?.gender ?: "Unknown") }
@@ -731,12 +749,29 @@ fun BirdFormDialog(
     var notes by remember { mutableStateOf(currentBird?.notes.orEmpty()) }
     var photos by remember { mutableStateOf(currentBird?.photoPaths ?: emptyList()) }
 
+    val existingPartner = remember(currentBird?.id, data.pairs, data.birds) {
+        val bid = currentBird?.id.orEmpty()
+        if (bid.isBlank()) null
+        else {
+            val activePair = data.pairs.firstOrNull { p ->
+                p.status !in listOf("Separated", "Retired") && (p.maleBirdId == bid || p.femaleBirdId == bid)
+            }
+            val mateId = when {
+                activePair == null -> ""
+                activePair.maleBirdId == bid -> activePair.femaleBirdId
+                else -> activePair.maleBirdId
+            }
+            data.birds.firstOrNull { it.id == mateId }
+        }
+    }
+    var selectedMate by remember(currentBird?.id) { mutableStateOf(existingPartner) }
+
     FormDialog(
         title = title,
         onDismiss = onDismiss,
         saveEnabled = birdCode.isNotBlank() && selectedSpeciesName.isNotBlank(),
         onSave = {
-            val sp = data.species.firstOrNull { it.name == selectedSpeciesName } ?: defaultSpecies
+            val sp = selectedSpecies
             val cage = data.cages.firstOrNull { it.cageNumber == cageLabel }
             val price = sellingPriceStr.toDoubleOrNull() ?: 0.0
             val updated = (currentBird ?: Bird()).copy(
@@ -757,16 +792,21 @@ fun BirdFormDialog(
                 notes = notes.trim(),
                 photoPaths = photos
             )
-            onSave(updated)
+            if (onSaveWithMate != null) {
+                onSaveWithMate(updated, if (availabilityStatus == "Paired") selectedMate else null)
+            } else {
+                onSave(updated)
+            }
         }
     ) {
-        FormSectionCard(title = "Identity & Species", icon = Icons.Rounded.Pets, accentColor = MaterialTheme.colorScheme.primary) {
-            if (data.species.isNotEmpty()) {
-                DropdownSelector(
-                    label = "Species *",
-                    selectedValue = selectedSpeciesName,
-                    options = data.species.map { it.name },
-                    onSelect = { selectedSpeciesName = it }
+        FormSectionCard(title = "Identity & Species", icon = AviBirdVector, accentColor = MaterialTheme.colorScheme.primary) {
+            if (sortedSpecies.isNotEmpty()) {
+                SpeciesSelectorField(
+                    species = sortedSpecies,
+                    selectedSpeciesName = selectedSpeciesName,
+                    onSelect = { sp ->
+                        selectedSpeciesName = sp.name
+                    }
                 )
             }
             OutlinedTextField(
@@ -805,14 +845,11 @@ fun BirdFormDialog(
                 options = listOf("Unknown", "Male", "Female"),
                 onSelect = { gender = it }
             )
-            OutlinedTextField(
-                value = mutation,
-                onValueChange = { mutation = it },
-                label = { Text("Mutation / Color (e.g. BCBB, Pastel)") },
-                singleLine = true,
-                shape = AvibreedFieldShape,
-                colors = avibreedFieldColors(),
-                modifier = Modifier.fillMaxWidth().testTag("bird_mutation_input")
+            MutationDropdownField(
+                species = selectedSpecies,
+                speciesName = selectedSpeciesName,
+                mutation = mutation,
+                onMutationChange = { mutation = it }
             )
             DatePickerField(
                 label = "Hatch / Birth Date",
@@ -837,6 +874,17 @@ fun BirdFormDialog(
                 options = listOf("Available", "Reserved", "Paired", "Sold", "Deceased", "Retired"),
                 onSelect = { availabilityStatus = it }
             )
+            AnimatedVisibility(visible = availabilityStatus == "Paired") {
+                MateBirdPickerField(
+                    currentBirdId = currentBird?.id.orEmpty(),
+                    currentSpeciesId = selectedSpecies?.id.orEmpty(),
+                    currentSpeciesName = selectedSpeciesName,
+                    currentGender = gender,
+                    allBirds = data.birds,
+                    selectedMate = selectedMate,
+                    onSelectMate = { selectedMate = it }
+                )
+            }
             DropdownSelector(
                 label = "Health",
                 selectedValue = healthStatus,
@@ -885,7 +933,11 @@ fun BulkRegisterBirds(
     onDismiss: () -> Unit,
     onBulkSave: (List<Bird>) -> Unit
 ) {
-    var speciesName by remember { mutableStateOf(data.species.firstOrNull()?.name.orEmpty()) }
+    val sortedSpecies = remember(data.species) { BirdCatalogHelpers.sortSpeciesMostCommonFirst(data.species) }
+    var speciesName by remember { mutableStateOf(sortedSpecies.firstOrNull()?.name.orEmpty()) }
+    val selectedSpecies = remember(speciesName, sortedSpecies) {
+        sortedSpecies.firstOrNull { it.name == speciesName }
+    }
     var prefix by remember { mutableStateOf("B") }
     var countStr by remember { mutableStateOf("5") }
     var gender by remember { mutableStateOf("Unknown") }
@@ -895,9 +947,9 @@ fun BulkRegisterBirds(
     FormDialog(
         title = "Bulk Register Birds",
         onDismiss = onDismiss,
-        saveEnabled = data.species.isNotEmpty() && (countStr.toIntOrNull() ?: 0) in 1..50,
+        saveEnabled = sortedSpecies.isNotEmpty() && (countStr.toIntOrNull() ?: 0) in 1..50,
         onSave = {
-            val sp = data.species.firstOrNull { it.name == speciesName } ?: return@FormDialog
+            val sp = selectedSpecies ?: return@FormDialog
             val count = (countStr.toIntOrNull() ?: 1).coerceIn(1, 50)
             val cage = data.cages.firstOrNull { it.cageNumber == cageLabel }
             val startIdx = data.birds.size + 1
@@ -918,8 +970,12 @@ fun BulkRegisterBirds(
             onBulkSave(batch)
         }
     ) {
-        if (data.species.isNotEmpty()) {
-            DropdownSelector("Species", speciesName, data.species.map { it.name }, onSelect = { speciesName = it })
+        if (sortedSpecies.isNotEmpty()) {
+            SpeciesSelectorField(
+                species = sortedSpecies,
+                selectedSpeciesName = speciesName,
+                onSelect = { speciesName = it.name }
+            )
         }
         OutlinedTextField(
             value = prefix,
@@ -939,13 +995,11 @@ fun BulkRegisterBirds(
             modifier = Modifier.fillMaxWidth()
         )
         DropdownSelector("Gender", gender, listOf("Unknown", "Male", "Female"), onSelect = { gender = it })
-        OutlinedTextField(
-            value = mutation,
-            onValueChange = { mutation = it },
-            label = { Text("Mutation") },
-            shape = AvibreedFieldShape,
-            colors = avibreedFieldColors(),
-            modifier = Modifier.fillMaxWidth()
+        MutationDropdownField(
+            species = selectedSpecies,
+            speciesName = speciesName,
+            mutation = mutation,
+            onMutationChange = { mutation = it }
         )
         if (data.cages.isNotEmpty()) {
             DropdownSelector("Cage", cageLabel.ifBlank { "Unassigned" }, listOf("Unassigned") + data.cages.map { it.cageNumber }, onSelect = { cageLabel = if (it == "Unassigned") "" else it })

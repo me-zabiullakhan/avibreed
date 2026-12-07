@@ -79,7 +79,6 @@ import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.SectionHeader
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.StatusPill
-import com.example.ui.components.WeatherAirBanner
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
@@ -147,17 +146,6 @@ fun PairsAndComparisonTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (showWeatherBanner) {
-            item {
-                WeatherAirBanner(
-                    weatherState = weatherState,
-                    useMetricUnits = useMetricUnits,
-                    onRefreshLocation = onRefreshLocationWeather,
-                    onSearchCity = onSearchWeatherCity
-                )
-            }
-        }
-
         // Pairs Summary Cards with 28sp bold KPI numbers
         item {
             val ext = LocalAviBreedColors.current

@@ -681,12 +681,15 @@ fun PhotoThumbnail(
     size: Dp = 56.dp,
     circle: Boolean = false,
     borderColor: Color? = null,
+    isBird: Boolean = true,
+    height: Dp = size,
     modifier: Modifier = Modifier,
 ) {
     val file = remember(path) { PhotoStorageHelper.resolvePhotoFile(path) }
     val clipShape = if (circle) CircleShape else MaterialTheme.shapes.small
     val borderedModifier = modifier
-        .size(size)
+        .width(size)
+        .height(height)
         .clip(clipShape)
         .then(if (borderColor != null) Modifier.border(2.dp, borderColor, clipShape) else Modifier)
     if (file != null) {
@@ -695,6 +698,13 @@ fun PhotoThumbnail(
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = borderedModifier.background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+    } else if (isBird) {
+        BirdProfilePlaceholder(
+            size = minOf(size, height),
+            contentDescription = contentDescription,
+            circle = circle,
+            modifier = borderedModifier
         )
     } else {
         Box(
@@ -705,7 +715,7 @@ fun PhotoThumbnail(
                 imageVector = Icons.Rounded.Pets,
                 contentDescription = contentDescription,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(size * 0.46f)
+                modifier = Modifier.size(minOf(size, height) * 0.46f)
             )
         }
     }
@@ -752,10 +762,12 @@ fun PhotoPickerRow(
                         AsyncImage(
                             model = File(path),
                             contentDescription = "Selected photo",
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
-                                .size(72.dp)
+                                .width(64.dp)
+                                .height(86.dp)
                                 .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
                         )
                         Surface(
                             color = Color.Black.copy(alpha = 0.65f),

@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Species
+import com.example.domain.BirdCatalogHelpers
 import com.example.domain.BreedingAnalytics
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
@@ -81,7 +82,7 @@ fun SpeciesScreen(
 
     val filtered = remember(birdSpecies, query) {
         val q = query.trim().lowercase()
-        birdSpecies.filter { sp ->
+        val matching = birdSpecies.filter { sp ->
             q.isBlank() ||
                 sp.name.lowercase().contains(q) ||
                 sp.scientificName.lowercase().contains(q) ||
@@ -89,6 +90,7 @@ fun SpeciesScreen(
                 sp.mutations.any { m -> m.lowercase().contains(q) } ||
                 sp.varieties.any { v -> v.lowercase().contains(q) }
         }
+        BirdCatalogHelpers.sortSpeciesMostCommonFirst(matching)
     }
 
     val ext = LocalAviBreedColors.current
@@ -143,10 +145,20 @@ fun SpeciesScreen(
                 }
                 items(filtered, key = { it.id }) { sp ->
                     val stats = data.metrics.speciesFinancials.firstOrNull { it.speciesId == sp.id }
+                    val isMostCommon = BirdCatalogHelpers.isMostCommonSpeciesName(sp.name)
                     Card(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(0.75.dp, ext.divider),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isMostCommon) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        ),
+                        border = BorderStroke(
+                            width = if (isMostCommon) 1.25.dp else 0.75.dp,
+                            color = if (isMostCommon) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else ext.divider
+                        ),
                         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -165,6 +177,9 @@ fun SpeciesScreen(
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (isMostCommon) {
+                                        StatusPill("Most Common", PillTone.SUCCESS)
+                                    }
                                     StatusPill(sp.category, PillTone.NEUTRAL)
                                     StatusPill("${sp.incubationDays}d incub.", PillTone.PRIMARY)
                                     if (data.canManageBirds) {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
@@ -16,26 +18,66 @@ object PhotoStorageHelper {
         return runCatching {
             val dir = File(context.filesDir, "photos").apply { mkdirs() }
             val outFile = File(dir, "avi_${UUID.randomUUID()}.jpg")
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val bmp = BitmapFactory.decodeStream(input) ?: return null
-                val maxDim = 1280
-                val scaled = if (bmp.width > maxDim || bmp.height > maxDim) {
-                    val ratio = minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height)
-                    Bitmap.createScaledBitmap(
-                        bmp,
-                        (bmp.width * ratio).toInt().coerceAtLeast(1),
-                        (bmp.height * ratio).toInt().coerceAtLeast(1),
-                        true
+
+            val exifOrientation = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { exifStream ->
+                    ExifInterface(exifStream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
                     )
-                } else bmp
-                FileOutputStream(outFile).use { fos ->
-                    scaled.compress(Bitmap.CompressFormat.JPEG, 86, fos)
-                }
-                if (scaled !== bmp) scaled.recycle()
-                bmp.recycle()
+                } ?: ExifInterface.ORIENTATION_NORMAL
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            val rawBmp = context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input)
+            } ?: return null
+
+            val orientedBmp = applyExifOrientation(rawBmp, exifOrientation)
+            if (orientedBmp !== rawBmp) {
+                rawBmp.recycle()
             }
+
+            val maxDim = 1280
+            val scaled = if (orientedBmp.width > maxDim || orientedBmp.height > maxDim) {
+                val ratio = minOf(maxDim.toFloat() / orientedBmp.width, maxDim.toFloat() / orientedBmp.height)
+                Bitmap.createScaledBitmap(
+                    orientedBmp,
+                    (orientedBmp.width * ratio).toInt().coerceAtLeast(1),
+                    (orientedBmp.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                orientedBmp
+            }
+
+            FileOutputStream(outFile).use { fos ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 88, fos)
+            }
+            if (scaled !== orientedBmp) scaled.recycle()
+            orientedBmp.recycle()
             outFile.absolutePath
         }.getOrNull()
+    }
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            else -> return bitmap
+        }
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
     fun resolvePhotoFile(path: String): File? {

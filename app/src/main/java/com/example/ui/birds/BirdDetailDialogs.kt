@@ -4,13 +4,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,15 +50,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.data.model.Bird
 import com.example.data.model.BreedingPair
 import com.example.domain.BreedingAnalytics
 import com.example.domain.PedigreeAnalyzer
 import com.example.ui.components.AvibreedFieldShape
+import com.example.ui.components.BirdProfilePlaceholder
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.DropdownSelector
 import com.example.ui.components.FormDialog
@@ -500,20 +506,42 @@ fun BirdPhotoGalleryDialog(
         onDismissRequest = onDismiss,
         title = { Text(bird.displayTitle()) },
         text = {
+            val heroPath = photos.firstOrNull().orEmpty()
+            val heroFile = remember(heroPath) { PhotoStorageHelper.resolvePhotoFile(heroPath) }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PhotoThumbnail(
-                    path = photos.firstOrNull().orEmpty(),
-                    contentDescription = bird.displayTitle(),
-                    size = 200.dp,
-                    modifier = Modifier.clip(RoundedCornerShape(20.dp))
-                )
+                if (heroFile != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 180.dp, max = 360.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AsyncImage(
+                            model = heroFile,
+                            contentDescription = bird.displayTitle(),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 180.dp, max = 360.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                        )
+                    }
+                } else {
+                    BirdProfilePlaceholder(
+                        size = 180.dp,
+                        contentDescription = bird.displayTitle(),
+                        modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                    )
+                }
                 if (photos.size > 1) {
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         photos.forEach { path ->
-                            PhotoThumbnail(path = path, contentDescription = "Photo", size = 64.dp)
+                            PhotoThumbnail(path = path, contentDescription = "Photo", size = 56.dp, height = 74.dp)
                         }
                     }
                 }

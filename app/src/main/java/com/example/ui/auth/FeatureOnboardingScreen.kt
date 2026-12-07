@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Storefront
@@ -87,6 +86,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.LocalAviBreedColors
@@ -132,7 +132,7 @@ fun FeatureOnboardingScreen(
             accentColor = cs.primary,
             tintSurfaceColor = if (ext.isDark) Color(0xFF281C3E) else Color(0xFFF3ECFE),
             tags = listOf(
-                OnboardingFeatureTag("Species & Mutations", Icons.Rounded.Pets),
+                OnboardingFeatureTag("Species & Mutations", AviBirdVector),
                 OnboardingFeatureTag("DNA Sexing", Icons.Rounded.Biotech),
                 OnboardingFeatureTag("Pedigree Tree", Icons.Rounded.AccountTree),
                 OnboardingFeatureTag("Ring QR Tags", Icons.Rounded.QrCode2),

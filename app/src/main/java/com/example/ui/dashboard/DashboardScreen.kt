@@ -97,6 +97,7 @@ fun DashboardScreen(
     onOpenInventory: () -> Unit,
     onOpenCustomers: () -> Unit,
     onOpenReports: () -> Unit,
+    onOpenTeam: () -> Unit = {},
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val s = LocalAppStrings.current
@@ -234,20 +235,46 @@ fun DashboardScreen(
                         onOpenBirds = onOpenBirds,
                         onOpenBreeding = onOpenPairs,
                         onOpenSales = onOpenCustomers,
-                        onAviaryPillClick = {
-                            if (data.aviaries.size > 1) showAviaryPicker = true
-                        }
+                        onAviaryPillClick = { showAviaryPicker = true }
                     )
                     DropdownMenu(expanded = showAviaryPicker, onDismissRequest = { showAviaryPicker = false }) {
+                        val currentUid = data.userProfile?.userId.orEmpty()
                         data.aviaries.forEach { av ->
+                            val isActive = av.id == data.activeAviary?.id
+                            val roleLabel = if (av.ownerId == currentUid) "Owner" else "Staff"
                             DropdownMenuItem(
-                                text = { Text(if (av.id == data.activeAviary?.id) "✓ ${av.name}" else av.name) },
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = if (isActive) "✓ ${av.name}" else av.name,
+                                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "$roleLabel${if (av.aviaryCode.isNotBlank()) " · Code: ${av.aviaryCode}" else ""}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                },
                                 onClick = {
                                     onSwitchAviary(av.id)
                                     showAviaryPicker = false
                                 }
                             )
                         }
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Manage / Join Aviary as Staff...",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            onClick = {
+                                showAviaryPicker = false
+                                onOpenTeam()
+                            }
+                        )
                     }
                 }
             }

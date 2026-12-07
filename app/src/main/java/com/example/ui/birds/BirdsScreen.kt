@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.Bird
+import com.example.domain.BirdCatalogHelpers
 import com.example.domain.BreedingAnalytics
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.EmptyStateCard
@@ -83,6 +84,7 @@ fun BirdsScreen(
     onOpenNotifications: (() -> Unit)? = null,
     onOpenBirdDetail: (String) -> Unit,
     onSaveBird: (Bird) -> Unit,
+    onSaveBirdWithMate: (Bird, Bird?) -> Unit = { b, _ -> onSaveBird(b) },
     onBulkSaveBirds: (List<Bird>) -> Unit,
     onDeleteBird: (Bird) -> Unit,
 ) {
@@ -269,13 +271,21 @@ fun BirdsScreen(
                                 }
                             }
                             if (data.species.isNotEmpty()) {
+                                val sortedFilterSpecies = remember(data.species) {
+                                    BirdCatalogHelpers.sortSpeciesMostCommonFirst(data.species)
+                                }
                                 Row(
                                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     FilterChip(selected = speciesFilter == "All", onClick = { speciesFilter = "All" }, label = { Text("All Species") })
-                                    data.species.forEach { sp ->
-                                        FilterChip(selected = speciesFilter == sp.name, onClick = { speciesFilter = sp.name }, label = { Text(sp.name) })
+                                    sortedFilterSpecies.forEach { sp ->
+                                        val isCommon = BirdCatalogHelpers.isMostCommonSpeciesName(sp.name)
+                                        FilterChip(
+                                            selected = speciesFilter == sp.name,
+                                            onClick = { speciesFilter = sp.name },
+                                            label = { Text(if (isCommon) "★ ${sp.name}" else sp.name) }
+                                        )
                                     }
                                 }
                             }
@@ -354,6 +364,11 @@ fun BirdsScreen(
                 onSaveBird(bird)
                 showCreateDialog = false
                 editingBird = null
+            },
+            onSaveWithMate = { bird, mate ->
+                onSaveBirdWithMate(bird, mate)
+                showCreateDialog = false
+                editingBird = null
             }
         )
     }
@@ -418,7 +433,8 @@ private fun BirdDirectoryCard(
             PhotoThumbnail(
                 path = bird.photoPaths.firstOrNull().orEmpty(),
                 contentDescription = bird.displayTitle(),
-                size = 68.dp,
+                size = 56.dp,
+                height = 74.dp,
                 circle = false,
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             )

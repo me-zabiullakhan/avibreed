@@ -88,6 +88,7 @@ import com.example.data.model.AviaryAlarm
 import com.example.data.model.StaffInvite
 import com.example.domain.BreedingAnalytics
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AviBreedGradientBackground
@@ -162,6 +163,7 @@ fun ProfileAndSettingsScreen(
     var showSupportDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var showJoinStaffDialog by remember { mutableStateOf(false) }
+    var showSwitchAviaryDialog by remember { mutableStateOf(false) }
     var showEditAviaryDialog by remember { mutableStateOf(false) }
     var pendingInviteToJoin by remember { mutableStateOf<StaffInvite?>(null) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
@@ -376,7 +378,7 @@ fun ProfileAndSettingsScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        "${data.aviaries.size} aviaries · ${data.currentMember?.role ?: "Owner"}${if (avCode.isNotBlank()) " · Code: $avCode" else ""}",
+                                        "${data.aviaries.size} aviaries · ${if (data.activeAviary?.ownerId == profile?.userId) "Owner" else (data.currentMember?.role ?: "Staff")}${if (avCode.isNotBlank()) " · Code: $avCode" else ""}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -387,7 +389,7 @@ fun ProfileAndSettingsScreen(
                                     }
                                 }
                                 Text(
-                                    "Manage >",
+                                    if (data.aviaries.size > 1) "Switch / Manage >" else "Manage >",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -631,6 +633,16 @@ fun ProfileAndSettingsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
+                                ProfileActionRow(
+                                    icon = Icons.Rounded.SwapHoriz,
+                                    badgeBg = ext.secondarySurface,
+                                    badgeTint = MaterialTheme.colorScheme.primary,
+                                    title = "Switch Active Aviary",
+                                    trailingText = "${data.activeAviary?.name ?: "Select"} (${data.aviaries.size})",
+                                    testTag = "profile_switch_aviary_button",
+                                    onClick = { showSwitchAviaryDialog = true }
+                                )
+                                ProfileDivider()
                                 ProfileActionRow(
                                     icon = Icons.Rounded.Group,
                                     badgeBg = ext.successContainer,
@@ -1017,6 +1029,68 @@ fun ProfileAndSettingsScreen(
                 pendingInviteToJoin = null
             },
             onJoin = onJoinAsStaff
+        )
+    }
+
+    if (showSwitchAviaryDialog) {
+        val currentUid = profile?.userId.orEmpty()
+        AlertDialog(
+            onDismissRequest = { showSwitchAviaryDialog = false },
+            title = { Text("Switch Active Aviary", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    data.aviaries.forEach { av ->
+                        val isActive = av.id == data.activeAviary?.id
+                        val roleLabel = if (av.ownerId == currentUid) "Owner" else "Staff"
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isActive) MaterialTheme.colorScheme.primaryContainer else ext.secondarySurface,
+                            border = BorderStroke(
+                                width = if (isActive) 1.25.dp else 0.75.dp,
+                                color = if (isActive) MaterialTheme.colorScheme.primary else ext.divider
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onSwitchAviary(av.id)
+                                    showSwitchAviaryDialog = false
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(av.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "$roleLabel${if (av.aviaryCode.isNotBlank()) " · Code: ${av.aviaryCode}" else ""}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = if (isActive) "Active" else "Switch",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSwitchAviaryDialog = false
+                    showJoinStaffDialog = true
+                }) {
+                    Text("Join Aviary as Staff")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSwitchAviaryDialog = false }) { Text("Close") }
+            }
         )
     }
 

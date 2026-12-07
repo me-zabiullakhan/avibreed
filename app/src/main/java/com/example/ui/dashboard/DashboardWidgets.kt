@@ -32,9 +32,9 @@ import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Egg
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Sell
@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBirdVector
 import com.example.ui.components.PhotoThumbnail
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.theme.AmberGold
@@ -385,26 +386,50 @@ fun HeroFinanceFlockCard(
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
+                    val activeAv = data.activeAviary
+                    val currentUid = data.userProfile?.userId.orEmpty()
+                    val roleTag = when {
+                        activeAv == null -> ""
+                        activeAv.ownerId == currentUid -> "Owner"
+                        else -> data.currentMember?.role?.ifBlank { "Staff" } ?: "Staff"
+                    }
                     Surface(
-                        color = Color.White.copy(alpha = 0.16f),
+                        color = Color.White.copy(alpha = 0.20f),
                         shape = RoundedCornerShape(50),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
                         modifier = Modifier
                             .clickable(onClick = onAviaryPillClick)
                             .testTag("switch_aviary_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFFFDE68A), modifier = Modifier.size(13.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = data.activeAviary?.name?.take(12)?.ifBlank { cur } ?: cur,
+                                text = activeAv?.name?.take(14)?.ifBlank { cur } ?: cur,
                                 style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                            if (roleTag.isNotBlank()) {
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "· $roleTag",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFFDE68A),
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Switch aviary",
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -646,7 +671,7 @@ fun InsightsRingsCard(data: AviaryWorkspaceData, onOpenBreeding: () -> Unit, onO
             InsightRingRow(
                 progress = survPct,
                 ringColor = MaterialTheme.colorScheme.secondary,
-                centerIcon = Icons.Rounded.Pets,
+                centerIcon = AviBirdVector,
                 label = "${s.chicks} · ${s.lifetime}",
                 primaryValue = "${"%.0f".format(m.chickSurvivalRatePct)}%",
                 subtitle = "${m.totalChicks} ${s.chicks} · ${data.chicks.count { it.status != "Deceased" }}",
@@ -816,7 +841,7 @@ fun AviaryStatisticsCard(
                                 modifier = Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.primary),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Rounded.Pets, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
+                                Icon(AviBirdVector, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
                             }
                             Icon(Icons.Rounded.ArrowOutward, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                         }

@@ -59,7 +59,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Male
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -104,7 +103,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.Bird
 import com.example.data.model.BreedingPair
+import com.example.domain.BirdCatalogHelpers
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.PhotoThumbnail
@@ -944,7 +945,7 @@ fun AdvancedBirdDetailContent(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
-                                    Icon(Icons.Rounded.Pets, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(AviBirdVector, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -1338,13 +1339,17 @@ fun AdvancedEditBirdScreen(
     data: AviaryWorkspaceData,
     onDismiss: () -> Unit,
     onSave: (Bird) -> Unit,
+    onSaveWithMate: ((Bird, Bird?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val ext = LocalAviBreedColors.current
     BackHandler { onDismiss() }
 
-    val defaultSpecies = remember(data.species, existing.speciesId) {
-        data.species.firstOrNull { it.id == existing.speciesId } ?: data.species.firstOrNull()
+    val sortedSpecies = remember(data.species) {
+        BirdCatalogHelpers.sortSpeciesMostCommonFirst(data.species)
+    }
+    val defaultSpecies = remember(sortedSpecies, existing.speciesId) {
+        sortedSpecies.firstOrNull { it.id == existing.speciesId } ?: sortedSpecies.firstOrNull()
     }
 
     var birdCode by remember { mutableStateOf(existing.birdCode) }
@@ -1366,6 +1371,20 @@ fun AdvancedEditBirdScreen(
         )
     }
 
+    val existingPartner = remember(existing.id, data.pairs, data.birds) {
+        val activePair = data.pairs.firstOrNull { p ->
+            p.status !in listOf("Separated", "Retired") &&
+                (p.maleBirdId == existing.id || p.femaleBirdId == existing.id)
+        }
+        val mateId = when {
+            activePair == null -> ""
+            activePair.maleBirdId == existing.id -> activePair.femaleBirdId
+            else -> activePair.maleBirdId
+        }
+        data.birds.firstOrNull { it.id == mateId }
+    }
+    var selectedMate by remember(existing.id) { mutableStateOf(existingPartner) }
+
     // Genetics: parsing Visual Genes and Split Genes into lists
     var visualGenes by remember {
         val raw = existing.mutation.trim()
@@ -1386,18 +1405,12 @@ fun AdvancedEditBirdScreen(
     var customVisualGeneInput by remember { mutableStateOf("") }
     var customSplitGeneInput by remember { mutableStateOf("") }
 
-    val currentSpecies = remember(selectedSpeciesName, data.species) {
-        data.species.firstOrNull { it.name == selectedSpeciesName } ?: defaultSpecies
+    val currentSpecies = remember(selectedSpeciesName, sortedSpecies) {
+        sortedSpecies.firstOrNull { it.name == selectedSpeciesName } ?: defaultSpecies
     }
 
-    val availableMutationOptions = remember(currentSpecies) {
-        val base = currentSpecies?.mutations.orEmpty() + currentSpecies?.varieties.orEmpty()
-        val fallback = listOf(
-            "Black Cheek", "Black Breast", "Black Face", "Dominant Silver DF", "Dominant Silver SF",
-            "CFW", "Fawn", "Pied", "Pastel", "Eumo", "Orange Breast", "Florida Fancy", "Lightback",
-            "Charcoal", "Penguin", "Yellow Beak", "Lutino", "Albino", "Opaline", "Cinnamon", "Spangle"
-        )
-        (base + fallback).distinct()
+    val availableMutationOptions = remember(currentSpecies, selectedSpeciesName) {
+        BirdCatalogHelpers.mutationsForSpecies(currentSpecies, selectedSpeciesName)
     }
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -1625,7 +1638,7 @@ fun AdvancedEditBirdScreen(
                 }
             }
 
-            // Status Section (Wrap pills: Healthy & Active, Dead, Sold, Gifted, Lost, Others)
+            // Status Section (Wrap pills: Healthy & Active, Paired, Dead, Sold, Gifted, Lost, Others)
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Status", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1636,6 +1649,7 @@ fun AdvancedEditBirdScreen(
                     ) {
                         listOf(
                             "Healthy & Active",
+                            "Paired",
                             "Dead",
                             "Sold",
                             "Gifted",
@@ -1663,6 +1677,18 @@ fun AdvancedEditBirdScreen(
                                 )
                             }
                         }
+                    }
+
+                    AnimatedVisibility(visible = selectedStatus == "Paired") {
+                        MateBirdPickerField(
+                            currentBirdId = existing.id,
+                            currentSpeciesId = currentSpecies?.id.orEmpty(),
+                            currentSpeciesName = selectedSpeciesName,
+                            currentGender = gender,
+                            allBirds = data.birds,
+                            selectedMate = selectedMate,
+                            onSelectMate = { selectedMate = it }
+                        )
                     }
                 }
             }
@@ -1695,11 +1721,26 @@ fun AdvancedEditBirdScreen(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Rounded.Pets, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    Icon(AviBirdVector, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text("Selected species", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text(selectedSpeciesName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    }
+                                    if (BirdCatalogHelpers.isMostCommonSpeciesName(selectedSpeciesName)) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                            modifier = Modifier.padding(end = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Most Common",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
                                     Icon(
                                         imageVector = if (isSpeciesExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
@@ -1717,12 +1758,17 @@ fun AdvancedEditBirdScreen(
                                     border = BorderStroke(0.75.dp, ext.divider),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(8.dp).heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                                        data.species.forEach { sp ->
+                                    Column(modifier = Modifier.padding(8.dp).heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                                        sortedSpecies.forEach { sp ->
                                             val isSel = sp.name == selectedSpeciesName
+                                            val isCommon = BirdCatalogHelpers.isMostCommonSpeciesName(sp.name)
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
+                                                    .background(
+                                                        if (isCommon) MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
+                                                        else Color.Transparent
+                                                    )
                                                     .clickable {
                                                         selectedSpeciesName = sp.name
                                                         isSpeciesExpanded = false
@@ -1733,10 +1779,25 @@ fun AdvancedEditBirdScreen(
                                                 Text(
                                                     text = sp.name,
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                                    color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                    fontWeight = if (isSel || isCommon) FontWeight.Bold else FontWeight.Normal,
+                                                    color = if (isSel || isCommon) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                     modifier = Modifier.weight(1f)
                                                 )
+                                                if (isCommon) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                                        modifier = Modifier.padding(end = 6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = "MOST COMMON",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
                                                 if (isSel) {
                                                     Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                                 }
@@ -1866,7 +1927,7 @@ fun AdvancedEditBirdScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                filteredVisual.take(16).forEach { opt ->
+                                                filteredVisual.take(28).forEach { opt ->
                                                     Surface(
                                                         shape = RoundedCornerShape(50),
                                                         color = MaterialTheme.colorScheme.surface,
@@ -1995,7 +2056,7 @@ fun AdvancedEditBirdScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                filteredSplit.take(16).forEach { opt ->
+                                                filteredSplit.take(28).forEach { opt ->
                                                     Surface(
                                                         shape = RoundedCornerShape(50),
                                                         color = MaterialTheme.colorScheme.surface,
@@ -2059,7 +2120,7 @@ fun AdvancedEditBirdScreen(
                             "Dead" -> "Deceased"
                             else -> selectedStatus
                         }
-                        val sp = data.species.firstOrNull { it.name == selectedSpeciesName } ?: defaultSpecies
+                        val sp = sortedSpecies.firstOrNull { it.name == selectedSpeciesName } ?: defaultSpecies
                         val updatedCustom = existing.customFields.toMutableMap()
                         if (combinedSplitSentence.isNotBlank()) {
                             updatedCustom["Split for"] = combinedSplitSentence.take(160)
@@ -2081,7 +2142,11 @@ fun AdvancedEditBirdScreen(
                             photoPaths = photoPaths,
                             customFields = updatedCustom
                         )
-                        onSave(updated)
+                        if (onSaveWithMate != null) {
+                            onSaveWithMate(updated, if (finalStatus == "Paired") selectedMate else null)
+                        } else {
+                            onSave(updated)
+                        }
                         onDismiss()
                     },
                     shape = RoundedCornerShape(18.dp),

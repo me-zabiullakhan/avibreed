@@ -366,8 +366,10 @@ fun TeamAndAviaryScreen(
                         val clipboard = LocalClipboardManager.current
                         SectionHeader("My Aviaries", actionLabel = "+ New Aviary", onAction = { showCreateAviary = true })
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val currentUid = data.userProfile?.userId.orEmpty()
                             data.aviaries.forEach { av ->
                                 val isActive = av.id == aviary?.id
+                                val isOwner = av.ownerId == currentUid
                                 Card(
                                     shape = RoundedCornerShape(20.dp),
                                     colors = CardDefaults.cardColors(
@@ -375,12 +377,20 @@ fun TeamAndAviaryScreen(
                                     ),
                                     border = BorderStroke(if (isActive) 1.2.dp else 0.75.dp, if (isActive) MaterialTheme.colorScheme.primary else ext.divider),
                                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !isActive) { onSwitchAviary(av.id) }
                                 ) {
                                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        PhotoThumbnail(av.logoPath, av.name, size = 46.dp)
+                                        PhotoThumbnail(av.logoPath, av.name, size = 46.dp, isBird = false)
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(av.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(av.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                StatusPill(
+                                                    text = if (isOwner) "Owner" else "Staff",
+                                                    tone = if (isOwner) PillTone.PRIMARY else PillTone.WARNING
+                                                )
+                                            }
                                             Text("${av.address.ifBlank { "No address" }} • ${av.currencyCode}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             if (av.aviaryCode.isNotBlank()) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -296,7 +296,6 @@ class AviaryCoreRepository(
 
                 if (!userSnap.exists()) {
                     val monthYear = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
-                    val isBrandNewAccount = createdNewAviaryAcrossAttempts || aviariesSnap.isEmpty
                     val profile = UserProfile(
                         userId = uid,
                         displayName = resolvedDisplayName,
@@ -309,7 +308,7 @@ class AviaryCoreRepository(
                         preferredCurrency = "USD",
                         useMetricUnits = true,
                         experienceMode = "Advanced",
-                        modeSelected = !isBrandNewAccount,
+                        modeSelected = true,
                     )
                     currentOp = OperationType.CREATE
                     currentPath = "users/$uid"

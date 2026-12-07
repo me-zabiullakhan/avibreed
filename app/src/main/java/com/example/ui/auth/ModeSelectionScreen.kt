@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Pets
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.StaffInvite
+import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.JoinAviaryAsStaffDialog
 import com.example.ui.i18n.LocalAppStrings
@@ -153,7 +153,7 @@ fun ModeSelectionScreen(
                 badge = s.simplifiedBadge,
                 description = s.simplifiedDesc,
                 highlights = listOf(
-                    Icons.Rounded.Pets to s.birdsAndPedigree,
+                    AviBirdVector to s.birdsAndPedigree,
                     Icons.Rounded.Favorite to s.breedingSub,
                     Icons.Rounded.Eco to s.chicks
                 ),

@@ -186,7 +186,8 @@ fun AnimalsScreen(
                                     path = animal.photoPaths.firstOrNull().orEmpty(),
                                     contentDescription = animal.displayTitle(),
                                     size = 64.dp,
-                                    circle = false
+                                    circle = false,
+                                    isBird = false
                                 )
                                 Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
