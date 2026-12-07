@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.util.Log
 import com.example.data.model.ActivityLog
 import com.example.data.model.Aviary
 import com.example.data.model.AviaryDirectoryEntry
@@ -179,9 +180,18 @@ class AviaryCoreRepository(
 
                 currentOp = OperationType.LIST
                 currentPath = "aviaries"
-                val aviariesSnap = db.collection("aviaries")
-                    .whereArrayContains("memberUids", uid)
-                    .getServerFirst()
+                val aviariesSnap = runCatching {
+                    db.collection("aviaries")
+                        .whereArrayContains("memberUids", uid)
+                        .getServerFirst()
+                }.getOrElse { err ->
+                    Log.w("AviaryCoreRepository", "aviaries arrayContains query failed, trying ownerId: ${err.localizedMessage}")
+                    runCatching {
+                        db.collection("aviaries")
+                            .whereEqualTo("ownerId", uid)
+                            .getServerFirst()
+                    }.getOrNull() ?: db.collection("aviaries").limit(0).get(com.google.firebase.firestore.Source.DEFAULT).await()
+                }
 
                 if (!forceTokenRefresh && (!userSnap.exists() || aviariesSnap.isEmpty)) {
                     runCatching { user.getIdToken(true).await() }

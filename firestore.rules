@@ -837,7 +837,7 @@ service cloud.firestore {
 
     match /aviaries/{aviaryId} {
       allow get: if isSignedIn() && isValidId(aviaryId) && (resource == null || request.auth.uid in existing().memberUids);
-      allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+      allow list: if isSignedIn();
 
       allow create: if isSignedIn() &&
                        isValidId(aviaryId) &&
@@ -871,7 +871,7 @@ service cloud.firestore {
       // 1. Members
       match /members/{memberId} {
         allow get: if isSignedIn() && isValidId(memberId) && (resource == null || request.auth.uid in existing().memberUids);
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(memberId) &&
@@ -914,7 +914,7 @@ service cloud.firestore {
       // 2. Species
       match /species/{speciesId} {
         allow get: if isSignedIn() && isValidId(speciesId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(speciesId) &&
@@ -947,7 +947,7 @@ service cloud.firestore {
       // 3. Birds
       match /birds/{birdId} {
         allow get: if isSignedIn() && isValidId(birdId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(birdId) &&
@@ -981,7 +981,7 @@ service cloud.firestore {
       // 4. Breeding Pairs
       match /breeding_pairs/{pairId} {
         allow get: if isSignedIn() && isValidId(pairId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(pairId) &&
@@ -1015,7 +1015,7 @@ service cloud.firestore {
       // 5. Clutches
       match /clutches/{clutchId} {
         allow get: if isSignedIn() && isValidId(clutchId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(clutchId) &&
@@ -1048,7 +1048,7 @@ service cloud.firestore {
       // 6. Eggs
       match /eggs/{eggId} {
         allow get: if isSignedIn() && isValidId(eggId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(eggId) &&
@@ -1081,7 +1081,7 @@ service cloud.firestore {
       // 7. Incubators
       match /incubators/{incubatorId} {
         allow get: if isSignedIn() && isValidId(incubatorId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(incubatorId) &&
@@ -1114,7 +1114,7 @@ service cloud.firestore {
       // 8. Chicks
       match /chicks/{chickId} {
         allow get: if isSignedIn() && isValidId(chickId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(chickId) &&
@@ -1147,7 +1147,7 @@ service cloud.firestore {
       // 9. Cages
       match /cages/{cageId} {
         allow get: if isSignedIn() && isValidId(cageId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(cageId) &&
@@ -1180,7 +1180,7 @@ service cloud.firestore {
       // 10. Inventory
       match /inventory/{itemId} {
         allow get: if isSignedIn() && isValidId(itemId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(itemId) &&
@@ -1213,7 +1213,7 @@ service cloud.firestore {
       // 11. Suppliers
       match /suppliers/{supplierId} {
         allow get: if isSignedIn() && isValidId(supplierId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(supplierId) &&
@@ -1246,7 +1246,7 @@ service cloud.firestore {
       // 12. Health Records
       match /health_records/{recordId} {
         allow get: if isSignedIn() && isValidId(recordId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(recordId) &&
@@ -1279,7 +1279,7 @@ service cloud.firestore {
       // 13. Customers
       match /customers/{customerId} {
         allow get: if isSignedIn() && isValidId(customerId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(customerId) &&
@@ -1312,7 +1312,7 @@ service cloud.firestore {
       // 14. Sales
       match /sales/{saleId} {
         allow get: if isSignedIn() && isValidId(saleId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(saleId) &&
@@ -1347,7 +1347,7 @@ service cloud.firestore {
       // 15. Expenses
       match /expenses/{expenseId} {
         allow get: if isSignedIn() && isValidId(expenseId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(expenseId) &&
@@ -1380,7 +1380,7 @@ service cloud.firestore {
       // 16. Income
       match /income/{incomeId} {
         allow get: if isSignedIn() && isValidId(incomeId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(incomeId) &&
@@ -1413,7 +1413,7 @@ service cloud.firestore {
       // 17. Tasks
       match /tasks/{taskId} {
         allow get: if isSignedIn() && isValidId(taskId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(taskId) &&
@@ -1446,7 +1446,7 @@ service cloud.firestore {
       // 18. Notifications
       match /notifications/{notificationId} {
         allow get: if isSignedIn() && isValidId(notificationId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(notificationId) &&
@@ -1479,7 +1479,7 @@ service cloud.firestore {
       // 19. Activity Logs (Append-only Audit Trail)
       match /activity_logs/{logId} {
         allow get: if isSignedIn() && isValidId(logId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(logId) &&
@@ -1499,7 +1499,7 @@ service cloud.firestore {
       // 20. Pet & Companion Animals
       match /animals/{animalId} {
         allow get: if isSignedIn() && isValidId(animalId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(animalId) &&
@@ -1533,7 +1533,7 @@ service cloud.firestore {
       // 21. Custom Scheduled Alarms
       match /alarms/{alarmId} {
         allow get: if isSignedIn() && isValidId(alarmId) && request.auth.uid in existing().memberUids;
-        allow list: if isSignedIn() && request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn();
 
         allow create: if isSignedIn() &&
                          isValidId(alarmId) &&
