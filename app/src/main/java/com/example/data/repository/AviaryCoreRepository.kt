@@ -47,16 +47,22 @@ class AviaryCoreRepository(
 
     private suspend fun DocumentReference.getServerFirst(): DocumentSnapshot = try {
         get(Source.SERVER).await()
-    } catch (e: FirebaseFirestoreException) {
-        if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE) get(Source.DEFAULT).await()
-        else throw e
+    } catch (_: Exception) {
+        try {
+            get(Source.DEFAULT).await()
+        } catch (_: Exception) {
+            get().await()
+        }
     }
 
     private suspend fun Query.getServerFirst(): QuerySnapshot = try {
         get(Source.SERVER).await()
-    } catch (e: FirebaseFirestoreException) {
-        if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE) get(Source.DEFAULT).await()
-        else throw e
+    } catch (_: Exception) {
+        try {
+            get(Source.DEFAULT).await()
+        } catch (_: Exception) {
+            get().await()
+        }
     }
 
     internal inline fun <reified T> observeAviaryCollection(
