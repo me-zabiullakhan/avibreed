@@ -325,7 +325,13 @@ class AviaryCoreRepository(
                             )
                             if (activeAviaryId.isNotBlank()) minimalUpdates["activeAviaryId"] = activeAviaryId
                             if (userSnap.get("modeSelected") == null) minimalUpdates["modeSelected"] = true
-                            runCatching { userRef.update(minimalUpdates).await() }
+                            val minimalRes = runCatching { userRef.update(minimalUpdates).await() }
+                            if (minimalRes.isFailure) {
+                                runCatching {
+                                    val sanitized = buildSanitizedFullUserProfileMap(userSnap, user, updates)
+                                    userRef.set(sanitized).await()
+                                }
+                            }
                         }
                     }
                 }
@@ -396,36 +402,18 @@ class AviaryCoreRepository(
                     )
                     userRef.set(profile.toCreateMap()).await()
                 } else {
-                    val updates = buildUserProfileRepairUpdates(snap, user)
-                    updates["preferredCurrency"] = preferredCurrency.ifBlank { "USD" }.take(8)
-                    updates["useMetricUnits"] = useMetricUnits
-                    updates["updatedAt"] = FieldValue.serverTimestamp()
-                    if (activeAviaryId != null) updates["activeAviaryId"] = activeAviaryId.take(128)
-                    if (dashboardWidgets != null) updates["dashboardWidgets"] = dashboardWidgets.take(20)
-                    if (notificationsEnabled != null) updates["notificationsEnabled"] = notificationsEnabled
+                    val desired = mutableMapOf<String, Any>(
+                        "preferredCurrency" to preferredCurrency.ifBlank { "USD" }.take(8),
+                        "useMetricUnits" to useMetricUnits,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (activeAviaryId != null) desired["activeAviaryId"] = activeAviaryId.take(128)
+                    if (dashboardWidgets != null) desired["dashboardWidgets"] = dashboardWidgets.take(20)
+                    if (notificationsEnabled != null) desired["notificationsEnabled"] = notificationsEnabled
                     if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
-                        updates["themeMode"] = themeMode
+                        desired["themeMode"] = themeMode
                     }
-                    try {
-                        userRef.update(updates).await()
-                    } catch (e: FirebaseFirestoreException) {
-                        if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                            val minimal = mutableMapOf<String, Any>(
-                                "preferredCurrency" to preferredCurrency.ifBlank { "USD" }.take(8),
-                                "useMetricUnits" to useMetricUnits,
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                            if (activeAviaryId != null) minimal["activeAviaryId"] = activeAviaryId.take(128)
-                            if (dashboardWidgets != null) minimal["dashboardWidgets"] = dashboardWidgets.take(20)
-                            if (notificationsEnabled != null) minimal["notificationsEnabled"] = notificationsEnabled
-                            if (themeMode != null && themeMode in listOf("White", "Black", "Sunset", "Auto")) {
-                                minimal["themeMode"] = themeMode
-                            }
-                            userRef.update(minimal).await()
-                        } else {
-                            throw e
-                        }
-                    }
+                    applyResilientUserUpdate(userRef, snap, user, desired)
                 }
             }
             Result.success(Unit)
@@ -641,7 +629,7 @@ class AviaryCoreRepository(
             ?.take(20)
             ?.takeIf { it.isNotEmpty() }
             ?: UserProfile.DEFAULT_WIDGETS
-        val existingCreatedAt = snap.getTimestamp("createdAt")
+        val existingCreatedAt = runCatching { snap.getTimestamp("createdAt") }.getOrNull()
         val map = linkedMapOf<String, Any>(
             "userId" to uid,
             "displayName" to resolvedName,
@@ -934,9 +922,19 @@ class AviaryCoreRepository(
                     batch.commit().await()
                 }
 
-            db.collection("users").document(uid).update(
-                mapOf("activeAviaryId" to ref.id, "updatedAt" to FieldValue.serverTimestamp())
-            ).await()
+            val userRef = db.collection("users").document(uid)
+            val userSnap = userRef.getServerFirst()
+            if (userSnap.exists()) {
+                auth.currentUser?.let { currentUser ->
+                    applyResilientUserUpdate(userRef, userSnap, currentUser, mapOf("activeAviaryId" to ref.id))
+                } ?: userRef.update(
+                    mapOf("activeAviaryId" to ref.id, "updatedAt" to FieldValue.serverTimestamp())
+                ).await()
+            } else {
+                auth.currentUser?.let { currentUser ->
+                    userRef.set(buildDefaultUserProfile(currentUser, activeAviaryId = ref.id, modeSelected = true).toCreateMap()).await()
+                }
+            }
             Result.success(ref.id)
         } catch (e: CancellationException) {
             throw e
@@ -1440,13 +1438,11 @@ class AviaryCoreRepository(
                 )
                 userRef.set(profile.toCreateMap()).await()
             } else {
-                val updates = buildUserProfileRepairUpdates(userSnap, user)
-                updates["activeAviaryId"] = invite.aviaryId
+                val desired = mutableMapOf<String, Any>("activeAviaryId" to invite.aviaryId)
                 if ((userSnap.get("memberSince") as? String).isNullOrBlank()) {
-                    updates["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
+                    desired["memberSince"] = SimpleDateFormat("MMM yyyy", Locale.US).format(Date()).uppercase(Locale.US)
                 }
-                updates["updatedAt"] = FieldValue.serverTimestamp()
-                userRef.update(updates).await()
+                applyResilientUserUpdate(userRef, userSnap, user, desired)
             }
 
             Result.success(invite.copy(status = "Active", claimedByUid = uid))

@@ -1405,3 +1405,54 @@ test("Bird: supports splitFor, DNA report, documents, publicCode, publicPageEnab
     );
   }
 });
+
+test("User profile: legacy doc with extra unknown fields and non-timestamp createdAt allows sanitized overwrite and mode/theme switch", async () => {
+  const LEGACY_EXTRA_UID = "legacy_extra_fields_user";
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("users").doc(LEGACY_EXTRA_UID).set({
+      userId: LEGACY_EXTRA_UID,
+      displayName: "Legacy User",
+      legacyRole: "Owner",
+      legacyNote: "from-v1",
+      createdAt: "2024-01-01T00:00:00Z",
+      updatedAt: null,
+    });
+  });
+
+  const userDb = testEnv.authenticatedContext(LEGACY_EXTRA_UID).firestore();
+  const ts = pastTime(500);
+
+  // Full sanitized overwrite removes legacy unknown fields and switches to Simple + Sunset
+  await assertSucceeds(
+    userDb.collection("users").doc(LEGACY_EXTRA_UID).set({
+      userId: LEGACY_EXTRA_UID,
+      displayName: "Legacy User",
+      email: "",
+      photoUrl: "",
+      activeAviaryId: "",
+      preferredCurrency: "USD",
+      useMetricUnits: true,
+      dashboardWidgets: ["KPI_OVERVIEW"],
+      notificationsEnabled: true,
+      themeMode: "Sunset",
+      phoneNumber: "",
+      bio: "",
+      memberSince: "DEC 2026",
+      preferredLanguage: "English",
+      emailVerified: true,
+      experienceMode: "Simple",
+      modeSelected: true,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Ghost fields still rejected
+  await assertFails(
+    userDb.collection("users").doc(LEGACY_EXTRA_UID).update({
+      isAdmin: true,
+      updatedAt: pastTime(200),
+    })
+  );
+});
+

@@ -624,11 +624,13 @@ service cloud.firestore {
                        isValidId(userId) &&
                        request.auth.uid == userId &&
                        isValidUserProfile(incoming()) &&
+                       !('userId' in incoming().diff(existing()).removedKeys()) &&
                        (!('userId' in incoming().diff(existing()).affectedKeys()) || incoming().userId == request.auth.uid) &&
                        (!('createdAt' in incoming().diff(existing()).affectedKeys()) || !('createdAt' in existing()) || existing().createdAt == null || !(existing().createdAt is timestamp)) &&
-                       (!('createdAt' in incoming().diff(existing()).affectedKeys()) || isValidTimestamp(incoming().createdAt)) &&
+                       (!('createdAt' in incoming().diff(existing()).affectedKeys()) || ('createdAt' in incoming() && isValidTimestamp(incoming().createdAt))) &&
                        (!('updatedAt' in incoming()) || incoming().updatedAt == null || isValidTimestamp(incoming().updatedAt)) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']);
+                       incoming().diff(existing()).addedKeys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']) &&
+                       incoming().diff(existing()).changedKeys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'activeAviaryId', 'preferredCurrency', 'useMetricUnits', 'dashboardWidgets', 'notificationsEnabled', 'themeMode', 'phoneNumber', 'bio', 'memberSince', 'preferredLanguage', 'emailVerified', 'experienceMode', 'modeSelected', 'createdAt', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
