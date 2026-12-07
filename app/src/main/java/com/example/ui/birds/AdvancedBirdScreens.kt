@@ -681,6 +681,10 @@ fun AdvancedBirdDetailContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    AdvancedDetailRow("Bird ID", bird.birdCode.ifBlank { "Not set" })
+                    HorizontalDivider(color = ext.divider)
+                    AdvancedDetailRow("Ring Number", bird.ringNumber.ifBlank { "Not set" })
+                    HorizontalDivider(color = ext.divider)
                     AdvancedDetailRow("Species", bird.speciesName)
                     HorizontalDivider(color = ext.divider)
                     AdvancedDetailRow("Hatch date", hatchedFormatted, subValue = if (bird.birthDate.isNotBlank()) exactAgeSubtext else null)
@@ -692,6 +696,13 @@ fun AdvancedBirdDetailContent(
                     if (splitText.isNotBlank()) {
                         HorizontalDivider(color = ext.divider)
                         AdvancedDetailRow("Split for", splitText)
+                    }
+                    if (fatherLabel != "Not set" || motherLabel != "Not set") {
+                        HorizontalDivider(color = ext.divider)
+                        AdvancedDetailRow(
+                            "Parents",
+                            "♂ $fatherLabel  ·  ♀ $motherLabel"
+                        )
                     }
                     if (bird.cageLabel.isNotBlank()) {
                         HorizontalDivider(color = ext.divider)
@@ -1184,6 +1195,15 @@ private fun BirdPedigreeTree(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val fatherPhoto = remember(fatherBird, bird.customFields) {
+            fatherBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { bird.customFields[KEY_FATHER_PHOTO].orEmpty() }
+        }
+        val motherPhoto = remember(motherBird, bird.customFields) {
+            motherBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { bird.customFields[KEY_MOTHER_PHOTO].orEmpty() }
+        }
+        val hasFather = fatherBird != null || bird.fatherName.isNotBlank() || fatherPhoto.isNotBlank()
+        val hasMother = motherBird != null || bird.motherName.isNotBlank() || motherPhoto.isNotBlank()
+
         // Parents Row
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1195,11 +1215,11 @@ private fun BirdPedigreeTree(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clickable(onClick = onFatherClick)
-                    .widthIn(max = 130.dp)
+                    .widthIn(max = 135.dp)
             ) {
-                if (fatherBird != null && fatherBird.photoPaths.isNotEmpty()) {
+                if (hasFather) {
                     PhotoThumbnail(
-                        path = fatherBird.photoPaths.first(),
+                        path = fatherPhoto,
                         contentDescription = fatherLabel,
                         size = 54.dp,
                         circle = true,
@@ -1207,14 +1227,14 @@ private fun BirdPedigreeTree(
                     )
                 } else {
                     DashedCircularNode(
-                        label = if (fatherLabel != "Not set") fatherLabel else "Add father",
+                        label = "Add father",
                         borderColor = SkyMaleBlue,
                         badgeColor = SkyMaleBlue
                     )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Father",
+                    text = if (fatherBird == null && bird.fatherName.isNotBlank()) "Father · Custom" else "Father",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1222,7 +1242,7 @@ private fun BirdPedigreeTree(
                     text = fatherLabel,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )
@@ -1233,11 +1253,11 @@ private fun BirdPedigreeTree(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .clickable(onClick = onMotherClick)
-                    .widthIn(max = 130.dp)
+                    .widthIn(max = 135.dp)
             ) {
-                if (motherBird != null && motherBird.photoPaths.isNotEmpty()) {
+                if (hasMother) {
                     PhotoThumbnail(
-                        path = motherBird.photoPaths.first(),
+                        path = motherPhoto,
                         contentDescription = motherLabel,
                         size = 54.dp,
                         circle = true,
@@ -1245,14 +1265,14 @@ private fun BirdPedigreeTree(
                     )
                 } else {
                     DashedCircularNode(
-                        label = if (motherLabel != "Not set") motherLabel else "Add mother",
+                        label = "Add mother",
                         borderColor = PinkFemaleRose,
                         badgeColor = PinkFemaleRose
                     )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Mother",
+                    text = if (motherBird == null && bird.motherName.isNotBlank()) "Mother · Custom" else "Mother",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1260,7 +1280,7 @@ private fun BirdPedigreeTree(
                     text = motherLabel,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center
                 )

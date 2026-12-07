@@ -87,29 +87,33 @@ fun ParentsPickerDialog(
     onSave: (Bird) -> Unit,
 ) {
     val males = remember(data.birds, bird.id) {
-        data.birds.filter { it.id != bird.id && it.gender == "Male" }
+        data.birds
+            .filter { it.id != bird.id && it.gender in listOf("Male", "Unknown") }
+            .sortedBy { if (it.gender == "Male") 0 else 1 }
     }
     val females = remember(data.birds, bird.id) {
-        data.birds.filter { it.id != bird.id && it.gender == "Female" }
+        data.birds
+            .filter { it.id != bird.id && it.gender in listOf("Female", "Unknown") }
+            .sortedBy { if (it.gender == "Female") 0 else 1 }
     }
-    var fatherId by remember { mutableStateOf(bird.fatherId) }
-    var motherId by remember { mutableStateOf(bird.motherId) }
-    var fatherName by remember { mutableStateOf(bird.fatherName) }
-    var motherName by remember { mutableStateOf(bird.motherName) }
-    var fatherPhotoPath by remember { mutableStateOf(bird.customFields[KEY_FATHER_PHOTO].orEmpty()) }
-    var motherPhotoPath by remember { mutableStateOf(bird.customFields[KEY_MOTHER_PHOTO].orEmpty()) }
+    var fatherId by remember(bird.id) { mutableStateOf(bird.fatherId) }
+    var motherId by remember(bird.id) { mutableStateOf(bird.motherId) }
+    var fatherName by remember(bird.id) { mutableStateOf(bird.fatherName) }
+    var motherName by remember(bird.id) { mutableStateOf(bird.motherName) }
+    var fatherPhotoPath by remember(bird.id) { mutableStateOf(bird.customFields[KEY_FATHER_PHOTO].orEmpty()) }
+    var motherPhotoPath by remember(bird.id) { mutableStateOf(bird.customFields[KEY_MOTHER_PHOTO].orEmpty()) }
 
     FormDialog(
         title = "Parents (Father & Mother)",
-        subtitle = "Link aviary parents or enter external names & photos",
+        subtitle = "Link aviary parents or type custom parent names & photos",
         onDismiss = onDismiss,
         onSave = {
-            val resolvedFather = fatherName.trim().ifBlank {
-                males.firstOrNull { it.id == fatherId }?.displayTitle().orEmpty()
-            }
-            val resolvedMother = motherName.trim().ifBlank {
-                females.firstOrNull { it.id == motherId }?.displayTitle().orEmpty()
-            }
+            val pickedFather = males.firstOrNull { it.id == fatherId }
+            val pickedMother = females.firstOrNull { it.id == motherId }
+            val resolvedFather = fatherName.trim().ifBlank { pickedFather?.displayTitle().orEmpty() }
+            val resolvedMother = motherName.trim().ifBlank { pickedMother?.displayTitle().orEmpty() }
+            val finalFatherId = if (pickedFather != null && (fatherName.isBlank() || fatherName.trim() == pickedFather.displayTitle())) fatherId else ""
+            val finalMotherId = if (pickedMother != null && (motherName.isBlank() || motherName.trim() == pickedMother.displayTitle())) motherId else ""
             val updatedFields = bird.customFields.toMutableMap()
             if (fatherPhotoPath.isNotBlank()) {
                 updatedFields[KEY_FATHER_PHOTO] = fatherPhotoPath.take(200)
@@ -123,8 +127,8 @@ fun ParentsPickerDialog(
             }
             onSave(
                 bird.copy(
-                    fatherId = fatherId,
-                    motherId = motherId,
+                    fatherId = finalFatherId,
+                    motherId = finalMotherId,
                     fatherName = resolvedFather,
                     motherName = resolvedMother,
                     customFields = updatedFields
@@ -138,17 +142,17 @@ fun ParentsPickerDialog(
             accentColor = SkyMaleBlue
         ) {
             if (males.isNotEmpty()) {
-                val selected = males.firstOrNull { it.id == fatherId }?.displayTitle() ?: "None (or type below)"
+                val selected = males.firstOrNull { it.id == fatherId }?.displayTitle() ?: "None / Custom (type below)"
                 DropdownSelector(
                     label = "Select Male in Aviary",
                     selectedValue = selected,
-                    options = listOf("None (or type below)") + males.map { it.displayTitle() },
+                    options = listOf("None / Custom (type below)") + males.map { it.displayTitle() },
                     onSelect = { sel ->
                         val picked = males.firstOrNull { it.displayTitle() == sel }
                         fatherId = picked?.id.orEmpty()
                         if (picked != null) {
                             fatherName = picked.displayTitle()
-                        } else if (sel == "None (or type below)") {
+                        } else if (sel == "None / Custom (type below)") {
                             fatherName = ""
                         }
                     }
@@ -156,8 +160,14 @@ fun ParentsPickerDialog(
             }
             OutlinedTextField(
                 value = fatherName,
-                onValueChange = { fatherName = it },
-                label = { Text("Father Name / Ring") },
+                onValueChange = { input ->
+                    fatherName = input
+                    val matchedTitle = males.firstOrNull { it.id == fatherId }?.displayTitle()
+                    if (fatherId.isNotBlank() && input.trim() != matchedTitle) {
+                        fatherId = ""
+                    }
+                },
+                label = { Text("Custom / Father Name or Ring") },
                 singleLine = true,
                 shape = AvibreedFieldShape,
                 colors = avibreedFieldColors(),
@@ -165,7 +175,7 @@ fun ParentsPickerDialog(
             )
             if (fatherId.isBlank() || fatherPhotoPath.isNotBlank()) {
                 ParentManualPhotoPicker(
-                    label = "Father photo (external)",
+                    label = "Father photo (optional)",
                     photoPath = fatherPhotoPath,
                     accentColor = SkyMaleBlue,
                     testTag = "parents_father_photo_btn",
@@ -181,17 +191,17 @@ fun ParentsPickerDialog(
             accentColor = PinkFemaleRose
         ) {
             if (females.isNotEmpty()) {
-                val selected = females.firstOrNull { it.id == motherId }?.displayTitle() ?: "None (or type below)"
+                val selected = females.firstOrNull { it.id == motherId }?.displayTitle() ?: "None / Custom (type below)"
                 DropdownSelector(
                     label = "Select Female in Aviary",
                     selectedValue = selected,
-                    options = listOf("None (or type below)") + females.map { it.displayTitle() },
+                    options = listOf("None / Custom (type below)") + females.map { it.displayTitle() },
                     onSelect = { sel ->
                         val match = females.firstOrNull { it.displayTitle() == sel }
                         motherId = match?.id.orEmpty()
                         if (match != null) {
                             motherName = match.displayTitle()
-                        } else if (sel == "None (or type below)") {
+                        } else if (sel == "None / Custom (type below)") {
                             motherName = ""
                         }
                     }
@@ -199,8 +209,14 @@ fun ParentsPickerDialog(
             }
             OutlinedTextField(
                 value = motherName,
-                onValueChange = { motherName = it },
-                label = { Text("Mother Name / Ring") },
+                onValueChange = { input ->
+                    motherName = input
+                    val matchedTitle = females.firstOrNull { it.id == motherId }?.displayTitle()
+                    if (motherId.isNotBlank() && input.trim() != matchedTitle) {
+                        motherId = ""
+                    }
+                },
+                label = { Text("Custom / Mother Name or Ring") },
                 singleLine = true,
                 shape = AvibreedFieldShape,
                 colors = avibreedFieldColors(),
@@ -208,7 +224,7 @@ fun ParentsPickerDialog(
             )
             if (motherId.isBlank() || motherPhotoPath.isNotBlank()) {
                 ParentManualPhotoPicker(
-                    label = "Mother photo (external)",
+                    label = "Mother photo (optional)",
                     photoPath = motherPhotoPath,
                     accentColor = PinkFemaleRose,
                     testTag = "parents_mother_photo_btn",

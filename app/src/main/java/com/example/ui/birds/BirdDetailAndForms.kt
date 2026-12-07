@@ -36,6 +36,8 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Male
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tag
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -569,7 +571,12 @@ private fun SimplifiedBirdDetailCard(
             SimplifiedDetailItemRow(
                 icon = Icons.Rounded.WorkspacePremium,
                 iconTint = AmberGold,
-                text = bird.ringNumber.ifBlank { bird.birdCode }
+                text = "Ring: ${bird.ringNumber.ifBlank { "Not set" }}"
+            )
+            SimplifiedDetailItemRow(
+                icon = Icons.Rounded.Tag,
+                iconTint = MaterialTheme.colorScheme.secondary,
+                text = "Bird ID: ${bird.birdCode.ifBlank { "Not set" }}"
             )
             SimplifiedDetailItemRow(
                 icon = Icons.Rounded.CalendarMonth,
@@ -627,6 +634,16 @@ private fun SimplifiedBirdDetailCard(
             ) {
                 val sireTitle = pedigree.father?.displayTitle() ?: bird.fatherName.ifBlank { "Father not set" }
                 val damTitle = pedigree.mother?.displayTitle() ?: bird.motherName.ifBlank { "Mother not set" }
+                val sireSub = when {
+                    pedigree.father != null -> "Father"
+                    bird.fatherName.isNotBlank() -> "Father · Custom"
+                    else -> "Father"
+                }
+                val damSub = when {
+                    pedigree.mother != null -> "Mother"
+                    bird.motherName.isNotBlank() -> "Mother · Custom"
+                    else -> "Mother"
+                }
                 val sirePhoto = pedigree.father?.photoPaths?.firstOrNull().orEmpty().ifBlank { bird.customFields[KEY_FATHER_PHOTO].orEmpty() }
                 val damPhoto = pedigree.mother?.photoPaths?.firstOrNull().orEmpty().ifBlank { bird.customFields[KEY_MOTHER_PHOTO].orEmpty() }
 
@@ -641,8 +658,8 @@ private fun SimplifiedBirdDetailCard(
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PhotoThumbnail(path = sirePhoto, contentDescription = "Father", size = 38.dp, circle = true, borderColor = SkyMaleBlue)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Father", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(sireTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(sireSub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(sireTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -658,8 +675,8 @@ private fun SimplifiedBirdDetailCard(
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, borderColor = PinkFemaleRose)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Mother", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(damTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(damSub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(damTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -718,6 +735,15 @@ fun BirdFormDialog(
     )
 }
 
+private fun generateNextBirdCode(existingBirds: List<Bird>): String {
+    val usedCodes = existingBirds.map { it.birdCode.trim().uppercase() }.toSet()
+    var index = existingBirds.size + 1
+    while ("B-$index" in usedCodes) {
+        index++
+    }
+    return "B-$index"
+}
+
 @Composable
 fun BirdFormDialog(
     data: AviaryWorkspaceData,
@@ -731,7 +757,9 @@ fun BirdFormDialog(
     val currentBird = existing ?: initial
     val sortedSpecies = remember(data.species) { BirdCatalogHelpers.sortSpeciesMostCommonFirst(data.species) }
     val defaultSpecies = sortedSpecies.firstOrNull { it.id == currentBird?.speciesId } ?: sortedSpecies.firstOrNull()
-    var birdCode by remember { mutableStateOf(currentBird?.birdCode ?: "B-${data.birds.size + 1}") }
+    val autoAssignedBirdCode = remember(currentBird?.id, data.birds) {
+        currentBird?.birdCode?.takeIf { it.isNotBlank() } ?: generateNextBirdCode(data.birds)
+    }
     var ringNumber by remember { mutableStateOf(currentBird?.ringNumber.orEmpty()) }
     var name by remember { mutableStateOf(currentBird?.name.orEmpty()) }
     var selectedSpeciesName by remember { mutableStateOf(currentBird?.speciesName ?: defaultSpecies?.name.orEmpty()) }
@@ -743,6 +771,10 @@ fun BirdFormDialog(
     var gender by remember { mutableStateOf(currentBird?.gender ?: "Unknown") }
     var birthDate by remember { mutableStateOf(currentBird?.birthDate.orEmpty()) }
     var cageLabel by remember { mutableStateOf(currentBird?.cageLabel.orEmpty()) }
+    var fatherId by remember { mutableStateOf(currentBird?.fatherId.orEmpty()) }
+    var motherId by remember { mutableStateOf(currentBird?.motherId.orEmpty()) }
+    var fatherName by remember { mutableStateOf(currentBird?.fatherName.orEmpty()) }
+    var motherName by remember { mutableStateOf(currentBird?.motherName.orEmpty()) }
     var availabilityStatus by remember { mutableStateOf(currentBird?.availabilityStatus ?: "Available") }
     var healthStatus by remember { mutableStateOf(currentBird?.healthStatus ?: "Healthy") }
     var sellingPriceStr by remember { mutableStateOf(if ((currentBird?.sellingPrice ?: 0.0) > 0.0) currentBird?.sellingPrice?.toInt().toString() else "") }
@@ -766,16 +798,31 @@ fun BirdFormDialog(
     }
     var selectedMate by remember(currentBird?.id) { mutableStateOf(existingPartner) }
 
+    val fatherCandidates = remember(data.birds, currentBird?.id) {
+        data.birds.filter { it.id != currentBird?.id && it.gender in listOf("Male", "Unknown") }
+            .sortedBy { if (it.gender == "Male") 0 else 1 }
+    }
+    val motherCandidates = remember(data.birds, currentBird?.id) {
+        data.birds.filter { it.id != currentBird?.id && it.gender in listOf("Female", "Unknown") }
+            .sortedBy { if (it.gender == "Female") 0 else 1 }
+    }
+
     FormDialog(
         title = title,
         onDismiss = onDismiss,
-        saveEnabled = birdCode.isNotBlank() && selectedSpeciesName.isNotBlank(),
+        saveEnabled = selectedSpeciesName.isNotBlank(),
         onSave = {
             val sp = selectedSpecies
             val cage = data.cages.firstOrNull { it.cageNumber == cageLabel }
             val price = sellingPriceStr.toDoubleOrNull() ?: 0.0
+            val matchedFather = fatherCandidates.firstOrNull { it.id == fatherId }
+            val matchedMother = motherCandidates.firstOrNull { it.id == motherId }
+            val resolvedFatherName = fatherName.trim().ifBlank { matchedFather?.displayTitle().orEmpty() }
+            val resolvedMotherName = motherName.trim().ifBlank { matchedMother?.displayTitle().orEmpty() }
+            val finalFatherId = if (matchedFather != null && (fatherName.isBlank() || fatherName.trim() == matchedFather.displayTitle())) fatherId else ""
+            val finalMotherId = if (matchedMother != null && (motherName.isBlank() || motherName.trim() == matchedMother.displayTitle())) motherId else ""
             val updated = (currentBird ?: Bird()).copy(
-                birdCode = birdCode.trim(),
+                birdCode = autoAssignedBirdCode,
                 ringNumber = ringNumber.trim(),
                 name = name.trim(),
                 speciesId = sp?.id.orEmpty(),
@@ -786,6 +833,10 @@ fun BirdFormDialog(
                 birthDate = birthDate,
                 cageId = cage?.id ?: currentBird?.cageId.orEmpty(),
                 cageLabel = cage?.cageNumber ?: cageLabel,
+                fatherId = finalFatherId,
+                motherId = finalMotherId,
+                fatherName = resolvedFatherName,
+                motherName = resolvedMotherName,
                 availabilityStatus = availabilityStatus,
                 healthStatus = healthStatus,
                 sellingPrice = price,
@@ -799,7 +850,12 @@ fun BirdFormDialog(
             }
         }
     ) {
-        FormSectionCard(title = "Identity & Species", icon = AviBirdVector, accentColor = MaterialTheme.colorScheme.primary) {
+        FormSectionCard(
+            title = "Main Details",
+            subtitle = "Species, ring number, name, gender, mutation & status",
+            icon = AviBirdVector,
+            accentColor = MaterialTheme.colorScheme.primary
+        ) {
             if (sortedSpecies.isNotEmpty()) {
                 SpeciesSelectorField(
                     species = sortedSpecies,
@@ -809,15 +865,6 @@ fun BirdFormDialog(
                     }
                 )
             }
-            OutlinedTextField(
-                value = birdCode,
-                onValueChange = { birdCode = it },
-                label = { Text("Bird Code / ID *") },
-                singleLine = true,
-                shape = AvibreedFieldShape,
-                colors = avibreedFieldColors(),
-                modifier = Modifier.fillMaxWidth().testTag("bird_code_input")
-            )
             OutlinedTextField(
                 value = ringNumber,
                 onValueChange = { ringNumber = it },
@@ -830,15 +877,12 @@ fun BirdFormDialog(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Name (Optional)") },
+                label = { Text("Bird Name (Optional)") },
                 singleLine = true,
                 shape = AvibreedFieldShape,
                 colors = avibreedFieldColors(),
                 modifier = Modifier.fillMaxWidth().testTag("bird_name_input")
             )
-        }
-
-        FormSectionCard(title = "Physical & Lineage", icon = Icons.Rounded.Info, accentColor = SkyMaleBlue) {
             DropdownSelector(
                 label = "Gender",
                 selectedValue = gender,
@@ -851,23 +895,6 @@ fun BirdFormDialog(
                 mutation = mutation,
                 onMutationChange = { mutation = it }
             )
-            DatePickerField(
-                label = "Hatch / Birth Date",
-                value = birthDate,
-                onDateSelected = { birthDate = it }
-            )
-            if (data.cages.isNotEmpty()) {
-                val cageOptions = listOf("Unassigned") + data.cages.map { it.cageNumber }
-                DropdownSelector(
-                    label = "Cage / Enclosure",
-                    selectedValue = cageLabel.ifBlank { "Unassigned" },
-                    options = cageOptions,
-                    onSelect = { cageLabel = if (it == "Unassigned") "" else it }
-                )
-            }
-        }
-
-        FormSectionCard(title = "Status & Pricing", icon = Icons.Rounded.WorkspacePremium, accentColor = AmberGold) {
             DropdownSelector(
                 label = "Status",
                 selectedValue = availabilityStatus,
@@ -885,6 +912,104 @@ fun BirdFormDialog(
                     onSelectMate = { selectedMate = it }
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+            Text(
+                text = "OPTIONAL DETAILS",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
+        FormSectionCard(
+            title = "Optional Details",
+            subtitle = "Hatch date, cage, parents, health, price, notes & photos",
+            icon = Icons.Rounded.Tune,
+            accentColor = SkyMaleBlue
+        ) {
+            DatePickerField(
+                label = "Hatch / Birth Date",
+                value = birthDate,
+                onDateSelected = { birthDate = it },
+                optional = true
+            )
+            if (data.cages.isNotEmpty()) {
+                val cageOptions = listOf("Unassigned") + data.cages.map { it.cageNumber }
+                DropdownSelector(
+                    label = "Cage / Enclosure",
+                    selectedValue = cageLabel.ifBlank { "Unassigned" },
+                    options = cageOptions,
+                    onSelect = { cageLabel = if (it == "Unassigned") "" else it }
+                )
+            }
+            if (fatherCandidates.isNotEmpty()) {
+                val selectedFatherLabel = fatherCandidates.firstOrNull { it.id == fatherId }?.displayTitle() ?: "Custom / None"
+                DropdownSelector(
+                    label = "Father (Aviary or Custom)",
+                    selectedValue = selectedFatherLabel,
+                    options = listOf("Custom / None") + fatherCandidates.map { it.displayTitle() },
+                    onSelect = { sel ->
+                        val picked = fatherCandidates.firstOrNull { it.displayTitle() == sel }
+                        fatherId = picked?.id.orEmpty()
+                        if (picked != null) fatherName = picked.displayTitle()
+                        else if (sel == "Custom / None") fatherName = ""
+                    }
+                )
+            }
+            OutlinedTextField(
+                value = fatherName,
+                onValueChange = { input ->
+                    fatherName = input
+                    val matchedTitle = fatherCandidates.firstOrNull { it.id == fatherId }?.displayTitle()
+                    if (fatherId.isNotBlank() && input.trim() != matchedTitle) {
+                        fatherId = ""
+                    }
+                },
+                label = { Text("Father Name / Ring (Optional)") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("bird_father_name_input")
+            )
+            if (motherCandidates.isNotEmpty()) {
+                val selectedMotherLabel = motherCandidates.firstOrNull { it.id == motherId }?.displayTitle() ?: "Custom / None"
+                DropdownSelector(
+                    label = "Mother (Aviary or Custom)",
+                    selectedValue = selectedMotherLabel,
+                    options = listOf("Custom / None") + motherCandidates.map { it.displayTitle() },
+                    onSelect = { sel ->
+                        val picked = motherCandidates.firstOrNull { it.displayTitle() == sel }
+                        motherId = picked?.id.orEmpty()
+                        if (picked != null) motherName = picked.displayTitle()
+                        else if (sel == "Custom / None") motherName = ""
+                    }
+                )
+            }
+            OutlinedTextField(
+                value = motherName,
+                onValueChange = { input ->
+                    motherName = input
+                    val matchedTitle = motherCandidates.firstOrNull { it.id == motherId }?.displayTitle()
+                    if (motherId.isNotBlank() && input.trim() != matchedTitle) {
+                        motherId = ""
+                    }
+                },
+                label = { Text("Mother Name / Ring (Optional)") },
+                singleLine = true,
+                shape = AvibreedFieldShape,
+                colors = avibreedFieldColors(),
+                modifier = Modifier.fillMaxWidth().testTag("bird_mother_name_input")
+            )
             DropdownSelector(
                 label = "Health",
                 selectedValue = healthStatus,
