@@ -1,3 +1,28 @@
 <resources>
     <string name="app_name">AVIBREED</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_get_started">Get Started</string>
+    <string name="onboarding_back">Previous page</string>
+    <string name="onboarding_view_tour">Features Tour</string>
+
+    <string name="onboarding_p1_eyebrow">01 · FLOCK REGISTRY</string>
+    <string name="onboarding_p1_title">Every Bird, Ring &amp;</string>
+    <string name="onboarding_p1_accent">Bloodline Tracked</string>
+    <string name="onboarding_p1_desc">Register species, visual mutations, split-for genetics, DNA certificates, and multi-generation pedigrees in one organized ledger.</string>
+
+    <string name="onboarding_p2_eyebrow">02 · BREEDING &amp; CHICKS</string>
+    <string name="onboarding_p2_title">From Pairing to</string>
+    <string name="onboarding_p2_accent">Hatch Day Precision</string>
+    <string name="onboarding_p2_desc">Manage pairs, clutch timelines, egg candling fertility, incubator temperature &amp; humidity logs, and hand-feeding chick growth.</string>
+
+    <string name="onboarding_p3_eyebrow">03 · HEALTH &amp; DAILY CARE</string>
+    <string name="onboarding_p3_title">Cages, Quarantine &amp;</string>
+    <string name="onboarding_p3_accent">Smart AI Checklists</string>
+    <string name="onboarding_p3_desc">Track housing, feed inventory, veterinary treatments, custom care alarms, and weather-aware daily checklists for your flock.</string>
+
+    <string name="onboarding_p4_eyebrow">04 · FINANCE &amp; TEAM</string>
+    <string name="onboarding_p4_title">Invoices, Profit &amp;</string>
+    <string name="onboarding_p4_accent">Aviary Collaboration</string>
+    <string name="onboarding_p4_desc">Monitor sales, buyer history, lifetime profit &amp; expenses, invite staff with role permissions, and share curated showcases.</string>
 </resources>

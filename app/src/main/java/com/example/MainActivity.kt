@@ -6,6 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,6 +85,7 @@ import com.example.data.repository.toUserFriendlyMessage
 import com.example.ui.auth.AuthResult
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.CredentialAuthManager
+import com.example.ui.auth.FeatureOnboardingScreen
 import com.example.ui.auth.ModeSelectionScreen
 import com.example.ui.auth.StaffAuthResult
 import com.example.ui.birds.AnimalsScreen
@@ -216,6 +224,12 @@ fun AvibreedRoot() {
     }
     var pendingPhoneNumber by remember { mutableStateOf("") }
     var holdAuthScreenForFlow by remember { mutableStateOf(false) }
+    var onboardingCompleted by remember {
+        mutableStateOf(prefs.getBoolean("onboarding_completed_v1", false))
+    }
+    var showFeatureOnboarding by remember {
+        mutableStateOf(!onboardingCompleted)
+    }
 
     val startupUpdateController = rememberAppUpdateController()
 
@@ -277,15 +291,37 @@ fun AvibreedRoot() {
                         }
                     }
                     user == null || holdAuthScreenForFlow -> {
-                        AuthScreen(
-                            isLoading = signInLoading,
-                            errorMessage = authError,
-                            selectedLanguage = activeLanguage,
-                            onSelectLanguage = { lang ->
-                                val norm = normalizeLanguageKey(lang)
-                                activeLanguage = norm
-                                prefs.edit().putString("preferred_language", norm).apply()
+                        AnimatedContent(
+                            targetState = showFeatureOnboarding && !holdAuthScreenForFlow,
+                            transitionSpec = {
+                                if (targetState) {
+                                    (fadeIn(tween(260)) + slideInHorizontally(tween(300)) { -it / 5 }) togetherWith
+                                        (fadeOut(tween(200)) + slideOutHorizontally(tween(240)) { it / 5 })
+                                } else {
+                                    (fadeIn(tween(280)) + slideInHorizontally(tween(320)) { it / 5 }) togetherWith
+                                        (fadeOut(tween(220)) + slideOutHorizontally(tween(260)) { -it / 5 })
+                                }
                             },
+                            label = "onboarding_to_auth_transition"
+                        ) { showTour ->
+                            if (showTour) {
+                                FeatureOnboardingScreen(
+                                    onFinished = {
+                                        prefs.edit().putBoolean("onboarding_completed_v1", true).apply()
+                                        onboardingCompleted = true
+                                        showFeatureOnboarding = false
+                                    }
+                                )
+                            } else {
+                                AuthScreen(
+                                    isLoading = signInLoading,
+                                    errorMessage = authError,
+                                    selectedLanguage = activeLanguage,
+                                    onSelectLanguage = { lang ->
+                                        val norm = normalizeLanguageKey(lang)
+                                        activeLanguage = norm
+                                        prefs.edit().putString("preferred_language", norm).apply()
+                                    },
                             onClearError = { authError = null },
                             onGoogleSignIn = { phone ->
                                 scope.launch {
@@ -447,8 +483,13 @@ fun AvibreedRoot() {
                             },
                             onOtpVerificationComplete = {
                                 holdAuthScreenForFlow = false
+                            },
+                            onOpenTour = {
+                                showFeatureOnboarding = true
                             }
                         )
+                            }
+                        }
                     }
                     provisioningError != null -> {
                         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {

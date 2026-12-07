@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Eco
@@ -71,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -389,6 +391,7 @@ fun AuthScreen(
     onStaffSignIn: (aviaryCode: String, email: String, pass: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _, _, _ -> },
     onStaffGoogleSignIn: (aviaryCode: String, email: String, pass: String, onDone: (Result<Unit>) -> Unit) -> Unit = { _, _, _, _ -> },
     onOtpVerificationComplete: () -> Unit = {},
+    onOpenTour: (() -> Unit)? = null,
 ) {
     val s = LocalAppStrings.current
     var showLanguageMenu by remember { mutableStateOf(false) }
@@ -447,8 +450,38 @@ fun AuthScreen(
                 Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = if (onOpenTour != null) Arrangement.SpaceBetween else Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (onOpenTour != null) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = ext.secondarySurface,
+                                border = BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .clickable { onOpenTour() }
+                                    .testTag("auth_view_tour_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = stringResource(R.string.onboarding_view_tour),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.onboarding_view_tour),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
                         Box {
                             Surface(
                                 shape = RoundedCornerShape(50),
