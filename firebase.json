@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-avibreed-b503fa36-033e-4140-9a15-fc9fee20a639",
+      "database": "(default)",
       "rules": "firestore.rules"
     }
   ],

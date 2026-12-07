@@ -19,7 +19,7 @@ object FirestoreProvider {
                 FirebaseFirestore.getInstance()
             } catch (_: Exception) {
                 val databaseId = runCatching { appCtx.getString(R.string.firestore_database_id) }.getOrNull().orEmpty()
-                if (databaseId.isNotBlank()) {
+                if (databaseId.isNotBlank() && databaseId != "(default)") {
                     FirebaseFirestore.getInstance(databaseId)
                 } else {
                     FirebaseFirestore.getInstance()

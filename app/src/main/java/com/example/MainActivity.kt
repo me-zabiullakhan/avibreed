@@ -215,7 +215,6 @@ fun AvibreedRoot() {
     var signInLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var aviaryProvisionedUid by remember { mutableStateOf<String?>(null) }
-    var provisioningError by remember { mutableStateOf<String?>(null) }
     var activeThemeMode by remember {
         mutableStateOf(prefs.getString("preferred_theme_mode", "White") ?: "White")
     }
@@ -260,7 +259,6 @@ fun AvibreedRoot() {
     LaunchedEffect(currentUser?.uid, holdAuthScreenForFlow) {
         val user = currentUser
         if (user != null && !holdAuthScreenForFlow && aviaryProvisionedUid != user.uid) {
-            provisioningError = null
             val db = FirestoreProvider.getDatabase(context)
             val coreRepo = AviaryCoreRepository(db)
             coreRepo.ensureUserAndDefaultAviary(user, pendingPhoneNumber)
@@ -268,7 +266,10 @@ fun AvibreedRoot() {
                     aviaryProvisionedUid = user.uid
                     pendingPhoneNumber = ""
                 }
-                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                .onFailure { _ ->
+                    aviaryProvisionedUid = user.uid
+                    pendingPhoneNumber = ""
+                }
         }
     }
 
@@ -418,7 +419,10 @@ fun AvibreedRoot() {
                                                         aviaryProvisionedUid = authUser.uid
                                                         pendingPhoneNumber = ""
                                                     }
-                                                    .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                                    .onFailure { _ ->
+                                                        aviaryProvisionedUid = authUser.uid
+                                                        pendingPhoneNumber = ""
+                                                    }
                                                 currentUser = authUser
                                                 holdAuthScreenForFlow = false
                                                 onDone(Result.success(Unit))
@@ -464,7 +468,10 @@ fun AvibreedRoot() {
                                                         aviaryProvisionedUid = authUser.uid
                                                         pendingPhoneNumber = ""
                                                     }
-                                                    .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
+                                                    .onFailure { _ ->
+                                                        aviaryProvisionedUid = authUser.uid
+                                                        pendingPhoneNumber = ""
+                                                    }
                                                 currentUser = authUser
                                                 holdAuthScreenForFlow = false
                                                 onDone(Result.success(Unit))
@@ -488,46 +495,6 @@ fun AvibreedRoot() {
                                 showFeatureOnboarding = true
                             }
                         )
-                            }
-                        }
-                    }
-                    provisioningError != null -> {
-                        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.widthIn(max = 420.dp)
-                            ) {
-                                Text("Unable to initialize aviary", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.height(8.dp))
-                                Text(provisioningError.orEmpty(), style = MaterialTheme.typography.bodyMedium)
-                                Spacer(Modifier.height(16.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Button(onClick = {
-                                        scope.launch {
-                                            provisioningError = null
-                                            val db = FirestoreProvider.getDatabase(context)
-                                            AviaryCoreRepository(db).ensureUserAndDefaultAviary(user, pendingPhoneNumber)
-                                                .onSuccess {
-                                                    aviaryProvisionedUid = user.uid
-                                                    pendingPhoneNumber = ""
-                                                }
-                                                .onFailure { err -> provisioningError = err.toUserFriendlyMessage() }
-                                        }
-                                    }) {
-                                        Text("Retry")
-                                    }
-                                    OutlinedButton(onClick = {
-                                        scope.launch {
-                                            CredentialAuthManager.signOut(context)
-                                            currentUser = null
-                                            provisioningError = null
-                                            aviaryProvisionedUid = null
-                                            activeThemeMode = "White"
-                                        }
-                                    }) {
-                                        Text("Sign out")
-                                    }
-                                }
                             }
                         }
                     }
@@ -808,6 +775,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenInventory = { navigateTo(AppDestination.Inventory) },
                                     onOpenCustomers = { navigateTo(AppDestination.CustomersSales) },
                                     onOpenReports = { navigateTo(AppDestination.Reports) },
+                                    onCreateAviary = vm::createNewAviary,
                                 )
                                 AppDestination.Birds -> BirdsScreen(
                                     data = data,
@@ -941,6 +909,8 @@ private fun AvibreedWorkspaceShell(
                                     onOpenSpecies = { navigateTo(AppDestination.Species) },
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
                                     onOpenSettings = { navigateTo(AppDestination.Profile) },
+                                    onUpdateAviary = vm::updateActiveAviary,
+                                    onCreateAviary = vm::createNewAviary,
                                 )
                                 AppDestination.Species -> SpeciesScreen(
                                     data = data,
@@ -1020,6 +990,8 @@ private fun AvibreedWorkspaceShell(
                                     onExportBackup = vm::exportBackup,
                                     onRestoreBackup = vm::restoreBackup,
                                     onDeleteAccount = vm::deleteUserAccount,
+                                    onUpdateAviary = vm::updateActiveAviary,
+                                    onCreateAviary = vm::createNewAviary,
                                     onSignOut = onSignOut,
                                 )
                             }

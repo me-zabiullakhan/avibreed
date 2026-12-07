@@ -138,6 +138,8 @@ fun ProfileAndSettingsScreen(
     onExportBackup: ((String) -> Unit) -> Unit,
     onRestoreBackup: (String) -> Unit,
     onDeleteAccount: (() -> Unit) -> Unit,
+    onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
+    onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onSignOut: () -> Unit,
 ) {
     val s = LocalAppStrings.current
@@ -160,6 +162,7 @@ fun ProfileAndSettingsScreen(
     var showSupportDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var showJoinStaffDialog by remember { mutableStateOf(false) }
+    var showEditAviaryDialog by remember { mutableStateOf(false) }
     var pendingInviteToJoin by remember { mutableStateOf<StaffInvite?>(null) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
     var updateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
@@ -1016,6 +1019,63 @@ fun ProfileAndSettingsScreen(
             onJoin = onJoinAsStaff
         )
     }
+
+    if (showEditAviaryDialog) {
+        EditAviaryNameDialog(
+            currentName = data.activeAviary?.name ?: "My Aviary",
+            onDismiss = { showEditAviaryDialog = false },
+            onSave = { newName ->
+                val active = data.activeAviary
+                if (active != null) {
+                    onUpdateAviary(newName, active.address, active.contactPhone, active.contactEmail, active.currencyCode, active.useMetricUnits, active.logoPath)
+                } else {
+                    onCreateAviary(newName, "", "", "", "USD", true, "")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun EditAviaryNameDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var nameInput by remember { mutableStateOf(currentName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Set / Change Aviary Name") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Enter the name for your aviary:")
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    label = { Text("Aviary Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (nameInput.isNotBlank()) {
+                        onSave(nameInput.trim())
+                        onDismiss()
+                    }
+                },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }
 
 @Composable
