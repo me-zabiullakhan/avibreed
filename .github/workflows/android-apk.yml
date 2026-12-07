@@ -51,56 +51,7 @@ jobs:
           fi
           if [ ! -f "app/google-services.json" ] || ! grep -q "com.avibreed.avibreed" app/google-services.json; then
             echo "Writing embedded avibreednew google-services.json..."
-            cat << 'EOF' > app/google-services.json
-{
-  "project_info": {
-    "project_number": "1088035285993",
-    "project_id": "avibreednew",
-    "storage_bucket": "avibreednew.firebasestorage.app"
-  },
-  "client": [
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:1088035285993:android:a2d95683de548402993978",
-        "android_client_info": {
-          "package_name": "com.avibreed.avibreed"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDuf9KiafRdisQvz5-ByhLTdhwXysTHSxQ"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:1088035285993:android:a2d95683de548402993978",
-        "android_client_info": {
-          "package_name": "com.aistudio.avibreed.fdmfri"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDuf9KiafRdisQvz5-ByhLTdhwXysTHSxQ"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    }
-  ],
-  "configuration_version": "1"
-}
-EOF
+            echo "ewogICJwcm9qZWN0X2luZm8iOiB7CiAgICAicHJvamVjdF9udW1iZXIiOiAiMTA4ODAzNTI4NTk5MyIsCiAgICAicHJvamVjdF9pZCI6ICJhdmlicmVlZG5ldyIsCiAgICAic3RvcmFnZV9idWNrZXQiOiAiYXZpYnJlZWRuZXcuZmlyZWJhc2VzdG9yYWdlLmFwcCIKICB9LAogICJjbGllbnQiOiBbCiAgICB7CiAgICAgICJjbGllbnRfaW5mbyI6IHsKICAgICAgICAibW9iaWxlc2RrX2FwcF9pZCI6ICIxOjEwODgwMzUyODU5OTM6YW5kcm9pZDphMmQ5NTY4M2RlNTQ4NDAyOTkzOTc4IiwKICAgICAgICAiYW5kcm9pZF9jbGllbnRfaW5mbyI6IHsKICAgICAgICAgICJwYWNrYWdlX25hbWUiOiAiY29tLmF2aWJyZWVkLmF2aWJyZWVkIgogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9hdXRoX2NsaWVudCI6IFtdLAogICAgICAiYXBpX2tleSI6IFsKICAgICAgICB7CiAgICAgICAgICAiY3VycmVudF9rZXkiOiAiQUl6YVN5RHVmOUtpYWZSZGlzUXZ6NS1CeWhMVGRod1h5c1RIU3hRIgogICAgICAgIH0KICAgICAgXSwKICAgICAgInNlcnZpY2VzIjogewogICAgICAgICJhcHBpbnZpdGVfc2VydmljZSI6IHsKICAgICAgICAgICJvdGhlcl9wbGF0Zm9ybV9vYXV0aF9jbGllbnQiOiBbXQogICAgICAgIH0KICAgICAgfQogICAgfSwKICAgIHsKICAgICAgImNsaWVudF9pbmZvIjogewogICAgICAgICJtb2JpbGVzZGtfYXBwX2lkIjogIjE6MTA4ODAzNTI4NTk5MzphbmRyb2lkOmEyZDk1NjgzZGU1NDg0MDI5OTM5NzgiLAogICAgICAgICJhbmRyb2lkX2NsaWVudF9pbmZvIjogewogICAgICAgICAgInBhY2thZ2VfbmFtZSI6ICJjb20uYWlzdHVkaW8uYXZpYnJlZWQuZmRtZnJpIgogICAgICAgIH0KICAgICAgfSwKICAgICAgIm9hdXRoX2NsaWVudCI6IFtdLAogICAgICAiYXBpX2tleSI6IFsKICAgICAgICB7CiAgICAgICAgICAiY3VycmVudF9rZXkiOiAiQUl6YVN5RHVmOUtpYWZSZGlzUXZ6NS1CeWhMVGRod1h5c1RIU3hRIgogICAgICAgIH0KICAgICAgXSwKICAgICAgInNlcnZpY2VzIjogewogICAgICAgICJhcHBpbnZpdGVfc2VydmljZSI6IHsKICAgICAgICAgICJvdGhlcl9wbGF0Zm9ybV9vYXV0aF9jbGllbnQiOiBbXQogICAgICAgIH0KICAgICAgfQogICAgfQogIF0sCiAgImNvbmZpZ3VyYXRpb25fdmVyc2lvbiI6ICIxIgp9Cg==" | base64 --decode > app/google-services.json
           fi
           echo "Verified app/google-services.json is ready."
 
