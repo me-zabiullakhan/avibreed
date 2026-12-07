@@ -128,10 +128,20 @@ sealed interface StaffAuthResult {
 }
 
 object CredentialAuthManager {
+    private fun getServerClientId(context: Context): String {
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        return if (resId != 0) {
+            runCatching { context.getString(resId) }.getOrDefault("")
+        } else {
+            ""
+        }
+    }
+
     suspend fun attemptAutoSignIn(context: Context): FirebaseUser? {
         Firebase.auth.currentUser?.let { return it }
+        val serverClientId = getServerClientId(context)
+        if (serverClientId.isBlank()) return null
         return try {
-            val serverClientId = context.getString(R.string.default_web_client_id)
             val option = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
                 .setAutoSelectEnabled(true)
@@ -155,8 +165,11 @@ object CredentialAuthManager {
     }
 
     suspend fun onGoogleSignInClicked(context: Context): AuthResult {
+        val serverClientId = getServerClientId(context)
+        if (serverClientId.isBlank()) {
+            return AuthResult.Error("Google Sign-In is not configured for this Firebase project yet. Please sign in with Email & Password or configure SHA-1 / Web client in Firebase Console.")
+        }
         return try {
-            val serverClientId = context.getString(R.string.default_web_client_id)
             val signInOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
             val request = GetCredentialRequest.Builder()
                 .addCredentialOption(signInOption)
