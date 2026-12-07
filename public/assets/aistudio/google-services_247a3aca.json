@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1088035285993",
+    "project_id": "avibreednew",
+    "storage_bucket": "avibreednew.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1088035285993:android:a2d95683de548402993978",
+        "android_client_info": {
+          "package_name": "com.avibreed.avibreed"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1088035285993-kiqrg2v0ee0rg86cpemo4rhipc8gf5r0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.avibreed.avibreed",
+            "certificate_hash": "a233657d5ae621fb938ce5e37d1c58d5d6d58878"
+          }
+        },
+        {
+          "client_id": "1088035285993-42l7vf8qg9cmb47fbtvml04agt0bgmgf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDuf9KiafRdisQvz5-ByhLTdhwXysTHSxQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1088035285993-42l7vf8qg9cmb47fbtvml04agt0bgmgf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
