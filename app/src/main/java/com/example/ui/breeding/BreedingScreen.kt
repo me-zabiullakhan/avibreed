@@ -1,6 +1,14 @@
 package com.example.ui.breeding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -191,26 +199,26 @@ fun BreedingScreen(
             ) {
                 topSelectorTabs.forEachIndexed { idx, label ->
                     val isSelected = activeTopIndex == idx
+                    val pillBg by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.surface else Color.White.copy(alpha = 0.22f),
+                        animationSpec = tween(200),
+                        label = "breeding_tab_bg"
+                    )
+                    val pillBorder by animateColorAsState(
+                        targetValue = if (isSelected) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.34f),
+                        animationSpec = tween(200),
+                        label = "breeding_tab_border"
+                    )
+                    val pillTextColor by animateColorAsState(
+                        targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                        animationSpec = tween(200),
+                        label = "breeding_tab_text"
+                    )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .then(
-                                if (isSelected) {
-                                    Modifier
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .border(
-                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
-                                            RoundedCornerShape(50)
-                                        )
-                                } else {
-                                    Modifier
-                                        .background(Color.White.copy(alpha = 0.22f))
-                                        .border(
-                                            BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
-                                            RoundedCornerShape(50)
-                                        )
-                                }
-                            )
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, pillBorder), RoundedCornerShape(50))
                             .clickable {
                                 if (isSimpleMode) {
                                     simpleShowClutches = (idx == 1)
@@ -226,68 +234,79 @@ fun BreedingScreen(
                             text = label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White
+                            color = pillTextColor
                         )
                     }
                 }
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
-                if (isSimpleMode) {
-                    if (simpleShowClutches) {
-                        ClutchesAndEggsTab(data, onSaveClutch, onSaveEgg, onHatchEggToChick)
+                val activeTabKey = if (isSimpleMode) (if (simpleShowClutches) 1 else 0) else selectedTab
+                AnimatedContent(
+                    targetState = activeTabKey,
+                    transitionSpec = {
+                        val dir = if (targetState >= initialState) 1 else -1
+                        (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { dir * it / 8 }) togetherWith
+                            (fadeOut(tween(160)) + slideOutHorizontally(tween(200)) { -dir * it / 8 })
+                    },
+                    label = "breeding_tab_content"
+                ) { tabIdx ->
+                    if (isSimpleMode) {
+                        if (tabIdx == 1) {
+                            ClutchesAndEggsTab(data, onSaveClutch, onSaveEgg, onHatchEggToChick)
+                        } else {
+                            PairsAndComparisonTab(
+                                data = data,
+                                weatherState = weatherState,
+                                useMetricUnits = useMetricUnits,
+                                onRefreshLocationWeather = onRefreshLocationWeather,
+                                onSearchWeatherCity = onSearchWeatherCity,
+                                showWeatherBanner = false,
+                                showCreateDialogExternal = triggerCreatePair,
+                                onDismissCreateDialogExternal = { triggerCreatePair = false },
+                                showCompareExternal = showComparePairs,
+                                onToggleCompareExternal = { showComparePairs = !showComparePairs },
+                                onOpenClutchesTab = { simpleShowClutches = true },
+                                onOpenPairDetail = onOpenPairDetail,
+                                onSavePair = onSavePair,
+                                onUpdatePairStatus = onUpdatePairStatus,
+                                onAddEggToPair = onAddEggToPair
+                            )
+                        }
                     } else {
-                        PairsAndComparisonTab(
-                            data = data,
-                            weatherState = weatherState,
-                            useMetricUnits = useMetricUnits,
-                            onRefreshLocationWeather = onRefreshLocationWeather,
-                            onSearchWeatherCity = onSearchWeatherCity,
-                            showWeatherBanner = false,
-                            showCreateDialogExternal = triggerCreatePair,
-                            onDismissCreateDialogExternal = { triggerCreatePair = false },
-                            showCompareExternal = showComparePairs,
-                            onToggleCompareExternal = { showComparePairs = !showComparePairs },
-                            onOpenClutchesTab = { simpleShowClutches = true },
-                            onOpenPairDetail = onOpenPairDetail,
-                            onSavePair = onSavePair,
-                            onUpdatePairStatus = onUpdatePairStatus,
-                            onAddEggToPair = onAddEggToPair
-                        )
-                    }
-                } else {
-                    when (selectedTab) {
-                        0 -> BreedingOverviewTab(
-                            data = data,
-                            weatherState = weatherState,
-                            useMetricUnits = useMetricUnits,
-                            onRefreshLocationWeather = onRefreshLocationWeather,
-                            onSearchWeatherCity = onSearchWeatherCity,
-                            onOpenBirds = onOpenBirds,
-                            onOpenPairsTab = { selectedTab = 1 },
-                            onOpenClutchesTab = { selectedTab = 2 },
-                            onOpenCalendar = onOpenCalendar,
-                            onOpenAnimals = onOpenAnimals
-                        )
-                        1 -> PairsAndComparisonTab(
-                            data = data,
-                            weatherState = weatherState,
-                            useMetricUnits = useMetricUnits,
-                            onRefreshLocationWeather = onRefreshLocationWeather,
-                            onSearchWeatherCity = onSearchWeatherCity,
-                            showWeatherBanner = false,
-                            showCreateDialogExternal = triggerCreatePair,
-                            onDismissCreateDialogExternal = { triggerCreatePair = false },
-                            showCompareExternal = showComparePairs,
-                            onToggleCompareExternal = { showComparePairs = !showComparePairs },
-                            onOpenClutchesTab = { selectedTab = 2 },
-                            onOpenPairDetail = onOpenPairDetail,
-                            onSavePair = onSavePair,
-                            onUpdatePairStatus = onUpdatePairStatus,
-                            onAddEggToPair = onAddEggToPair
-                        )
-                        2 -> ClutchesAndEggsTab(data, onSaveClutch, onSaveEgg, onHatchEggToChick)
-                        3 -> IncubatorsTab(data, onSaveIncubator, onSaveEgg)
+                        when (tabIdx) {
+                            0 -> BreedingOverviewTab(
+                                data = data,
+                                weatherState = weatherState,
+                                useMetricUnits = useMetricUnits,
+                                onRefreshLocationWeather = onRefreshLocationWeather,
+                                onSearchWeatherCity = onSearchWeatherCity,
+                                onOpenBirds = onOpenBirds,
+                                onOpenPairsTab = { selectedTab = 1 },
+                                onOpenClutchesTab = { selectedTab = 2 },
+                                onOpenCalendar = onOpenCalendar,
+                                onOpenAnimals = onOpenAnimals
+                            )
+                            1 -> PairsAndComparisonTab(
+                                data = data,
+                                weatherState = weatherState,
+                                useMetricUnits = useMetricUnits,
+                                onRefreshLocationWeather = onRefreshLocationWeather,
+                                onSearchWeatherCity = onSearchWeatherCity,
+                                showWeatherBanner = false,
+                                showCreateDialogExternal = triggerCreatePair,
+                                onDismissCreateDialogExternal = { triggerCreatePair = false },
+                                showCompareExternal = showComparePairs,
+                                onToggleCompareExternal = { showComparePairs = !showComparePairs },
+                                onOpenClutchesTab = { selectedTab = 2 },
+                                onOpenPairDetail = onOpenPairDetail,
+                                onSavePair = onSavePair,
+                                onUpdatePairStatus = onUpdatePairStatus,
+                                onAddEggToPair = onAddEggToPair
+                            )
+                            2 -> ClutchesAndEggsTab(data, onSaveClutch, onSaveEgg, onHatchEggToChick)
+                            3 -> IncubatorsTab(data, onSaveIncubator, onSaveEgg)
+                        }
                     }
                 }
             }

@@ -1,5 +1,8 @@
 package com.example.ui.dashboard
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -696,6 +699,11 @@ private fun InsightRingRow(
     onClick: () -> Unit,
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "insight_ring_progress"
+    )
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically
@@ -703,11 +711,11 @@ private fun InsightRingRow(
         Box(modifier = Modifier.size(62.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.size(62.dp)) {
                 drawArc(trackColor, 0f, 360f, false, style = Stroke(width = 12f))
-                if (progress > 0f) {
+                if (animatedProgress > 0f) {
                     drawArc(
                         color = ringColor,
                         startAngle = -90f,
-                        sweepAngle = 360f * progress,
+                        sweepAngle = 360f * animatedProgress,
                         useCenter = false,
                         style = Stroke(width = 12f, cap = StrokeCap.Round)
                     )
@@ -777,12 +785,17 @@ fun AviaryStatisticsCard(
                     val track = ext.secondarySurface
                     val ringPrimary = MaterialTheme.colorScheme.primary
                     val ringSecondary = MaterialTheme.colorScheme.secondary
+                    val animatedHealth by animateFloatAsState(
+                        targetValue = (healthScore / 100f).coerceIn(0f, 1f),
+                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                        label = "health_score_ring"
+                    )
                     Canvas(Modifier.size(76.dp)) {
                         drawArc(track, 0f, 360f, false, style = Stroke(width = 14f))
                         drawArc(
                             brush = Brush.sweepGradient(listOf(ringPrimary, ringSecondary, ext.accent, ringPrimary)),
                             startAngle = -90f,
-                            sweepAngle = 360f * (healthScore / 100f),
+                            sweepAngle = 360f * animatedHealth,
                             useCenter = false,
                             style = Stroke(width = 14f, cap = StrokeCap.Round)
                         )
@@ -925,11 +938,16 @@ fun AviaryStatisticsCard(
                         Text(s.hatchRate, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${"%.0f".format(m.hatchabilityRatePct)}%", fontSize = 20.sp, color = ext.success, fontWeight = FontWeight.ExtraBold)
                     }
+                    val animatedHatchFraction by animateFloatAsState(
+                        targetValue = (m.hatchabilityRatePct.toFloat() / 100f).coerceIn(0f, 1f),
+                        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+                        label = "hatch_rate_bar"
+                    )
                     Box(modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(ext.divider)) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth((m.hatchabilityRatePct.toFloat() / 100f).coerceIn(0f, 1f))
+                                .fillMaxWidth(animatedHatchFraction)
                                 .background(Brush.horizontalGradient(listOf(ext.accent, Color(0xFF35B99A))))
                         )
                     }

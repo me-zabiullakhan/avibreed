@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -194,6 +201,15 @@ fun InteractiveDonutChartCard(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.size(126.dp)) {
+                        val strokeWidths = nonZero.indices.map { i ->
+                            androidx.compose.runtime.key(i) {
+                                animateFloatAsState(
+                                    targetValue = if (i == selectedIdx) 28f else 22f,
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                                    label = "donut_stroke_$i"
+                                ).value
+                            }
+                        }
                         Canvas(
                             modifier = Modifier
                                 .size(126.dp)
@@ -219,7 +235,7 @@ fun InteractiveDonutChartCard(
                             var start = -90f
                             nonZero.forEachIndexed { i, slice ->
                                 val sweep = (slice.value / total) * 360f
-                                val strokeW = if (i == selectedIdx) 28f else 22f
+                                val strokeW = strokeWidths.getOrElse(i) { 22f }
                                 drawArc(
                                     color = slice.color,
                                     startAngle = start,
@@ -232,10 +248,16 @@ fun InteractiveDonutChartCard(
                         }
                         val sel = nonZero.getOrNull(selectedIdx)
                         if (sel != null) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                val pct = ((sel.value / total) * 100f).toInt()
-                                Text("$pct%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(sel.label.take(9), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            AnimatedContent(
+                                targetState = sel,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                                label = "donut_center_stat"
+                            ) { currentSel ->
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    val pct = ((currentSel.value / total) * 100f).toInt()
+                                    Text("$pct%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(currentSel.label.take(9), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }

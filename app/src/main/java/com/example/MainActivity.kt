@@ -7,11 +7,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -64,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -119,6 +127,7 @@ import com.example.ui.more.TeamAndAviaryScreen
 import com.example.ui.species.SpeciesScreen
 import com.example.ui.theme.AvibreedTheme
 import com.example.ui.theme.LocalAviBreedColors
+import com.example.ui.theme.ManropeFontFamily
 import com.example.util.ApkUpdateManager
 import com.example.util.NotificationHelper
 import com.example.util.configureAppCheck
@@ -712,7 +721,15 @@ private fun AvibreedWorkspaceShell(
                                     else switchTab(tab.dest)
                                 },
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontFamily = ManropeFontFamily,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    )
+                                },
                                 modifier = Modifier.testTag(tab.tag)
                             )
                         }
@@ -756,7 +773,32 @@ private fun AvibreedWorkspaceShell(
                                     },
                                     onJoinAsStaff = vm::joinAviaryAsStaff,
                                 )
-                            } else when (currentDest) {
+                            } else {
+                                val tabIndices = remember(tabs) { tabs.mapIndexed { idx, t -> t.dest to idx }.toMap() }
+                                AnimatedContent(
+                                    targetState = currentDest,
+                                    transitionSpec = {
+                                        val fromTab = tabIndices[initialState]
+                                        val toTab = tabIndices[targetState]
+                                        when {
+                                            fromTab != null && toTab != null -> {
+                                                val dir = if (toTab >= fromTab) 1 else -1
+                                                (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { dir * it / 8 }) togetherWith
+                                                    (fadeOut(tween(160)) + slideOutHorizontally(tween(200)) { -dir * it / 8 })
+                                            }
+                                            toTab != null && fromTab == null -> {
+                                                (fadeIn(tween(240)) + slideInHorizontally(tween(260)) { -it / 6 }) togetherWith
+                                                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 6 })
+                                            }
+                                            else -> {
+                                                (fadeIn(tween(240)) + slideInHorizontally(tween(260)) { it / 6 }) togetherWith
+                                                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 6 })
+                                            }
+                                        }
+                                    },
+                                    label = "app_destination_transition"
+                                ) { dest ->
+                                    when (dest) {
                                 AppDestination.Dashboard -> DashboardScreen(
                                     data = data,
                                     onSwitchAviary = vm::switchAviary,
@@ -795,7 +837,7 @@ private fun AvibreedWorkspaceShell(
                                     onDeleteBird = vm::deleteBird,
                                 )
                                 is AppDestination.BirdDetail -> BirdDetailScreen(
-                                    birdId = currentDest.birdId,
+                                    birdId = dest.birdId,
                                     data = data,
                                     onBack = { navigateBack() },
                                     onSaveBird = vm::saveBird,
@@ -836,7 +878,7 @@ private fun AvibreedWorkspaceShell(
                                     onSaveIncubator = vm::saveIncubator,
                                 )
                                 is AppDestination.PairDetail -> PairDetailScreen(
-                                    pairId = currentDest.pairId,
+                                    pairId = dest.pairId,
                                     data = data,
                                     onBack = { navigateBack() },
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
@@ -862,7 +904,7 @@ private fun AvibreedWorkspaceShell(
                                     onPromoteChick = vm::promoteChick,
                                 )
                                 is AppDestination.ChickDetail -> ChickDetailScreen(
-                                    chickId = currentDest.chickId,
+                                    chickId = dest.chickId,
                                     data = data,
                                     onBack = { navigateBack() },
                                     onSaveChick = vm::saveChick,
@@ -1003,24 +1045,32 @@ private fun AvibreedWorkspaceShell(
                                     onCreateAviary = vm::createNewAviary,
                                     onSignOut = onSignOut,
                                 )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            if (isTopTab && !useRail) {
+            AnimatedVisibility(
+                visible = isTopTab && !useRail,
+                enter = slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                ) { it } + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(150)),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
                 FloatingPillBottomBar(
                     tabs = tabs,
                     currentDest = currentDest,
                     onSelect = { dest ->
                         if (dest == AppDestination.Breeding) openPairs()
                         else switchTab(dest)
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                    }
                 )
             }
         }
@@ -1061,7 +1111,16 @@ private fun FloatingPillBottomBar(
             tabs.forEach { tab ->
                 val selected = currentDest == tab.dest
                 val interactionSource = remember { MutableInteractionSource() }
-                val activeTint = MaterialTheme.colorScheme.onPrimary
+                val contentTint by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(200),
+                    label = "nav_tab_tint"
+                )
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+                    label = "nav_tab_scale"
+                )
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -1086,15 +1145,17 @@ private fun FloatingPillBottomBar(
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
-                            tint = if (selected) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            tint = contentTint,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .scale(iconScale)
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = ManropeFontFamily),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (selected) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = contentTint,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

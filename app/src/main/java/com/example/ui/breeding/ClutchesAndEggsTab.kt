@@ -96,7 +96,7 @@ fun ClutchesAndEggsTab(
                 ) {
                     Text(
                         "Egg & Clutch Telemetry",
-                        fontSize = 20.sp,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
                     )

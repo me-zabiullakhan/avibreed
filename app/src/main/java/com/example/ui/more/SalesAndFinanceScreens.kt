@@ -1,5 +1,12 @@
 package com.example.ui.more
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -136,7 +143,16 @@ fun CustomersAndSalesScreen(
                     }
                 }
                 Box(Modifier.widthIn(max = 820.dp).fillMaxSize()) {
-                    if (tab == 0) {
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            val dir = if (targetState >= initialState) 1 else -1
+                            (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { dir * it / 8 }) togetherWith
+                                (fadeOut(tween(160)) + slideOutHorizontally(tween(200)) { -dir * it / 8 })
+                        },
+                        label = "sales_customers_tab"
+                    ) { currentTab ->
+                    if (currentTab == 0) {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(16.dp),
@@ -239,6 +255,7 @@ fun CustomersAndSalesScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

@@ -3,6 +3,11 @@ package com.example.ui.components
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -393,10 +398,25 @@ fun SearchWithTuneBar(
             }
         }
 
+        val tuneBg by animateColorAsState(
+            targetValue = if (tuneActive) MaterialTheme.colorScheme.primary else ext.secondarySurface,
+            animationSpec = tween(200),
+            label = "tune_bg"
+        )
+        val tuneBorder by animateColorAsState(
+            targetValue = if (tuneActive) MaterialTheme.colorScheme.primary else ext.divider,
+            animationSpec = tween(200),
+            label = "tune_border"
+        )
+        val tuneTint by animateColorAsState(
+            targetValue = if (tuneActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+            animationSpec = tween(200),
+            label = "tune_tint"
+        )
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = if (tuneActive) MaterialTheme.colorScheme.primary else ext.secondarySurface,
-            border = BorderStroke(0.8.dp, if (tuneActive) MaterialTheme.colorScheme.primary else ext.divider),
+            color = tuneBg,
+            border = BorderStroke(0.8.dp, tuneBorder),
             shadowElevation = if (tuneActive) 2.dp else 0.dp,
             modifier = Modifier
                 .size(52.dp)
@@ -408,7 +428,7 @@ fun SearchWithTuneBar(
                 Icon(
                     imageVector = tuneIcon,
                     contentDescription = tuneContentDescription,
-                    tint = if (tuneActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                    tint = tuneTint,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -866,7 +886,9 @@ fun FormSectionCard(
         shape = RoundedCornerShape(20.dp),
         color = ext.secondarySurface.copy(alpha = if (ext.isDark) 0.52f else 0.58f),
         border = BorderStroke(0.75.dp, ext.divider),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1134,6 +1156,7 @@ fun FormDialog(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
