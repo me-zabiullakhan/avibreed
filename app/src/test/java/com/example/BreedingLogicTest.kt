@@ -157,4 +157,40 @@ class BreedingLogicTest {
         assertTrue(code.startsWith("AV-"))
         assertEquals(9, code.length)
     }
+
+    @Test
+    fun `avian genetics engine correctly calculates sex-linked autosexing and compound varieties`() {
+        // Sex-linked test: Zebra Finch Fawn Father (ZZ) x Normal Mother (ZW)
+        val father = com.example.domain.ParentGenetics(visualGenes = listOf("Fawn"), splitGenes = emptyList())
+        val mother = com.example.domain.ParentGenetics(visualGenes = emptyList(), splitGenes = emptyList())
+
+        val result = com.example.domain.AvianGeneticsEngine.calculate("Zebra Finch", father, mother)
+
+        // 100% daughters are visual Fawn
+        assertTrue(result.femaleOutcomes.isNotEmpty())
+        assertEquals(100.0, result.femaleOutcomes.first().percentage, 0.1)
+        assertTrue(result.femaleOutcomes.first().visualTraits.contains("Fawn"))
+
+        // 100% sons are Normal split for Fawn
+        assertTrue(result.maleOutcomes.isNotEmpty())
+        assertEquals(100.0, result.maleOutcomes.first().percentage, 0.1)
+        assertTrue(result.maleOutcomes.first().splitTraits.contains("Fawn"))
+
+        // Autosexing note was generated
+        assertTrue(result.autosexingNotes.isNotEmpty())
+        assertTrue(result.autosexingNotes.first().contains("Autosexing"))
+
+        // Compound name resolution
+        val albinoTiel = com.example.domain.AvianGeneticsEngine.resolveCompoundName("Cockatiel", listOf("Whiteface", "Lutino"), "Female")
+        assertTrue(albinoTiel.contains("Albino"))
+
+        val albinoBudgie = com.example.domain.AvianGeneticsEngine.resolveCompoundName("Budgerigar", listOf("Blue", "Ino (Lutino / Albino)"), "Male")
+        assertTrue(albinoBudgie.contains("Albino"))
+
+        // Female bird carrier validation (hens cannot carry sex-linked genes)
+        val hen = Bird(id = "h1", gender = "Female", speciesName = "Zebra Finch", mutation = "Normal", splitFor = "Fawn, Black Cheek")
+        val henGenetics = com.example.domain.AvianGeneticsEngine.extractGenetics(hen, isMale = false)
+        assertTrue(henGenetics.splitGenes.contains("Black Cheek"))
+        assertTrue("Hens cannot be split for sex-linked Fawn", !henGenetics.splitGenes.contains("Fawn"))
+    }
 }

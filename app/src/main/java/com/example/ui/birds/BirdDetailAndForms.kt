@@ -112,6 +112,7 @@ fun BirdDetailScreen(
     onOpenPairDetail: (String) -> Unit = {},
     onSavePair: (BreedingPair) -> Unit = {},
     onSaveShowcase: (AviaryShowcase) -> Unit = {},
+    onOpenGenetics: ((String) -> Unit)? = null,
 ) {
     val bird = data.birds.firstOrNull { it.id == birdId }
     val isDark = isDarkTheme()
@@ -216,7 +217,8 @@ fun BirdDetailScreen(
                                 onTransferCageClick = { showTransferCageDialog = true },
                                 onTransferAviaryClick = { showTransferAviaryDialog = true },
                                 onTransferByCodeClick = { showTransferByCodeDialog = true },
-                                onRecordSaleClick = { showRecordSaleDialog = true }
+                                onRecordSaleClick = { showRecordSaleDialog = true },
+                                onOpenGenetics = onOpenGenetics
                             )
                         }
                     }

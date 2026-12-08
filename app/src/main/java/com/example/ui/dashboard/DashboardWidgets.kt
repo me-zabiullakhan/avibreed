@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowOutward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -596,6 +597,7 @@ fun DashboardOperationsGrid(
     onOpenInventory: () -> Unit,
     onOpenHealth: () -> Unit,
     onOpenReports: () -> Unit,
+    onOpenGenetics: () -> Unit = {},
 ) {
     val isDark = isDarkTheme()
     val ext = LocalAviBreedColors.current
@@ -650,6 +652,15 @@ fun DashboardOperationsGrid(
                 modifier = Modifier.weight(1f).testTag("bento_reports")
             )
         }
+        BentoActionTile(
+            title = "Genetics Calculator",
+            subtitle = "Predict chick mutations · Punnett Square",
+            icon = Icons.Rounded.AutoAwesome,
+            iconGradient = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
+            cardTint = tileTint(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), Color(0xFF8B5CF6)),
+            onClick = onOpenGenetics,
+            modifier = Modifier.fillMaxWidth().testTag("bento_genetics")
+        )
     }
 }
 

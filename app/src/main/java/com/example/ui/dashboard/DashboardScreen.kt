@@ -35,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Home
@@ -109,6 +110,7 @@ fun DashboardScreen(
     onOpenReports: () -> Unit,
     onOpenTeam: () -> Unit = {},
     onOpenReminders: () -> Unit = onOpenCalendar,
+    onOpenGenetics: () -> Unit = {},
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val s = LocalAppStrings.current
@@ -406,7 +408,8 @@ fun DashboardScreen(
                     onOpenShowcase = onOpenShowcase,
                     onOpenInventory = onOpenInventory,
                     onOpenHealth = onOpenHealth,
-                    onOpenReports = onOpenReports
+                    onOpenReports = onOpenReports,
+                    onOpenGenetics = onOpenGenetics
                 )
             }
 
@@ -415,6 +418,13 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenGenetics,
+                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                        label = { Text("Genetics Calculator", fontWeight = FontWeight.SemiBold) },
+                        modifier = Modifier.testTag("quick_genetics_btn")
+                    )
                     FilterChip(
                         selected = false,
                         onClick = onOpenReminders,

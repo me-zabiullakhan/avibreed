@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Edit
@@ -85,6 +86,7 @@ fun MoreHubScreen(
     onOpenTeam: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenReminders: () -> Unit = {},
+    onOpenGenetics: () -> Unit = {},
     onSwitchAviary: (String) -> Unit = {},
     onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -216,6 +218,15 @@ fun MoreHubScreen(
                     }
 
                     item { AccentSectionHeader(s.tasksHousingHealth) }
+                    item {
+                        HubMenuItem(
+                            title = "Birds Genetics Calculator",
+                            subtitle = "Predict chick mutations & Punnett Square for all species",
+                            icon = Icons.Rounded.AutoAwesome,
+                            testTag = "hub_genetics_btn",
+                            onClick = onOpenGenetics
+                        )
+                    }
                     item {
                         HubMenuItem(
                             title = "Reminders & Smart Alerts",

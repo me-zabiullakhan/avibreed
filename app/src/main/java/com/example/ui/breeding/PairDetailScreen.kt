@@ -78,7 +78,9 @@ import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.data.model.LedgerEntry
+import com.example.domain.AvianGeneticsEngine
 import com.example.domain.BreedingAnalytics
+import com.example.domain.ParentGenetics
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
@@ -119,6 +121,7 @@ fun PairDetailScreen(
     onHatchEggToChick: (Egg, String, Double, String, String, String) -> Unit,
     onSaveIncome: (LedgerEntry) -> Unit,
     onSaveExpense: (LedgerEntry) -> Unit,
+    onOpenGenetics: ((maleId: String?, femaleId: String?, species: String) -> Unit)? = null,
 ) {
     val pair = data.pairs.firstOrNull { it.id == pairId }
     val pairClutches = remember(pair?.id, data.clutches) {
@@ -247,6 +250,15 @@ fun PairDetailScreen(
         }
         val pairLedgerLines = remember(pairIncome, pairExpenses) {
             (pairIncome + pairExpenses).sortedByDescending { it.first.date }
+        }
+
+        val pairGeneticsForecast = remember(maleBird, femaleBird, pair.speciesName) {
+            if (maleBird != null && femaleBird != null) {
+                val spName = pair.speciesName.ifBlank { maleBird.speciesName.ifBlank { femaleBird.speciesName } }
+                val fatherGen = AvianGeneticsEngine.extractGenetics(maleBird, isMale = true)
+                val motherGen = AvianGeneticsEngine.extractGenetics(femaleBird, isMale = false)
+                AvianGeneticsEngine.calculate(spName, fatherGen, motherGen)
+            } else null
         }
 
         val cardShape = RoundedCornerShape(20.dp)
@@ -604,7 +616,7 @@ fun PairDetailScreen(
                             }
                         }
 
-                        // POSSIBLE CHICKS SECTION (Coming soon)
+                        // POSSIBLE CHICKS SECTION (Live Genetics Engine)
                         item {
                             PairSectionTitle(title = "Possible chicks")
                             Spacer(Modifier.height(6.dp))
@@ -612,52 +624,172 @@ fun PairDetailScreen(
                                 shape = cardShape,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = outlineBorder,
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth().testTag("pair_genetics_forecast_card")
                             ) {
-                                Row(
+                                Column(
                                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(42.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.7f)),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(
-                                            Icons.Rounded.AutoAwesome,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Row(
+                                            modifier = Modifier.weight(1f, fill = false),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
-                                            Text(
-                                                "Genetics calculator",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = MaterialTheme.colorScheme.secondaryContainer
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.7f)),
+                                                contentAlignment = Alignment.Center
                                             ) {
+                                                Icon(
+                                                    Icons.Rounded.AutoAwesome,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                            Column {
                                                 Text(
-                                                    "Coming soon",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    "Genetics Forecast",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    "Live mutation & carrier predictions",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                         }
+                                        if (onOpenGenetics != null) {
+                                            TextButton(
+                                                onClick = {
+                                                    val sp = pair.speciesName.ifBlank { maleBird?.speciesName.orEmpty() }
+                                                    onOpenGenetics(pair.maleBirdId, pair.femaleBirdId, sp)
+                                                },
+                                                modifier = Modifier.testTag("pair_open_calculator_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Calculator", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+
+                                    // Autosexing banner if present
+                                    if (pairGeneticsForecast != null && pairGeneticsForecast.autosexingNotes.isNotEmpty()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = EmeraldSuccess.copy(alpha = 0.12f),
+                                            border = BorderStroke(1.dp, EmeraldSuccess.copy(alpha = 0.35f)),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.AutoAwesome,
+                                                    contentDescription = null,
+                                                    tint = EmeraldSuccess,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Text(
+                                                    pairGeneticsForecast.autosexingNotes.first(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = EmeraldSuccess,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    if (pairGeneticsForecast != null) {
+                                        val topMaleOutcomes = pairGeneticsForecast.maleOutcomes.take(3)
+                                        val topFemaleOutcomes = pairGeneticsForecast.femaleOutcomes.take(3)
+                                        val allOutcomes = (topMaleOutcomes + topFemaleOutcomes)
+                                            .sortedByDescending { it.percentage }
+                                            .distinctBy { "${it.gender}_${it.compoundName}_${it.splitTraits.joinToString()}" }
+                                            .take(4)
+
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Text(
+                                                "Expected Offspring Mutations:",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+
+                                            allOutcomes.forEach { outcome ->
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                            ) {
+                                                                Text(
+                                                                    outcome.compoundName,
+                                                                    style = MaterialTheme.typography.bodyMedium,
+                                                                    fontWeight = FontWeight.SemiBold
+                                                                )
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(4.dp),
+                                                                    color = if (outcome.gender == "Male") SkyMaleBlue.copy(alpha = 0.15f) else PinkFemaleRose.copy(alpha = 0.15f)
+                                                                ) {
+                                                                    Text(
+                                                                        outcome.gender,
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = if (outcome.gender == "Male") SkyMaleBlue else PinkFemaleRose,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                                    )
+                                                                }
+                                                            }
+                                                            if (outcome.splitTraits.isNotEmpty()) {
+                                                                Text(
+                                                                    "Split for: ${outcome.splitTraits.joinToString(", ")}",
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                )
+                                                            }
+                                                        }
+                                                        Surface(
+                                                            shape = RoundedCornerShape(50),
+                                                            color = MaterialTheme.colorScheme.primaryContainer
+                                                        ) {
+                                                            Text(
+                                                                "${outcome.percentage.toInt()}%",
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
                                         Text(
-                                            "Expected chick mutations and compatibility forecasts are coming soon.",
+                                            "Assign both a male and female bird with recorded mutations to preview expected chick outcomes automatically.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

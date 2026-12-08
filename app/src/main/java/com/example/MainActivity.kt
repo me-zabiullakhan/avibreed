@@ -124,6 +124,7 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.appStringsFor
 import com.example.ui.i18n.layoutDirectionForLanguage
 import com.example.ui.i18n.normalizeLanguageKey
+import com.example.ui.genetics.GeneticsCalculatorScreen
 import com.example.ui.more.CagesScreen
 import com.example.ui.more.CustomersAndSalesScreen
 import com.example.ui.more.FinanceScreen
@@ -167,6 +168,11 @@ sealed interface AppDestination {
     data object Calendar : AppDestination
     data object Notifications : AppDestination
     data object Reminders : AppDestination
+    data class GeneticsCalculator(
+        val preselectedMaleBirdId: String? = null,
+        val preselectedFemaleBirdId: String? = null,
+        val initialSpecies: String = "",
+    ) : AppDestination
     data object Showcase : AppDestination
     data object Animals : AppDestination
     data object Profile : AppDestination
@@ -710,7 +716,7 @@ private fun AvibreedWorkspaceShell(
                 AppDestination.Profile,
                 AppDestination.Settings,
                 AppDestination.Team
-            ) && currentDest !is AppDestination.BirdDetail && currentDest !is AppDestination.PairDetail && currentDest !is AppDestination.ChickDetail
+            ) && currentDest !is AppDestination.BirdDetail && currentDest !is AppDestination.PairDetail && currentDest !is AppDestination.ChickDetail && currentDest !is AppDestination.GeneticsCalculator
         ) {
             switchTab(AppDestination.Birds)
         }
@@ -872,6 +878,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenReports = { navigateTo(AppDestination.Reports) },
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
                                     onOpenReminders = { navigateTo(AppDestination.Reminders) },
+                                    onOpenGenetics = { navigateTo(AppDestination.GeneticsCalculator()) },
                                     onCreateAviary = vm::createNewAviary,
                                 )
                                 AppDestination.Birds -> BirdsScreen(
@@ -901,6 +908,17 @@ private fun AvibreedWorkspaceShell(
                                     onOpenPairDetail = { id -> navigateTo(AppDestination.PairDetail(id)) },
                                     onSavePair = vm::savePair,
                                     onSaveShowcase = vm::saveShowcase,
+                                    onOpenGenetics = { bId ->
+                                        val b = data.birds.firstOrNull { it.id == bId }
+                                        val isMale = b?.gender.equals("Male", ignoreCase = true)
+                                        navigateTo(
+                                            AppDestination.GeneticsCalculator(
+                                                preselectedMaleBirdId = if (isMale) b?.id else null,
+                                                preselectedFemaleBirdId = if (!isMale) b?.id else null,
+                                                initialSpecies = b?.speciesName.orEmpty()
+                                            )
+                                        )
+                                    },
                                 )
                                 AppDestination.Breeding -> BreedingScreen(
                                     data = data,
@@ -942,6 +960,15 @@ private fun AvibreedWorkspaceShell(
                                     onHatchEggToChick = vm::hatchEggToChick,
                                     onSaveIncome = vm::saveIncome,
                                     onSaveExpense = vm::saveExpense,
+                                    onOpenGenetics = { mId, fId, sp ->
+                                        navigateTo(
+                                            AppDestination.GeneticsCalculator(
+                                                preselectedMaleBirdId = mId,
+                                                preselectedFemaleBirdId = fId,
+                                                initialSpecies = sp
+                                            )
+                                        )
+                                    },
                                 )
                                 AppDestination.Chicks -> ChicksScreen(
                                     data = data,
@@ -991,6 +1018,14 @@ private fun AvibreedWorkspaceShell(
                                     onDeleteAlarm = vm::deleteAlarm,
                                     onRunEssentialCheckNow = vm::runEssentialAlertCheckNow,
                                 )
+                                is AppDestination.GeneticsCalculator -> GeneticsCalculatorScreen(
+                                    data = data,
+                                    initialSpecies = dest.initialSpecies,
+                                    preselectedMaleBirdId = dest.preselectedMaleBirdId,
+                                    preselectedFemaleBirdId = dest.preselectedFemaleBirdId,
+                                    onBack = { navigateBack() },
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) }
+                                )
                                 AppDestination.Showcase -> ShowcaseScreen(
                                     data = data,
                                     onBack = { navigateBack() },
@@ -1019,6 +1054,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
                                     onOpenSettings = { navigateTo(AppDestination.Profile) },
                                     onOpenReminders = { navigateTo(AppDestination.Reminders) },
+                                    onOpenGenetics = { navigateTo(AppDestination.GeneticsCalculator()) },
                                     onSwitchAviary = vm::switchAviary,
                                     onUpdateAviary = vm::updateActiveAviary,
                                     onCreateAviary = vm::createNewAviary,
