@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -84,6 +85,7 @@ fun NotificationsScreen(
     onConvertToTask: (NotificationItem) -> Unit,
     onDeleteNotification: (String) -> Unit,
     onRespondTransfer: (BirdTransferRequest, Aviary, Boolean) -> Unit = { _, _, _ -> },
+    onOpenReminders: (() -> Unit)? = null,
 ) {
     var selectedFilter by remember { mutableStateOf("All") }
     val unreadCount = data.notifications.count { !it.read }
@@ -127,7 +129,7 @@ fun NotificationsScreen(
                 }
             )
 
-            // Filter pills + AI Checklist generator
+            // Filter pills + AI Checklist & Reminders shortcuts
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -136,6 +138,36 @@ fun NotificationsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onOpenReminders != null) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.75.dp, ext.divider),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .clickable(onClick = onOpenReminders)
+                            .testTag("notifications_reminders_button")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Alarm,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                "Reminders",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.surface,

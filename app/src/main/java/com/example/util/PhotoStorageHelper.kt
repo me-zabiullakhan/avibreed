@@ -8,7 +8,11 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -81,9 +85,53 @@ object PhotoStorageHelper {
     }
 
     fun resolvePhotoFile(path: String): File? {
-        if (path.isBlank()) return null
+        if (path.isBlank() || path.startsWith("data:image/")) return null
         val file = File(path)
         return if (file.exists()) file else null
+    }
+
+    fun decodeBase64ImageBitmap(dataUrl: String): ImageBitmap? {
+        if (!dataUrl.startsWith("data:image/")) return null
+        return runCatching {
+            val base64Part = dataUrl.substringAfter("base64,", "")
+            if (base64Part.isBlank()) return null
+            val bytes = Base64.decode(base64Part, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
+
+    fun encodeThumbnailBase64(path: String, maxDim: Int = 260, maxBytes: Int = 14_000): String {
+        val file = resolvePhotoFile(path) ?: return ""
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim * 2 || bounds.outHeight / sample > maxDim * 2) {
+                sample *= 2
+            }
+            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return ""
+            val ratio = minOf(1f, minOf(maxDim.toFloat() / bmp.width, maxDim.toFloat() / bmp.height))
+            val scaled = if (ratio < 1f) {
+                Bitmap.createScaledBitmap(
+                    bmp,
+                    (bmp.width * ratio).toInt().coerceAtLeast(1),
+                    (bmp.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else bmp
+            val baos = ByteArrayOutputStream()
+            var quality = 72
+            do {
+                baos.reset()
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                quality -= 12
+            } while (baos.size() > maxBytes && quality >= 30)
+            if (scaled !== bmp) scaled.recycle()
+            bmp.recycle()
+            val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+            "data:image/jpeg;base64,$encoded"
+        }.getOrDefault("")
     }
 
     fun savePickedDocument(context: Context, uri: Uri, prefix: String = "doc"): Pair<String, String>? {

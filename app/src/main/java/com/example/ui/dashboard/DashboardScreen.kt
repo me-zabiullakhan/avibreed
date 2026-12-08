@@ -31,8 +31,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.Home
@@ -106,6 +108,7 @@ fun DashboardScreen(
     onOpenCustomers: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenTeam: () -> Unit = {},
+    onOpenReminders: () -> Unit = onOpenCalendar,
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val s = LocalAppStrings.current
@@ -117,7 +120,10 @@ fun DashboardScreen(
     var showConsolidated by remember { mutableStateOf(false) }
 
     val ext = LocalAviBreedColors.current
-    val enabledWidgets = data.userProfile?.dashboardWidgets ?: UserProfile.DEFAULT_WIDGETS
+    val rawWidgets = data.userProfile?.dashboardWidgets ?: UserProfile.DEFAULT_WIDGETS
+    val enabledWidgets = remember(rawWidgets) {
+        if (rawWidgets == UserProfile.LEGACY_DEFAULT_WIDGETS) UserProfile.DEFAULT_WIDGETS else rawWidgets
+    }
     val currentThemeMode = data.userProfile?.themeMode ?: "White"
 
     AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
@@ -395,26 +401,42 @@ fun DashboardScreen(
             }
 
             item {
+                DashboardOperationsGrid(
+                    data = data,
+                    onOpenShowcase = onOpenShowcase,
+                    onOpenInventory = onOpenInventory,
+                    onOpenHealth = onOpenHealth,
+                    onOpenReports = onOpenReports
+                )
+            }
+
+            item {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(selected = false, onClick = onOpenShowcase, label = { Text("Showcase") }, modifier = Modifier.testTag("quick_showcase_btn"))
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenReminders,
+                        leadingIcon = { Icon(Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("Reminders (${data.alarms.count { it.enabled }})") },
+                        modifier = Modifier.testTag("quick_reminders_btn")
+                    )
                     FilterChip(selected = false, onClick = onOpenNotifications, label = { Text("AI Checklist") }, modifier = Modifier.testTag("quick_notifications_btn"))
                     FilterChip(selected = false, onClick = onOpenSpecies, label = { Text("${s.speciesCatalog.substringBefore(" ")} (${data.species.size})") }, modifier = Modifier.testTag("quick_species_btn"))
                     FilterChip(selected = false, onClick = onOpenCages, label = { Text("${s.cagesHousing.substringBefore(" ")} (${data.cages.size})") })
-                    FilterChip(selected = false, onClick = onOpenInventory, label = { Text(s.feedInventory.substringBefore(",")) })
-                    FilterChip(selected = false, onClick = onOpenHealth, label = { Text(s.healthQuarantine.substringBefore(",")) })
-                    FilterChip(selected = false, onClick = onOpenReports, label = { Text("14 Reports") }, modifier = Modifier.testTag("quick_reports_btn"))
+                    FilterChip(selected = false, onClick = onOpenCalendar, label = { Text("Calendar (${metrics.todaysTasksCount})") }, modifier = Modifier.testTag("quick_calendar_btn"))
                 }
             }
 
-            item {
-                AccentSectionHeader("Insights", "Reports >", onOpenReports)
-            }
+            if ("INSIGHTS_RINGS" in enabledWidgets) {
+                item {
+                    AccentSectionHeader("Insights", "Reports >", onOpenReports)
+                }
 
-            item {
-                InsightsRingsCard(data = data, onOpenBreeding = onOpenBreeding, onOpenFinance = onOpenFinance)
+                item {
+                    InsightsRingsCard(data = data, onOpenBreeding = onOpenBreeding, onOpenFinance = onOpenFinance)
+                }
             }
 
             if ("KPI_OVERVIEW" in enabledWidgets) {
@@ -525,8 +547,10 @@ fun DashboardScreen(
                 }
             }
 
-            item {
-                TopPairsAndFlockMixCards(data = data, onOpenBreeding = onOpenBreeding, onOpenBirds = onOpenBirds)
+            if ("TOP_PAIRS" in enabledWidgets) {
+                item {
+                    TopPairsAndFlockMixCards(data = data, onOpenBreeding = onOpenBreeding, onOpenBirds = onOpenBirds)
+                }
             }
 
             if ("CHARTS_POPULATION" in enabledWidgets) {
@@ -605,19 +629,35 @@ fun DashboardScreen(
 
     if (showWidgetCustomizer) {
         val allWidgetOptions = listOf(
+            "INSIGHTS_RINGS" to "Insights & Progress Rings",
             "KPI_OVERVIEW" to "Aviary Statistics & KPIs",
             "ATTENTION_ALERTS" to "Attention & Stock Alerts",
             "UPCOMING_HATCHES" to "Today's Tasks & This Week",
+            "CHARTS_BREEDING" to "Egg Pipeline & Incubators",
+            "TOP_PAIRS" to "Top Pairs & Flock Mix",
             "CHARTS_POPULATION" to "Population & Fertility Charts",
-            "CHARTS_BREEDING" to "Egg Pipeline & 6M Bar Chart",
             "CHARTS_FINANCE" to "Sales & Finance Charts"
         )
-        var selected by remember(enabledWidgets) { mutableStateOf(enabledWidgets.toSet()) }
+        var selected by remember(showWidgetCustomizer, enabledWidgets) { mutableStateOf(enabledWidgets.toSet()) }
         AlertDialog(
             onDismissRequest = { showWidgetCustomizer = false },
             title = { Text("Customize Dashboard Widgets") },
             text = {
-                Column {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(onClick = { selected = allWidgetOptions.map { it.first }.toSet() }) {
+                            Text("Select All")
+                        }
+                        TextButton(onClick = { selected = UserProfile.DEFAULT_WIDGETS.toSet() }) {
+                            Text("Reset Default")
+                        }
+                    }
                     allWidgetOptions.forEach { (key, label) ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -637,10 +677,13 @@ fun DashboardScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    onUpdateWidgets(allWidgetOptions.map { it.first }.filter { it in selected })
-                    showWidgetCustomizer = false
-                }) { Text("Apply") }
+                Button(
+                    onClick = {
+                        onUpdateWidgets(allWidgetOptions.map { it.first }.filter { it in selected })
+                        showWidgetCustomizer = false
+                    },
+                    modifier = Modifier.testTag("apply_widgets_button")
+                ) { Text("Apply") }
             },
             dismissButton = {
                 TextButton(onClick = { showWidgetCustomizer = false }) { Text("Cancel") }

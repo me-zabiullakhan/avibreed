@@ -1,11 +1,15 @@
 package com.example
 
+import android.Manifest
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -40,10 +44,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,6 +65,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -121,6 +131,7 @@ import com.example.ui.more.HealthScreen
 import com.example.ui.more.InventoryScreen
 import com.example.ui.more.MoreHubScreen
 import com.example.ui.more.ProfileAndSettingsScreen
+import com.example.ui.more.RemindersScreen
 import com.example.ui.more.ReportsScreen
 import com.example.ui.more.ShowcaseScreen
 import com.example.ui.more.TeamAndAviaryScreen
@@ -129,7 +140,9 @@ import com.example.ui.theme.AvibreedTheme
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.ManropeFontFamily
 import com.example.util.ApkUpdateManager
+import com.example.util.EssentialAlertManager
 import com.example.util.NotificationHelper
+import com.example.util.WeatherService
 import com.example.util.configureAppCheck
 import com.example.viewmodel.AviaryWorkspaceData
 import com.example.viewmodel.AvibreedViewModel
@@ -153,6 +166,7 @@ sealed interface AppDestination {
     data class ChickDetail(val chickId: String) : AppDestination
     data object Calendar : AppDestination
     data object Notifications : AppDestination
+    data object Reminders : AppDestination
     data object Showcase : AppDestination
     data object Animals : AppDestination
     data object Profile : AppDestination
@@ -611,6 +625,41 @@ private fun AvibreedWorkspaceShell(
         }
     }
 
+    val workspaceContext = LocalContext.current
+    val workspacePrefs = remember(workspaceContext) {
+        workspaceContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+    }
+    var showStartupPermissions by remember { mutableStateOf(false) }
+    val startupPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        workspacePrefs.edit().putBoolean("startup_permissions_prompted", true).apply()
+        showStartupPermissions = false
+        val locGranted = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            WeatherService.hasLocationPermission(workspaceContext)
+        if (locGranted) {
+            vm.refreshWeather()
+        }
+        if (NotificationHelper.hasNotificationPermission(workspaceContext)) {
+            EssentialAlertManager.ensureScheduled(workspaceContext)
+        }
+    }
+
+    LaunchedEffect(resolvedData?.userProfile?.userId, needsModeSelection) {
+        if (resolvedData?.userProfile != null && !needsModeSelection) {
+            if (NotificationHelper.hasNotificationPermission(workspaceContext)) {
+                EssentialAlertManager.ensureScheduled(workspaceContext)
+            }
+            val alreadyPrompted = workspacePrefs.getBoolean("startup_permissions_prompted", false)
+            val missingNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !NotificationHelper.hasNotificationPermission(workspaceContext)
+            val missingLoc = !WeatherService.hasLocationPermission(workspaceContext)
+            if (!alreadyPrompted && (missingNotif || missingLoc)) {
+                showStartupPermissions = true
+            }
+        }
+    }
+
     var breedingInitialTab by remember { mutableIntStateOf(0) }
     var breedingTabSeq by remember { mutableIntStateOf(0) }
     var isSavingMode by remember { mutableStateOf(false) }
@@ -657,6 +706,7 @@ private fun AvibreedWorkspaceShell(
                 AppDestination.Chicks,
                 AppDestination.Showcase,
                 AppDestination.Notifications,
+                AppDestination.Reminders,
                 AppDestination.Profile,
                 AppDestination.Settings,
                 AppDestination.Team
@@ -803,9 +853,7 @@ private fun AvibreedWorkspaceShell(
                                     data = data,
                                     onSwitchAviary = vm::switchAviary,
                                     onSelectThemeMode = selectThemeMode,
-                                    onUpdateWidgets = { widgets ->
-                                        vm.updatePreferences(data.currencyCode, data.useMetricUnits, widgets = widgets)
-                                    },
+                                    onUpdateWidgets = vm::updateDashboardWidgets,
                                     onOpenBirds = { switchTab(AppDestination.Birds) },
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
                                     onOpenBreeding = { openBreedingOverview() },
@@ -823,6 +871,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenCustomers = { navigateTo(AppDestination.CustomersSales) },
                                     onOpenReports = { navigateTo(AppDestination.Reports) },
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
+                                    onOpenReminders = { navigateTo(AppDestination.Reminders) },
                                     onCreateAviary = vm::createNewAviary,
                                 )
                                 AppDestination.Birds -> BirdsScreen(
@@ -916,6 +965,7 @@ private fun AvibreedWorkspaceShell(
                                     data = data,
                                     onBack = { navigateBack() },
                                     onOpenNotifications = { navigateTo(AppDestination.Notifications) },
+                                    onOpenReminders = { navigateTo(AppDestination.Reminders) },
                                     onSaveTask = vm::saveTask,
                                     onToggleTask = vm::toggleTask,
                                     onLogNotification = vm::logNotification,
@@ -931,6 +981,15 @@ private fun AvibreedWorkspaceShell(
                                     onConvertToTask = vm::convertNotificationToTask,
                                     onDeleteNotification = vm::deleteNotification,
                                     onRespondTransfer = vm::respondToBirdTransfer,
+                                    onOpenReminders = { navigateTo(AppDestination.Reminders) },
+                                )
+                                AppDestination.Reminders -> RemindersScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onSaveAlarm = vm::saveAlarm,
+                                    onToggleAlarm = vm::toggleAlarm,
+                                    onDeleteAlarm = vm::deleteAlarm,
+                                    onRunEssentialCheckNow = vm::runEssentialAlertCheckNow,
                                 )
                                 AppDestination.Showcase -> ShowcaseScreen(
                                     data = data,
@@ -959,6 +1018,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenSpecies = { navigateTo(AppDestination.Species) },
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
                                     onOpenSettings = { navigateTo(AppDestination.Profile) },
+                                    onOpenReminders = { navigateTo(AppDestination.Reminders) },
                                     onSwitchAviary = vm::switchAviary,
                                     onUpdateAviary = vm::updateActiveAviary,
                                     onCreateAviary = vm::createNewAviary,
@@ -1073,6 +1133,114 @@ private fun AvibreedWorkspaceShell(
                     }
                 )
             }
+
+            if (showStartupPermissions) {
+                AlertDialog(
+                    onDismissRequest = {
+                        workspacePrefs.edit().putBoolean("startup_permissions_prompted", true).apply()
+                        showStartupPermissions = false
+                    },
+                    title = {
+                        Text(
+                            "Enable Aviary Essentials",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                "Grant quick access so AVIBREED can send timely mobile alerts and fetch local weather.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            StartupPermissionRow(
+                                icon = Icons.Rounded.NotificationsActive,
+                                title = "Mobile Notifications",
+                                subtitle = "Custom reminders plus essential alerts (temperature changes, eggs, ringing & weaning) even when app is closed."
+                            )
+                            StartupPermissionRow(
+                                icon = Icons.Rounded.LocationOn,
+                                title = "Approximate Location",
+                                subtitle = "Local outdoor weather and temperature variation checks for your aviary."
+                            )
+                            StartupPermissionRow(
+                                icon = Icons.Rounded.PhotoLibrary,
+                                title = "Photos & Gallery (Private Picker)",
+                                subtitle = "Uses Android's built-in Photo Picker when adding bird or logo photos — no broad storage access needed."
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val toRequest = buildList {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !NotificationHelper.hasNotificationPermission(workspaceContext)
+                                    ) {
+                                        add(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    if (!WeatherService.hasLocationPermission(workspaceContext)) {
+                                        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    }
+                                }.toTypedArray()
+                                if (toRequest.isNotEmpty()) {
+                                    startupPermLauncher.launch(toRequest)
+                                } else {
+                                    workspacePrefs.edit().putBoolean("startup_permissions_prompted", true).apply()
+                                    showStartupPermissions = false
+                                }
+                            },
+                            modifier = Modifier.testTag("startup_permissions_allow_btn")
+                        ) {
+                            Text("Allow Permissions")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = {
+                                workspacePrefs.edit().putBoolean("startup_permissions_prompted", true).apply()
+                                showStartupPermissions = false
+                            },
+                            modifier = Modifier.testTag("startup_permissions_skip_btn")
+                        ) {
+                            Text("Not Now")
+                        }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StartupPermissionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

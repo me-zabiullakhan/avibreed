@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Category
@@ -83,6 +84,7 @@ fun MoreHubScreen(
     onOpenSpecies: () -> Unit,
     onOpenTeam: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenReminders: () -> Unit = {},
     onSwitchAviary: (String) -> Unit = {},
     onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -214,6 +216,15 @@ fun MoreHubScreen(
                     }
 
                     item { AccentSectionHeader(s.tasksHousingHealth) }
+                    item {
+                        HubMenuItem(
+                            title = "Reminders & Smart Alerts",
+                            subtitle = "${data.alarms.count { it.enabled }} active reminders • Frequent, Daily & 5/day alerts",
+                            icon = Icons.Rounded.Alarm,
+                            testTag = "hub_reminders_btn",
+                            onClick = onOpenReminders
+                        )
+                    }
                     item {
                         HubMenuItem(
                             title = s.calendarTasksAlerts,

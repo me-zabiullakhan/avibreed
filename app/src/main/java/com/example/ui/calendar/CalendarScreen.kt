@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -78,6 +79,7 @@ fun CalendarScreen(
     data: AviaryWorkspaceData,
     onBack: (() -> Unit)? = null,
     onOpenNotifications: (() -> Unit)? = null,
+    onOpenReminders: (() -> Unit)? = null,
     onSaveTask: (AviaryTask) -> Unit,
     onToggleTask: (String, Boolean) -> Unit,
     onLogNotification: (String, String, String) -> Unit,
@@ -134,6 +136,14 @@ fun CalendarScreen(
                 subtitle = "${data.metrics.todaysTasksCount} due today • ${data.notifications.count { !it.read }} unread alerts",
                 onBack = onBack,
                 actions = {
+                    if (onOpenReminders != null) {
+                        IconButton(
+                            onClick = onOpenReminders,
+                            modifier = Modifier.testTag("calendar_reminders_button")
+                        ) {
+                            Icon(Icons.Rounded.Alarm, contentDescription = "Open Reminders")
+                        }
+                    }
                     IconButton(
                         onClick = {
                             if (NotificationHelper.hasNotificationPermission(context)) {

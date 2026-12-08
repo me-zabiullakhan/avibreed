@@ -36,6 +36,7 @@ import com.example.data.repository.toUserFriendlyMessage
 import com.example.domain.BreedingAnalytics
 import com.example.util.AiChecklistService
 import com.example.util.AlarmScheduler
+import com.example.util.EssentialAlertManager
 import com.example.util.NotificationHelper
 import com.example.util.WeatherService
 import com.example.util.WeatherUiState
@@ -91,17 +92,30 @@ class AvibreedViewModel(
         }
     }
 
+    private val _optimisticWidgets = MutableStateFlow<List<String>?>(
+        appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+            .getString("dashboard_widgets_$userId", null)
+            ?.split("|")
+            ?.filter { it.isNotBlank() }
+    )
+
     private val profileAndAviaries = combine(
         coreRepo.observeUserProfile(userId),
-        coreRepo.observeAviaries(userId)
-    ) { profile, aviaries ->
-        val active = aviaries.firstOrNull { it.id == profile?.activeAviaryId } ?: aviaries.firstOrNull()
+        coreRepo.observeAviaries(userId),
+        _optimisticWidgets
+    ) { profile, aviaries, optWidgets ->
+        val effectiveProfile = if (profile != null && optWidgets != null) {
+            profile.copy(dashboardWidgets = optWidgets)
+        } else {
+            profile
+        }
+        val active = aviaries.firstOrNull { it.id == effectiveProfile?.activeAviaryId } ?: aviaries.firstOrNull()
         aviaries.filter { it.aviaryCode.isBlank() && it.ownerId == userId }.forEach { av ->
             if (backfilledAviaryIds.add(av.id)) {
                 viewModelScope.launch { coreRepo.ensureAviaryCode(av) }
             }
         }
-        Triple(profile, aviaries, active)
+        Triple(effectiveProfile, aviaries, active)
     }
 
     private fun observeConsolidated(aviaries: List<Aviary>): Flow<ConsolidatedSummary> {
@@ -308,44 +322,48 @@ class AvibreedViewModel(
                         expenses = expenses,
                         tasks = tasks
                     )
-                    UiState.Success(
-                        AviaryWorkspaceData(
-                            userProfile = profile,
-                            aviaries = aviaries,
-                            activeAviary = active,
-                            members = members,
-                            staffInvites = staffInvites,
-                            myPendingStaffInvites = myPendingStaffInvites,
-                            currentMember = currentMember,
-                            species = species.sortedBy { it.name },
-                            birds = birds,
-                            animals = animals,
-                            pairs = pairs,
-                            clutches = clutches,
-                            eggs = eggs,
-                            incubators = incubators,
-                            chicks = chicks,
-                            cages = cages,
-                            inventory = inventory,
-                            suppliers = suppliers,
-                            healthRecords = health,
-                            customers = customers,
-                            sales = sales,
-                            income = income,
-                            expenses = expenses,
-                            tasks = tasks,
-                            notifications = notifications,
-                            alarms = alarms,
-                            myShowcase = myShowcase,
-                            publicShowcases = publicShowcases,
-                            sharedShowcases = sharedShowcases,
-                            incomingTransfers = incomingTransfers,
-                            outgoingTransfers = outgoingTransfers,
-                            activityLogs = logs,
-                            metrics = metrics,
-                            consolidated = consolidated
-                        )
+                    val workspaceData = AviaryWorkspaceData(
+                        userProfile = profile,
+                        aviaries = aviaries,
+                        activeAviary = active,
+                        members = members,
+                        staffInvites = staffInvites,
+                        myPendingStaffInvites = myPendingStaffInvites,
+                        currentMember = currentMember,
+                        species = species.sortedBy { it.name },
+                        birds = birds,
+                        animals = animals,
+                        pairs = pairs,
+                        clutches = clutches,
+                        eggs = eggs,
+                        incubators = incubators,
+                        chicks = chicks,
+                        cages = cages,
+                        inventory = inventory,
+                        suppliers = suppliers,
+                        healthRecords = health,
+                        customers = customers,
+                        sales = sales,
+                        income = income,
+                        expenses = expenses,
+                        tasks = tasks,
+                        notifications = notifications,
+                        alarms = alarms,
+                        myShowcase = myShowcase,
+                        publicShowcases = publicShowcases,
+                        sharedShowcases = sharedShowcases,
+                        incomingTransfers = incomingTransfers,
+                        outgoingTransfers = outgoingTransfers,
+                        activityLogs = logs,
+                        metrics = metrics,
+                        consolidated = consolidated
                     )
+                    EssentialAlertManager.updateAviarySnapshot(
+                        context = appContext,
+                        data = workspaceData,
+                        weatherInfo = (_weatherState.value as? WeatherUiState.Ready)?.info
+                    )
+                    UiState.Success(workspaceData)
                 }
             }
         }
@@ -389,6 +407,27 @@ class AvibreedViewModel(
         }
     }
 
+    fun updateDashboardWidgets(widgets: List<String>) {
+        val clean = widgets.distinct().take(20)
+        _optimisticWidgets.value = clean
+        appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString("dashboard_widgets_$userId", clean.joinToString("|"))
+            .apply()
+        viewModelScope.launch {
+            coreRepo.updateDashboardWidgets(clean)
+                .onSuccess { emitMessage("Dashboard widgets updated") }
+                .onFailure { err ->
+                    _optimisticWidgets.value = null
+                    appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .remove("dashboard_widgets_$userId")
+                        .apply()
+                    emitMessage(err.toUserFriendlyMessage())
+                }
+        }
+    }
+
     fun updatePreferences(
         currency: String,
         useMetric: Boolean,
@@ -396,16 +435,24 @@ class AvibreedViewModel(
         notificationsEnabled: Boolean? = null,
         themeMode: String? = null,
     ) {
+        if (widgets != null) {
+            _optimisticWidgets.value = widgets.distinct().take(20)
+        }
         val aviary = activeAviary()
         viewModelScope.launch {
-            coreRepo.updateUserPreferences(
+            val userRes = coreRepo.updateUserPreferences(
                 preferredCurrency = currency,
                 useMetricUnits = useMetric,
                 dashboardWidgets = widgets,
                 notificationsEnabled = notificationsEnabled,
                 themeMode = themeMode
             )
-            if (aviary != null) {
+            userRes.onFailure {
+                if (widgets != null) _optimisticWidgets.value = null
+                emitMessage(it.toUserFriendlyMessage())
+                return@launch
+            }
+            if (aviary != null && aviary.ownerId == userId) {
                 coreRepo.updateAviary(
                     aviaryId = aviary.id,
                     name = aviary.name,
@@ -828,7 +875,12 @@ class AvibreedViewModel(
     fun refreshWeather() {
         viewModelScope.launch {
             _weatherState.value = WeatherUiState.Loading
-            _weatherState.value = WeatherService.fetchCurrentLocationWeather(appContext)
+            val fetched = WeatherService.fetchCurrentLocationWeather(appContext)
+            _weatherState.value = fetched
+            val data = currentData()
+            if (data != null && fetched is WeatherUiState.Ready) {
+                EssentialAlertManager.updateAviarySnapshot(appContext, data, fetched.info)
+            }
         }
     }
 
@@ -905,6 +957,35 @@ class AvibreedViewModel(
 
     // -------------------- CUSTOM ALARMS --------------------
 
+    fun runEssentialAlertCheckNow() {
+        viewModelScope.launch {
+            val data = currentData()
+            if (data != null) {
+                EssentialAlertManager.updateAviarySnapshot(
+                    context = appContext,
+                    data = data,
+                    weatherInfo = (_weatherState.value as? WeatherUiState.Ready)?.info
+                )
+            }
+            if (!NotificationHelper.hasNotificationPermission(appContext)) {
+                emitMessage("Allow notifications permission first to receive mobile alerts.")
+                return@launch
+            }
+            val countBefore = EssentialAlertManager.getDailyEssentialCountToday(appContext)
+            if (countBefore >= EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS) {
+                emitMessage("Daily limit of ${EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS} smart alerts already sent today.")
+                return@launch
+            }
+            val sent = EssentialAlertManager.evaluateAndNotify(appContext, forceCheck = true)
+            if (sent) {
+                val updatedCount = EssentialAlertManager.getDailyEssentialCountToday(appContext)
+                emitMessage("Sent smart aviary alert ($updatedCount/${EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS} today)")
+            } else {
+                emitMessage("No urgent temperature, egg, ringing, or weaning alerts right now.")
+            }
+        }
+    }
+
     fun saveAlarm(alarm: AviaryAlarm) {
         val data = currentData() ?: return
         val aviary = data.activeAviary ?: return
@@ -913,7 +994,7 @@ class AvibreedViewModel(
                 .onSuccess { saved ->
                     if (saved.enabled) AlarmScheduler.scheduleAlarm(appContext, saved)
                     else AlarmScheduler.cancelAlarm(appContext, saved.id)
-                    emitMessage("Saved alarm ${saved.formattedTime()}")
+                    emitMessage("Saved reminder · ${saved.scheduleSummary()}")
                 }
                 .onFailure { emitMessage(it.toUserFriendlyMessage()) }
         }

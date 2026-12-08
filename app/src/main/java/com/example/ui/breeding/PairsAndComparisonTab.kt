@@ -342,6 +342,7 @@ fun PairsAndComparisonTab(
                                             contentDescription = maleName,
                                             size = 56.dp,
                                             circle = true,
+                                            speciesName = maleBird?.speciesName ?: pair.speciesName,
                                             borderColor = SkyMaleBlue
                                         )
                                         Box(
@@ -399,6 +400,7 @@ fun PairsAndComparisonTab(
                                             contentDescription = femaleName,
                                             size = 56.dp,
                                             circle = true,
+                                            speciesName = femaleBird?.speciesName ?: pair.speciesName,
                                             borderColor = PinkFemaleRose
                                         )
                                         Spacer(Modifier.weight(1f))

@@ -447,6 +447,7 @@ private fun BirdDirectoryCard(
                 size = 56.dp,
                 height = 74.dp,
                 circle = false,
+                speciesName = bird.speciesName,
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
             )
             Spacer(Modifier.width(14.dp))

@@ -703,8 +703,10 @@ fun PhotoThumbnail(
     borderColor: Color? = null,
     isBird: Boolean = true,
     height: Dp = size,
+    speciesName: String = "",
     modifier: Modifier = Modifier,
 ) {
+    val base64Bitmap = remember(path) { PhotoStorageHelper.decodeBase64ImageBitmap(path) }
     val file = remember(path) { PhotoStorageHelper.resolvePhotoFile(path) }
     val clipShape = if (circle) CircleShape else MaterialTheme.shapes.small
     val borderedModifier = modifier
@@ -712,7 +714,14 @@ fun PhotoThumbnail(
         .height(height)
         .clip(clipShape)
         .then(if (borderColor != null) Modifier.border(2.dp, borderColor, clipShape) else Modifier)
-    if (file != null) {
+    if (base64Bitmap != null) {
+        Image(
+            bitmap = base64Bitmap,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = borderedModifier.background(MaterialTheme.colorScheme.surfaceVariant)
+        )
+    } else if (file != null) {
         AsyncImage(
             model = file,
             contentDescription = contentDescription,
@@ -724,6 +733,7 @@ fun PhotoThumbnail(
             size = minOf(size, height),
             contentDescription = contentDescription,
             circle = circle,
+            speciesName = speciesName,
             modifier = borderedModifier
         )
     } else {

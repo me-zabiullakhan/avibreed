@@ -191,6 +191,7 @@ object ReportExporter {
         pair: BreedingPair,
         clutches: List<Clutch>,
         eggs: List<Egg>,
+        ownerName: String = "",
     ) {
         val rows = clutches.map { c ->
             val cEggs = eggs.filter { it.clutchId == c.id }
@@ -201,10 +202,16 @@ object ReportExporter {
         exportTablePdf(
             context = context,
             fileName = "BreedingRecord_${pair.pairCode}.pdf",
-            title = "${aviary.name} — Breeding Record: ${pair.pairCode}",
+            title = "Breeding Record: ${pair.pairCode}",
             subtitle = "${pair.speciesName} | Male: ${pair.maleLabel} | Female: ${pair.femaleLabel} | Status: ${pair.status}",
             headers = listOf("Clutch", "Laid Date", "Mode", "Eggs", "Fertile", "Hatched", "Status"),
-            rows = rows
+            rows = rows,
+            aviaryName = aviary.name,
+            ownerName = ownerName,
+            contactPhone = aviary.contactPhone,
+            contactEmail = aviary.contactEmail,
+            aviaryAddress = aviary.address,
+            aviaryLogoPath = aviary.logoPath
         )
     }
 
@@ -215,29 +222,75 @@ object ReportExporter {
         subtitle: String,
         headers: List<String>,
         rows: List<List<String>>,
+        aviaryName: String = "",
+        ownerName: String = "",
+        contactPhone: String = "",
+        contactEmail: String = "",
+        aviaryAddress: String = "",
+        aviaryLogoPath: String = "",
     ) {
         val doc = PdfDocument()
         val pageWidth = 595
         val pageHeight = 842
         val headerPaint = Paint().apply { color = Color.rgb(27, 67, 50) }
-        val h1 = Paint().apply { color = Color.WHITE; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val subP = Paint().apply { color = Color.rgb(216, 243, 220); textSize = 10f; isAntiAlias = true }
-        val colPaint = Paint().apply { color = Color.rgb(27, 67, 50); textSize = 10f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val cellPaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 9.5f; isAntiAlias = true }
+        val stripPaint = Paint().apply { color = Color.rgb(236, 245, 239) }
+        val brandPaint = Paint().apply { color = Color.WHITE; textSize = 18f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val letterMetaPaint = Paint().apply { color = Color.rgb(216, 243, 220); textSize = 9.5f; isAntiAlias = true }
+        val h1 = Paint().apply { color = Color.rgb(27, 67, 50); textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val subP = Paint().apply { color = Color.rgb(74, 93, 82); textSize = 9.5f; isAntiAlias = true }
+        val colPaint = Paint().apply { color = Color.rgb(27, 67, 50); textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
+        val cellPaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 9.2f; isAntiAlias = true }
         val divider = Paint().apply { color = Color.rgb(208, 221, 210); strokeWidth = 1f }
 
-        val rowsPerPage = 32
+        val hasLetterhead = aviaryName.isNotBlank() || ownerName.isNotBlank() || contactPhone.isNotBlank() || contactEmail.isNotBlank() || aviaryAddress.isNotBlank()
+        val bannerHeight = if (hasLetterhead) 82f else 54f
+        val rowsPerPage = if (hasLetterhead) 29 else 32
         val chunks = if (rows.isEmpty()) listOf(emptyList()) else rows.chunked(rowsPerPage)
+
+        val contactLine = listOfNotNull(
+            ownerName.takeIf { it.isNotBlank() }?.let { "Owner: $it" },
+            contactPhone.takeIf { it.isNotBlank() }?.let { "Tel: $it" },
+            contactEmail.takeIf { it.isNotBlank() }
+        ).joinToString("  |  ")
+
         chunks.forEachIndexed { pageIdx, chunk ->
             val page = doc.startPage(PdfDocument.PageInfo.Builder(pageWidth, pageHeight, pageIdx + 1).create())
             val c = page.canvas
-            c.drawRect(0f, 0f, pageWidth.toFloat(), 66f, headerPaint)
-            c.drawText(title.take(65), 24f, 28f, h1)
-            c.drawText("${subtitle.take(85)} (Page ${pageIdx + 1}/${chunks.size})", 24f, 48f, subP)
+
+            c.drawRect(0f, 0f, pageWidth.toFloat(), bannerHeight, headerPaint)
+            if (hasLetterhead) {
+                val displayBrand = aviaryName.ifBlank { "AVIBREED Aviary" }
+                c.drawText(displayBrand.take(44), 24f, 30f, brandPaint)
+                if (contactLine.isNotBlank()) {
+                    c.drawText(contactLine.take(78), 24f, 49f, letterMetaPaint)
+                }
+                if (aviaryAddress.isNotBlank()) {
+                    c.drawText(aviaryAddress.take(78), 24f, 65f, letterMetaPaint)
+                }
+                val logoFile = aviaryLogoPath.takeIf { it.isNotBlank() }?.let { PhotoStorageHelper.resolvePhotoFile(it) }
+                if (logoFile != null) {
+                    runCatching {
+                        val bmp = BitmapFactory.decodeFile(logoFile.absolutePath)
+                        if (bmp != null) {
+                            c.drawBitmap(bmp, null, RectF(pageWidth - 78f, 13f, pageWidth - 22f, 69f), null)
+                            bmp.recycle()
+                        }
+                    }
+                }
+            } else {
+                c.drawText(title.take(58), 24f, 34f, brandPaint)
+            }
+
+            // Report sub-header bar
+            val stripTop = bannerHeight
+            val stripBottom = stripTop + 40f
+            c.drawRect(0f, stripTop, pageWidth.toFloat(), stripBottom, stripPaint)
+            c.drawText(title.take(66), 24f, stripTop + 17f, h1)
+            c.drawText("${subtitle.take(78)}  •  Page ${pageIdx + 1}/${chunks.size}", 24f, stripTop + 32f, subP)
 
             val colCount = headers.size.coerceAtLeast(1)
             val colW = (pageWidth - 48f) / colCount
-            var y = 92f
+            var y = stripBottom + 24f
             headers.forEachIndexed { i, h ->
                 c.drawText(h.take(16), 24f + i * colW, y, colPaint)
             }
@@ -271,7 +324,18 @@ object ReportExporter {
         shareFile(context, file, "text/csv", "Export CSV")
     }
 
-    fun exportExcelXml(context: Context, fileName: String, sheetTitle: String, headers: List<String>, rows: List<List<String>>) {
+    fun exportExcelXml(
+        context: Context,
+        fileName: String,
+        sheetTitle: String,
+        headers: List<String>,
+        rows: List<List<String>>,
+        aviaryName: String = "",
+        ownerName: String = "",
+        contactPhone: String = "",
+        contactEmail: String = "",
+        aviaryAddress: String = "",
+    ) {
         fun xmlEsc(v: String) = v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
         val sb = StringBuilder()
         sb.appendLine("""<?xml version="1.0"?>""")
@@ -279,6 +343,22 @@ object ReportExporter {
         sb.appendLine("""<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">""")
         sb.appendLine("""  <Worksheet ss:Name="${xmlEsc(sheetTitle.take(30))}">""")
         sb.appendLine("""    <Table>""")
+        if (aviaryName.isNotBlank()) {
+            sb.appendLine("      <Row><Cell><Data ss:Type=\"String\">${xmlEsc(aviaryName)}</Data></Cell></Row>")
+        }
+        val contactRow = listOfNotNull(
+            ownerName.takeIf { it.isNotBlank() }?.let { "Owner: $it" },
+            contactPhone.takeIf { it.isNotBlank() }?.let { "Tel: $it" },
+            contactEmail.takeIf { it.isNotBlank() },
+            aviaryAddress.takeIf { it.isNotBlank() }
+        ).joinToString(" | ")
+        if (contactRow.isNotBlank()) {
+            sb.appendLine("      <Row><Cell><Data ss:Type=\"String\">${xmlEsc(contactRow)}</Data></Cell></Row>")
+        }
+        if (aviaryName.isNotBlank() || contactRow.isNotBlank()) {
+            sb.appendLine("      <Row><Cell><Data ss:Type=\"String\">${xmlEsc(sheetTitle)}</Data></Cell></Row>")
+            sb.appendLine("      <Row/>")
+        }
         sb.appendLine("      <Row>${headers.joinToString("") { "<Cell><Data ss:Type=\"String\">${xmlEsc(it)}</Data></Cell>" }}</Row>")
         rows.forEach { row ->
             sb.appendLine("      <Row>${row.joinToString("") { "<Cell><Data ss:Type=\"String\">${xmlEsc(it)}</Data></Cell>" }}</Row>")

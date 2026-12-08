@@ -99,6 +99,23 @@ fun ReportsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val aviary = data.activeAviary
+    val resolvedOwnerName = remember(data.members, aviary, data.userProfile) {
+        data.members.firstOrNull { it.role == "Owner" || it.userId == aviary?.ownerId }?.displayName
+            ?.ifBlank { data.userProfile?.displayName.orEmpty() }
+            ?: data.userProfile?.displayName.orEmpty()
+    }
+    var letterAviaryName by remember(aviary) { mutableStateOf(aviary?.name?.ifBlank { "AVIBREED Aviary" } ?: "AVIBREED Aviary") }
+    var letterOwnerName by remember(resolvedOwnerName) { mutableStateOf(resolvedOwnerName) }
+    var letterPhone by remember(aviary, data.userProfile) {
+        mutableStateOf(aviary?.contactPhone?.ifBlank { data.userProfile?.phoneNumber.orEmpty() } ?: data.userProfile?.phoneNumber.orEmpty())
+    }
+    var letterEmail by remember(aviary, data.userProfile) {
+        mutableStateOf(aviary?.contactEmail?.ifBlank { data.userProfile?.email.orEmpty() } ?: data.userProfile?.email.orEmpty())
+    }
+    var letterAddress by remember(aviary) { mutableStateOf(aviary?.address.orEmpty()) }
+    var editLetterhead by remember { mutableStateOf(false) }
+
     var startDate by remember { mutableStateOf("2025-01-01") }
     var endDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
     var consolidatedMode by remember { mutableStateOf(false) }
@@ -183,6 +200,61 @@ fun ReportsScreen(
                         Card(
                             shape = RoundedCornerShape(20.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("reports_letterhead_card")
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                                        PhotoThumbnail(
+                                            path = aviary?.logoPath.orEmpty(),
+                                            contentDescription = letterAviaryName,
+                                            size = 44.dp,
+                                            circle = true,
+                                            isBird = false
+                                        )
+                                        Column {
+                                            Text(letterAviaryName.ifBlank { "AVIBREED Aviary" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                            if (letterOwnerName.isNotBlank()) {
+                                                Text("Owner: $letterOwnerName", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                    }
+                                    TextButton(onClick = { editLetterhead = !editLetterhead }) {
+                                        Text(if (editLetterhead) "Done" else "Edit Letterhead")
+                                    }
+                                }
+                                val contactSummary = listOfNotNull(
+                                    letterPhone.takeIf { it.isNotBlank() }?.let { "Tel: $it" },
+                                    letterEmail.takeIf { it.isNotBlank() }
+                                ).joinToString("  •  ")
+                                if (contactSummary.isNotBlank()) {
+                                    Text(contactSummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (letterAddress.isNotBlank()) {
+                                    Text(letterAddress, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (editLetterhead) {
+                                    OutlinedTextField(value = letterAviaryName, onValueChange = { letterAviaryName = it }, label = { Text("Aviary Name") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = letterOwnerName, onValueChange = { letterOwnerName = it }, label = { Text("Owner Name") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedTextField(value = letterPhone, onValueChange = { letterPhone = it }, label = { Text("Phone") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.weight(1f))
+                                        OutlinedTextField(value = letterEmail, onValueChange = { letterEmail = it }, label = { Text("Email") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.weight(1f))
+                                    }
+                                    OutlinedTextField(value = letterAddress, onValueChange = { letterAddress = it }, label = { Text("Address / Location") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             border = BorderStroke(0.75.dp, ext.divider),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -232,10 +304,16 @@ fun ReportsScreen(
                                             ReportExporter.exportTablePdf(
                                                 context = context,
                                                 fileName = "${rep.title}.pdf",
-                                                title = "${data.activeAviary?.name ?: "AVIBREED"} — ${rep.title}",
+                                                title = rep.title,
                                                 subtitle = "Range: $startDate to $endDate",
                                                 headers = rep.headers,
-                                                rows = rep.rows
+                                                rows = rep.rows,
+                                                aviaryName = letterAviaryName,
+                                                ownerName = letterOwnerName,
+                                                contactPhone = letterPhone,
+                                                contactEmail = letterEmail,
+                                                aviaryAddress = letterAddress,
+                                                aviaryLogoPath = aviary?.logoPath.orEmpty()
                                             )
                                         },
                                         modifier = Modifier.weight(1f)
@@ -253,7 +331,20 @@ fun ReportsScreen(
                                     }
                                     OutlinedButton(
                                         shape = RoundedCornerShape(14.dp),
-                                        onClick = { ReportExporter.exportExcelXml(context, "${rep.title}.xls", rep.title, rep.headers, rep.rows) },
+                                        onClick = {
+                                            ReportExporter.exportExcelXml(
+                                                context = context,
+                                                fileName = "${rep.title}.xls",
+                                                sheetTitle = rep.title,
+                                                headers = rep.headers,
+                                                rows = rep.rows,
+                                                aviaryName = letterAviaryName,
+                                                ownerName = letterOwnerName,
+                                                contactPhone = letterPhone,
+                                                contactEmail = letterEmail,
+                                                aviaryAddress = letterAddress
+                                            )
+                                        },
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Rounded.TableChart, contentDescription = null)

@@ -501,6 +501,7 @@ fun MateBirdPickerField(
                             size = 40.dp,
                             height = 52.dp,
                             circle = false,
+                            speciesName = selectedMate.speciesName,
                             borderColor = if (selectedMate.gender == "Female") PinkFemaleRose else SkyMaleBlue
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -587,7 +588,8 @@ fun MateBirdPickerField(
                                             contentDescription = candidate.displayTitle(),
                                             size = 38.dp,
                                             height = 48.dp,
-                                            circle = false
+                                            circle = false,
+                                            speciesName = candidate.speciesName
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(

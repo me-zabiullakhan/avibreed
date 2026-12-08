@@ -541,6 +541,7 @@ private fun SimplifiedBirdDetailCard(
                     contentDescription = bird.displayTitle(),
                     size = 110.dp,
                     circle = true,
+                    speciesName = bird.speciesName,
                     borderColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.align(Alignment.Center)
                 )
@@ -656,7 +657,7 @@ private fun SimplifiedBirdDetailCard(
                     }
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhotoThumbnail(path = sirePhoto, contentDescription = "Father", size = 38.dp, circle = true, borderColor = SkyMaleBlue)
+                        PhotoThumbnail(path = sirePhoto, contentDescription = "Father", size = 38.dp, circle = true, speciesName = pedigree.father?.speciesName ?: bird.speciesName, borderColor = SkyMaleBlue)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(sireSub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(sireTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -673,7 +674,7 @@ private fun SimplifiedBirdDetailCard(
                     }
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, borderColor = PinkFemaleRose)
+                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, speciesName = pedigree.mother?.speciesName ?: bird.speciesName, borderColor = PinkFemaleRose)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(damSub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(damTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)

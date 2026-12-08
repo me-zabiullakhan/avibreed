@@ -232,6 +232,7 @@ fun AdvancedBirdDetailContent(
                 contentDescription = bird.displayTitle(),
                 size = 112.dp,
                 circle = true,
+                speciesName = bird.speciesName,
                 borderColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.Center)
             )
@@ -468,6 +469,7 @@ fun AdvancedBirdDetailContent(
                                     contentDescription = partnerBird.displayTitle(),
                                     size = 46.dp,
                                     circle = true,
+                                    speciesName = partnerBird.speciesName,
                                     borderColor = if (partnerBird.gender == "Female") PinkFemaleRose else SkyMaleBlue
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -609,6 +611,7 @@ fun AdvancedBirdDetailContent(
                                     contentDescription = mateLabel,
                                     size = 40.dp,
                                     circle = true,
+                                    speciesName = mateBird?.speciesName ?: bird.speciesName,
                                     borderColor = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(Modifier.width(12.dp))
@@ -1223,6 +1226,7 @@ private fun BirdPedigreeTree(
                         contentDescription = fatherLabel,
                         size = 54.dp,
                         circle = true,
+                        speciesName = fatherBird?.speciesName ?: bird.speciesName,
                         borderColor = SkyMaleBlue
                     )
                 } else {
@@ -1261,6 +1265,7 @@ private fun BirdPedigreeTree(
                         contentDescription = motherLabel,
                         size = 54.dp,
                         circle = true,
+                        speciesName = motherBird?.speciesName ?: bird.speciesName,
                         borderColor = PinkFemaleRose
                     )
                 } else {
@@ -1311,6 +1316,7 @@ private fun BirdPedigreeTree(
                 contentDescription = bird.displayTitle(),
                 size = 56.dp,
                 circle = true,
+                speciesName = bird.speciesName,
                 borderColor = MaterialTheme.colorScheme.primary
             )
             Spacer(Modifier.height(6.dp))
@@ -1508,6 +1514,7 @@ fun AdvancedEditBirdScreen(
                             contentDescription = name,
                             size = 114.dp,
                             circle = true,
+                            speciesName = selectedSpeciesName,
                             borderColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.align(Alignment.Center)
                         )

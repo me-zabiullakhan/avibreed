@@ -60,13 +60,23 @@ data class UserProfile(
     }
 
     companion object {
-        val DEFAULT_WIDGETS = listOf(
+        val LEGACY_DEFAULT_WIDGETS = listOf(
             "KPI_OVERVIEW",
             "ATTENTION_ALERTS",
             "CHARTS_POPULATION",
             "CHARTS_BREEDING",
             "CHARTS_FINANCE",
             "UPCOMING_HATCHES"
+        )
+        val DEFAULT_WIDGETS = listOf(
+            "INSIGHTS_RINGS",
+            "KPI_OVERVIEW",
+            "ATTENTION_ALERTS",
+            "UPCOMING_HATCHES",
+            "CHARTS_BREEDING",
+            "TOP_PAIRS",
+            "CHARTS_POPULATION",
+            "CHARTS_FINANCE"
         )
     }
 }

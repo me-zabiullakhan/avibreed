@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowOutward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Assessment
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
@@ -35,6 +36,8 @@ import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Egg
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Notifications
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.Card
@@ -586,6 +590,70 @@ fun BentoAviaryGrid(
 }
 
 @Composable
+fun DashboardOperationsGrid(
+    data: AviaryWorkspaceData,
+    onOpenShowcase: () -> Unit,
+    onOpenInventory: () -> Unit,
+    onOpenHealth: () -> Unit,
+    onOpenReports: () -> Unit,
+) {
+    val isDark = isDarkTheme()
+    val ext = LocalAviBreedColors.current
+    val resolvedTheme = LocalResolvedVisualTheme.current
+    val isSunset = resolvedTheme == ResolvedVisualTheme.SUNSET
+    val baseSurface = MaterialTheme.colorScheme.surface
+    fun tileTint(lightTint: Color, darkAccent: Color): Color =
+        if (isDark) lerp(baseSurface, darkAccent, 0.16f) else lightTint
+
+    val listedCount = data.myShowcase?.items?.size ?: 0
+    val lowStockCount = data.metrics.lowStockItems.size
+    val healthAlertCount = data.metrics.birdsRequiringAttention
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BentoActionTile(
+                title = "Showcase",
+                subtitle = if (listedCount > 0) "$listedCount listed · Explore" else "Share & explore",
+                icon = Icons.Rounded.Storefront,
+                iconGradient = if (isSunset) listOf(SunsetPrimary, Color(0xFFFF8F5A)) else listOf(Color(0xFF6366F1), Color(0xFF8B5CF6)),
+                cardTint = tileTint(ext.secondarySurface, Color(0xFF6366F1)),
+                onClick = onOpenShowcase,
+                modifier = Modifier.weight(1f).testTag("bento_showcase")
+            )
+            BentoActionTile(
+                title = "Inventory",
+                subtitle = if (lowStockCount > 0) "$lowStockCount low stock · ${data.inventory.size}" else "${data.inventory.size} feed & items",
+                icon = Icons.Rounded.Inventory2,
+                iconGradient = listOf(Color(0xFFD97706), Color(0xFFF59E0B)),
+                cardTint = tileTint(ext.warningContainer.copy(alpha = 0.65f), Color(0xFFD97706)),
+                onClick = onOpenInventory,
+                modifier = Modifier.weight(1f).testTag("bento_inventory")
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BentoActionTile(
+                title = "Health",
+                subtitle = if (healthAlertCount > 0) "$healthAlertCount need care" else "${data.healthRecords.size} care records",
+                icon = Icons.Rounded.HealthAndSafety,
+                iconGradient = listOf(Color(0xFFE11D48), Color(0xFFF43F5E)),
+                cardTint = tileTint(ext.alertContainer.copy(alpha = 0.65f), Color(0xFFE11D48)),
+                onClick = onOpenHealth,
+                modifier = Modifier.weight(1f).testTag("bento_health")
+            )
+            BentoActionTile(
+                title = "Reports",
+                subtitle = "PDF, Excel & Letterhead",
+                icon = Icons.Rounded.Assessment,
+                iconGradient = listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)),
+                cardTint = tileTint(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.58f), Color(0xFF0EA5E9)),
+                onClick = onOpenReports,
+                modifier = Modifier.weight(1f).testTag("bento_reports")
+            )
+        }
+    }
+}
+
+@Composable
 private fun BentoActionTile(
     title: String,
     subtitle: String,
@@ -1121,6 +1189,7 @@ fun TopPairsAndFlockMixCards(data: AviaryWorkspaceData, onOpenBreeding: () -> Un
                                     contentDescription = rank.pair.maleLabel,
                                     size = 32.dp,
                                     circle = true,
+                                    speciesName = rank.pair.speciesName,
                                     borderColor = SkyMaleBlue
                                 )
                                 PhotoThumbnail(
@@ -1128,6 +1197,7 @@ fun TopPairsAndFlockMixCards(data: AviaryWorkspaceData, onOpenBreeding: () -> Un
                                     contentDescription = rank.pair.femaleLabel,
                                     size = 32.dp,
                                     circle = true,
+                                    speciesName = rank.pair.speciesName,
                                     borderColor = PinkFemaleRose,
                                     modifier = Modifier.offset(x = 20.dp)
                                 )

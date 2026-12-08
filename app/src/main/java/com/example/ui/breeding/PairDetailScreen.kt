@@ -346,6 +346,7 @@ fun PairDetailScreen(
                                                 contentDescription = maleName,
                                                 size = 82.dp,
                                                 circle = true,
+                                                speciesName = maleBird?.speciesName ?: pair.speciesName,
                                                 borderColor = SkyMaleBlue
                                             )
                                             Box(
@@ -410,6 +411,7 @@ fun PairDetailScreen(
                                                 contentDescription = femaleName,
                                                 size = 82.dp,
                                                 circle = true,
+                                                speciesName = femaleBird?.speciesName ?: pair.speciesName,
                                                 borderColor = PinkFemaleRose
                                             )
                                             Spacer(Modifier.weight(1f))

@@ -548,6 +548,7 @@ fun BirdPhotoGalleryDialog(
                     BirdProfilePlaceholder(
                         size = 180.dp,
                         contentDescription = bird.displayTitle(),
+                        speciesName = bird.speciesName,
                         modifier = Modifier.clip(RoundedCornerShape(20.dp))
                     )
                 }

@@ -120,6 +120,34 @@ data class AviaryAlarm(
         return "%d:%02d %s".format(h12, minute.coerceIn(0L, 59L), amPm)
     }
 
+    fun scheduleMode(): String {
+        val raw = linkedEntityLabel.trim().uppercase()
+        return when {
+            raw.startsWith("FREQ:") -> "Frequently"
+            raw == "ONCE" || (raw.isBlank() && repeatDays.isEmpty()) -> "Once"
+            raw == "DAILY" || repeatDays.size == 7 -> "Daily"
+            else -> "Custom Days"
+        }
+    }
+
+    fun intervalHours(): Int {
+        val raw = linkedEntityLabel.trim().uppercase()
+        if (!raw.startsWith("FREQ:")) return 4
+        return raw.removePrefix("FREQ:").removeSuffix("H").toIntOrNull()?.coerceIn(1, 12) ?: 4
+    }
+
+    fun scheduleSummary(): String {
+        return when (scheduleMode()) {
+            "Frequently" -> "Every ${intervalHours()} hours"
+            "Daily" -> "Daily"
+            "Once" -> "Once (next occurrence)"
+            else -> {
+                val names = mapOf(1L to "Mon", 2L to "Tue", 3L to "Wed", 4L to "Thu", 5L to "Fri", 6L to "Sat", 7L to "Sun")
+                repeatDays.mapNotNull { names[it] }.joinToString(" · ").ifBlank { "Daily" }
+            }
+        }
+    }
+
     fun toCreateMap(): Map<String, Any> = buildMap {
         put("aviaryId", aviaryId)
         put("memberUids", memberUids.distinct().take(50))
@@ -136,6 +164,15 @@ data class AviaryAlarm(
         put("createdBy", createdBy)
         put("createdAt", FieldValue.serverTimestamp())
         put("updatedAt", FieldValue.serverTimestamp())
+    }
+
+    companion object {
+        fun encodeScheduleLabel(mode: String, intervalHours: Int): String = when (mode) {
+            "Frequently" -> "FREQ:${intervalHours.coerceIn(1, 12)}H"
+            "Daily" -> "DAILY"
+            "Once" -> "ONCE"
+            else -> "CUSTOM"
+        }
     }
 }
 

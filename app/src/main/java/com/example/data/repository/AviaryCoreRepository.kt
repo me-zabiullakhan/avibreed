@@ -440,6 +440,50 @@ class AviaryCoreRepository(
         }
     }
 
+    suspend fun updateDashboardWidgets(widgets: List<String>): Result<Unit> {
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
+        val uid = user.uid
+        val path = "users/$uid"
+        val clean = widgets.distinct().take(20)
+        return try {
+            withUserRetry(user) {
+                val userRef = db.collection("users").document(uid)
+                val snap = userRef.getServerFirst()
+                if (!snap.exists()) {
+                    val activeAviaryId = runCatching {
+                        db.collection("aviaries")
+                            .whereArrayContains("memberUids", uid)
+                            .limit(1)
+                            .getServerFirst()
+                            .documents
+                            .firstOrNull()
+                            ?.id
+                            .orEmpty()
+                    }.getOrDefault("")
+                    val profile = buildDefaultUserProfile(
+                        user = user,
+                        activeAviaryId = activeAviaryId,
+                        modeSelected = true
+                    ).copy(dashboardWidgets = clean)
+                    userRef.set(profile.toCreateMap()).await()
+                } else {
+                    applyResilientUserUpdate(
+                        userRef,
+                        snap,
+                        user,
+                        mapOf("dashboardWidgets" to clean)
+                    )
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(AviaryOperationException("update $path", e))
+        }
+    }
+
     suspend fun updateThemeMode(themeMode: String): Result<Unit> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
         val uid = user.uid
@@ -642,7 +686,6 @@ class AviaryCoreRepository(
         val rawWidgets = (snap.get("dashboardWidgets") as? List<*>)
             ?.filterIsInstance<String>()
             ?.take(20)
-            ?.takeIf { it.isNotEmpty() }
             ?: UserProfile.DEFAULT_WIDGETS
         val existingCreatedAt = runCatching { snap.getTimestamp("createdAt") }.getOrNull()
         val map = linkedMapOf<String, Any>(
