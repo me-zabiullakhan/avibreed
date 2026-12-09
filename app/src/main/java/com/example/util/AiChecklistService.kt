@@ -109,7 +109,11 @@ object AiChecklistService {
     ): String {
         val activeBirds = data.birds.filter { !it.archived }
         val activePairs = data.pairs.filter { it.status in listOf("Newly Paired", "Bonding", "Breeding") }
-        val incubatingEggs = data.eggs.filter { it.status in listOf("Newly Laid", "Under Observation", "Fertile", "Incubating") }
+        val incubatingEggs = data.eggs.filter {
+            it.status in listOf("Incubation", "Newly Laid", "Under Observation", "Fertile", "Incubating") &&
+                it.chickId.isBlank() &&
+                it.actualHatchDate.isBlank()
+        }
         val dueTodayEggs = incubatingEggs.filter { it.expectedHatchDate == today }
         val overdueEggs = incubatingEggs.filter { it.expectedHatchDate.isNotBlank() && it.expectedHatchDate < today }
         val youngChicks = data.chicks.filter { it.status in listOf("Newly Hatched", "Hand Feeding", "Weaning") }

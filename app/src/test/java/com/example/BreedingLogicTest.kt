@@ -2,8 +2,10 @@ package com.example
 
 import com.example.data.model.Bird
 import com.example.data.model.BreedingPair
+import com.example.data.model.Cage
 import com.example.data.model.Chick
 import com.example.data.model.Egg
+import com.example.data.model.HealthRecord
 import com.example.data.model.InventoryItem
 import com.example.data.model.LedgerEntry
 import com.example.data.model.Sale
@@ -46,7 +48,17 @@ class BreedingLogicTest {
             Egg(id = "e4", status = "Failed to Hatch", candlingResult = "Fertile")
         )
         assertEquals(75.0, BreedingAnalytics.fertilityRatePct(eggs), 0.01)
-        assertEquals(33.33, BreedingAnalytics.hatchabilityRatePct(eggs), 0.1)
+        assertEquals(25.0, BreedingAnalytics.hatchabilityRatePct(eggs), 0.01)
+
+        val fiveEggs = listOf(
+            Egg(id = "f1", status = "Hatched", candlingResult = "Fertile"),
+            Egg(id = "f2", status = "Hatched", candlingResult = "Fertile"),
+            Egg(id = "f3", status = "Hatched", candlingResult = "Fertile"),
+            Egg(id = "f4", status = "Infertile", candlingResult = "Infertile"),
+            Egg(id = "f5", status = "Infertile", candlingResult = "Infertile"),
+        )
+        assertEquals(60.0, BreedingAnalytics.fertilityRatePct(fiveEggs), 0.01)
+        assertEquals(60.0, BreedingAnalytics.hatchabilityRatePct(fiveEggs), 0.01)
     }
 
     @Test
@@ -192,5 +204,135 @@ class BreedingLogicTest {
         val henGenetics = com.example.domain.AvianGeneticsEngine.extractGenetics(hen, isMale = false)
         assertTrue(henGenetics.splitGenes.contains("Black Cheek"))
         assertTrue("Hens cannot be split for sex-linked Fawn", !henGenetics.splitGenes.contains("Fawn"))
+    }
+
+    @Test
+    fun `egg pipeline counts dead in shell, excludes hatched eggs from candling, and assigns ring tasks for parent-raised chicks`() {
+        val today = BreedingAnalytics.todayIso()
+        val sixDaysAgo = BreedingAnalytics.addDaysIso(today, -6)
+
+        val hatchedPendingCandling = Egg(
+            id = "e_hatched",
+            eggNumber = "1",
+            layingDate = sixDaysAgo,
+            candlingResult = "Pending",
+            status = "Hatched",
+            actualHatchDate = today
+        )
+        val stillIncubating = Egg(
+            id = "e_incub",
+            eggNumber = "2",
+            layingDate = sixDaysAgo,
+            candlingResult = "Pending",
+            status = "Incubation"
+        )
+        val deadInShell = Egg(
+            id = "e_dis",
+            eggNumber = "3",
+            layingDate = sixDaysAgo,
+            candlingResult = "Fertile",
+            status = "Dead in shell"
+        )
+        val infertile = Egg(
+            id = "e_inf",
+            eggNumber = "4",
+            layingDate = sixDaysAgo,
+            candlingResult = "Infertile",
+            status = "Infertile"
+        )
+        val activeFertile = Egg(
+            id = "e_fert",
+            eggNumber = "5",
+            layingDate = sixDaysAgo,
+            candlingResult = "Fertile",
+            status = "Fertile"
+        )
+
+        val parentChickUnringed = Chick(
+            id = "c_parent",
+            chickCode = "CHK-P1",
+            speciesName = "Zebra Finch",
+            eggId = "e_hatched",
+            hatchDate = today,
+            status = "Newly Hatched",
+            feedingSchedule = "Parent raised",
+            ringNumber = ""
+        )
+        val handFedChick = Chick(
+            id = "c_hand",
+            chickCode = "CHK-H1",
+            speciesName = "Cockatiel",
+            hatchDate = today,
+            status = "Hand Feeding",
+            feedingSchedule = "Every 3 hours formula",
+            ringNumber = "R-10"
+        )
+
+        val metrics = BreedingAnalytics.computeDashboardMetrics(
+            birds = listOf(
+                Bird(id = "b1", healthStatus = "Healthy"),
+                Bird(id = "b2", healthStatus = "Healthy")
+            ),
+            speciesList = emptyList(),
+            pairs = emptyList(),
+            clutches = emptyList(),
+            eggs = listOf(hatchedPendingCandling, stillIncubating, deadInShell, infertile, activeFertile),
+            chicks = listOf(parentChickUnringed, handFedChick),
+            cages = emptyList(),
+            inventory = emptyList(),
+            healthRecords = emptyList(),
+            sales = emptyList(),
+            income = emptyList(),
+            expenses = emptyList(),
+            tasks = emptyList()
+        )
+
+        assertEquals(1, metrics.incubatingEggs)
+        assertEquals(1, metrics.activeFertileEggs)
+        assertEquals(1, metrics.hatchedEggs)
+        assertEquals(1, metrics.infertileEggs)
+        assertEquals(1, metrics.deadInShellEggs)
+        assertEquals(20.0, metrics.hatchabilityRatePct, 0.01)
+
+        // Hatched egg must NOT create candling milestone; still-incubating egg MUST
+        val candlingMilestones = metrics.autoMilestones.filter { it.category == "Candling" }
+        assertEquals(1, candlingMilestones.size)
+        assertTrue(candlingMilestones.first().id == "candle_e_incub")
+
+        // Parent-raised chick gets "Add ring to chick" and NO "Weigh & Feed"; hand-fed chick gets "Weigh & Feed"
+        val titles = metrics.autoMilestones.map { it.title }
+        assertTrue(titles.any { it.contains("Add ring to chick CHK-P1") })
+        assertTrue(titles.none { it.contains("Weigh & Feed Chick CHK-P1") })
+        assertTrue(titles.any { it.contains("Weigh & Feed Chick CHK-H1") })
+
+        // Healthy birds with unhatched eggs stay at 100 health score
+        assertEquals(100, metrics.aviaryHealthScore)
+        assertEquals("Optimal", metrics.aviaryHealthStatus)
+    }
+
+    @Test
+    fun `aviary health score decreases appropriately with critical birds, quarantine, and overcrowded cages`() {
+        val metrics = BreedingAnalytics.computeDashboardMetrics(
+            birds = listOf(
+                Bird(id = "b1", healthStatus = "Healthy", cageId = "c1"),
+                Bird(id = "b2", healthStatus = "Critical", cageId = "c1"),
+                Bird(id = "b3", healthStatus = "Quarantined", cageId = "c1"),
+                Bird(id = "b4", healthStatus = "Healthy", cageId = "c1"),
+            ),
+            speciesList = emptyList(),
+            pairs = emptyList(),
+            clutches = emptyList(),
+            eggs = emptyList(),
+            chicks = emptyList(),
+            cages = listOf(Cage(id = "c1", cageNumber = "C1", capacity = 2L)),
+            inventory = emptyList(),
+            healthRecords = listOf(HealthRecord(id = "hr1", subjectId = "b2", recoveryStatus = "Critical")),
+            sales = emptyList(),
+            income = emptyList(),
+            expenses = emptyList(),
+            tasks = emptyList()
+        )
+        assertTrue(metrics.aviaryHealthScore in 30..65)
+        assertTrue(metrics.aviaryHealthStatus == "Attention Needed" || metrics.aviaryHealthStatus == "Critical Care")
     }
 }

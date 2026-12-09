@@ -348,6 +348,7 @@ fun ChicksScreen(
         var hatchDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
         var ring by remember { mutableStateOf("") }
         var selectedPairCode by remember { mutableStateOf(data.pairs.firstOrNull()?.pairCode ?: "None") }
+        var rearingMode by remember { mutableStateOf("Parent Raised") }
         FormDialog(
             title = "Register Nursery Chick",
             onDismiss = { showCreateChick = false },
@@ -367,7 +368,8 @@ fun ChicksScreen(
                         motherName = pair?.femaleLabel.orEmpty(),
                         hatchDate = hatchDate.trim(),
                         ringNumber = ring.trim(),
-                        status = "Newly Hatched"
+                        feedingSchedule = if (rearingMode == "Hand Feeding") "Hand feeding formula" else "Parent raised",
+                        status = if (rearingMode == "Hand Feeding") "Hand Feeding" else "Newly Hatched"
                     )
                 )
                 showCreateChick = false
@@ -380,6 +382,7 @@ fun ChicksScreen(
             if (data.pairs.isNotEmpty()) {
                 DropdownSelector("Parent Pair", selectedPairCode, listOf("None") + data.pairs.map { it.pairCode }, onSelect = { selectedPairCode = it })
             }
+            DropdownSelector("Rearing Mode", rearingMode, listOf("Parent Raised", "Hand Feeding"), onSelect = { rearingMode = it })
             DatePickerField(label = "Hatch Date", value = hatchDate, onDateSelected = { hatchDate = it })
             OutlinedTextField(value = ring, onValueChange = { ring = it }, label = { Text("Ring Number (Optional)") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
         }

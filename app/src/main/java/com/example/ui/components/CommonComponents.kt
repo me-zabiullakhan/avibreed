@@ -519,6 +519,7 @@ fun KpiMetricCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -554,6 +555,7 @@ fun KpiMetricCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -633,6 +635,7 @@ fun SectionHeader(
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
@@ -687,7 +690,7 @@ fun EmptyStateCard(
                         .heightIn(min = 48.dp)
                         .testTag("empty_state_action_button")
                 ) {
-                    Text(buttonLabel, style = MaterialTheme.typography.labelLarge)
+                    Text(buttonLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -779,7 +782,7 @@ fun PhotoPickerRow(
             ) {
                 Icon(Icons.Rounded.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Add Photo")
+                Text("Add Photo", fontWeight = FontWeight.Bold)
             }
         }
         if (photoPaths.isNotEmpty()) {
@@ -1188,7 +1191,7 @@ fun FormDialog(
                             .heightIn(min = 48.dp)
                             .testTag("dialog_cancel_button")
                     ) {
-                        Text("Cancel", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        Text("Cancel", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     Button(
                         onClick = onSave,
@@ -1200,7 +1203,7 @@ fun FormDialog(
                             .heightIn(min = 48.dp)
                             .testTag("dialog_save_button")
                     ) {
-                        Text(saveLabel, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                        Text(saveLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
             }

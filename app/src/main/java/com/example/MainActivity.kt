@@ -950,6 +950,7 @@ private fun AvibreedWorkspaceShell(
                                     onBack = { navigateBack() },
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
                                     onOpenChickDetail = { id -> navigateTo(AppDestination.ChickDetail(id)) },
+                                    onSaveBird = vm::saveBird,
                                     onSavePair = vm::savePair,
                                     onUpdatePairStatus = vm::updatePairStatus,
                                     onDeletePair = vm::deletePair,

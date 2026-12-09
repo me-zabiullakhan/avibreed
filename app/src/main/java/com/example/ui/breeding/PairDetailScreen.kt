@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -74,12 +77,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.Bird
 import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.data.model.LedgerEntry
 import com.example.domain.AvianGeneticsEngine
 import com.example.domain.BreedingAnalytics
+import com.example.domain.InheritanceType
 import com.example.domain.ParentGenetics
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
@@ -111,6 +116,7 @@ fun PairDetailScreen(
     onBack: () -> Unit,
     onOpenBirdDetail: (String) -> Unit,
     onOpenChickDetail: (String) -> Unit = {},
+    onSaveBird: (Bird) -> Unit = {},
     onSavePair: (BreedingPair) -> Unit,
     onUpdatePairStatus: (BreedingPair, String, String, String) -> Unit,
     onDeletePair: (BreedingPair) -> Unit,
@@ -185,6 +191,7 @@ fun PairDetailScreen(
     var candlingEgg by remember { mutableStateOf<Egg?>(null) }
     var hatchingEgg by remember { mutableStateOf<Egg?>(null) }
     var ledgerDialogType by remember { mutableStateOf<String?>(null) } // "Income" or "Expense"
+    var editingGeneticsTarget by remember { mutableStateOf<Pair<Bird, Boolean>?>(null) }
 
     AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
     Scaffold(
@@ -682,6 +689,32 @@ fun PairDetailScreen(
                                         }
                                     }
 
+                                    // Parent Genetics Selectors inside Pair Page
+                                    val resolvedPairSpecies = pair.speciesName
+                                        .ifBlank { maleBird?.speciesName.orEmpty() }
+                                        .ifBlank { femaleBird?.speciesName.orEmpty() }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        ParentGeneticsChipCard(
+                                            label = "Male Genes ♂",
+                                            bird = maleBird,
+                                            accentColor = SkyMaleBlue,
+                                            canEdit = data.canManageBreeding && maleBird != null,
+                                            onClick = { maleBird?.let { editingGeneticsTarget = it to true } },
+                                            modifier = Modifier.weight(1f).testTag("pair_set_male_genetics_btn")
+                                        )
+                                        ParentGeneticsChipCard(
+                                            label = "Female Genes ♀",
+                                            bird = femaleBird,
+                                            accentColor = PinkFemaleRose,
+                                            canEdit = data.canManageBreeding && femaleBird != null,
+                                            onClick = { femaleBird?.let { editingGeneticsTarget = it to false } },
+                                            modifier = Modifier.weight(1f).testTag("pair_set_female_genetics_btn")
+                                        )
+                                    }
+
                                     // Autosexing banner if present
                                     if (pairGeneticsForecast != null && pairGeneticsForecast.autosexingNotes.isNotEmpty()) {
                                         Surface(
@@ -712,18 +745,16 @@ fun PairDetailScreen(
                                     }
 
                                     if (pairGeneticsForecast != null) {
-                                        val topMaleOutcomes = pairGeneticsForecast.maleOutcomes.take(3)
-                                        val topFemaleOutcomes = pairGeneticsForecast.femaleOutcomes.take(3)
-                                        val allOutcomes = (topMaleOutcomes + topFemaleOutcomes)
+                                        val allOutcomes = (pairGeneticsForecast.maleOutcomes + pairGeneticsForecast.femaleOutcomes)
                                             .sortedByDescending { it.percentage }
                                             .distinctBy { "${it.gender}_${it.compoundName}_${it.splitTraits.joinToString()}" }
-                                            .take(4)
+                                            .take(8)
 
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
-                                                "Expected Offspring Mutations:",
+                                                "Expected Offspring (${allOutcomes.size} outcomes · $resolvedPairSpecies):",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
 
@@ -748,7 +779,7 @@ fun PairDetailScreen(
                                                                 Text(
                                                                     outcome.compoundName,
                                                                     style = MaterialTheme.typography.bodyMedium,
-                                                                    fontWeight = FontWeight.SemiBold
+                                                                    fontWeight = FontWeight.Bold
                                                                 )
                                                                 Surface(
                                                                     shape = RoundedCornerShape(4.dp),
@@ -789,7 +820,7 @@ fun PairDetailScreen(
                                         }
                                     } else {
                                         Text(
-                                            "Assign both a male and female bird with recorded mutations to preview expected chick outcomes automatically.",
+                                            "Assign both a male and female bird or tap above to set parent mutations and preview possible chick outcomes.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1667,21 +1698,60 @@ fun PairDetailScreen(
         var hatchDate by remember { mutableStateOf(BreedingAnalytics.todayIso()) }
         var chickCode by remember { mutableStateOf("CHK-${egg.eggNumber}-${data.chicks.size + 1}") }
         var ring by remember { mutableStateOf("") }
-        var schedule by remember { mutableStateOf("Every 3 hours formula / parent fed") }
+        var rearingMode by remember(egg.id) {
+            mutableStateOf(if (egg.incubationMode.equals("Incubator", ignoreCase = true)) "Hand Feeding" else "Parent Raised")
+        }
+        var schedule by remember(egg.id) {
+            mutableStateOf(
+                if (egg.incubationMode.equals("Incubator", ignoreCase = true)) "Every 3 hours formula"
+                else "Parent raised"
+            )
+        }
         FormDialog(
             title = "Hatch Egg #${egg.eggNumber}",
             onDismiss = { hatchingEgg = null },
             saveLabel = "Hatch & Create Chick",
             onSave = {
-                onHatchEggToChick(egg, hatchDate, 0.0, ring, chickCode, schedule)
+                val finalSchedule = if (rearingMode == "Parent Raised") {
+                    "Parent raised"
+                } else {
+                    schedule.ifBlank { "Every 3 hours formula" }
+                }
+                onHatchEggToChick(egg, hatchDate, 0.0, ring, chickCode, finalSchedule)
                 hatchingEgg = null
             }
         ) {
             OutlinedTextField(value = chickCode, onValueChange = { chickCode = it }, label = { Text("Chick Code *") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             DatePickerField(label = "Actual Hatch Date", value = hatchDate, onDateSelected = { hatchDate = it })
+            DropdownSelector(
+                label = "Rearing Mode",
+                selectedValue = rearingMode,
+                options = listOf("Parent Raised", "Hand Feeding"),
+                onSelect = { mode ->
+                    rearingMode = mode
+                    schedule = if (mode == "Parent Raised") "Parent raised" else "Every 3 hours formula"
+                }
+            )
             OutlinedTextField(value = ring, onValueChange = { ring = it }, label = { Text("Leg Ring (optional)") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Feeding Schedule") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+            if (rearingMode == "Hand Feeding") {
+                OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Feeding Schedule") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+            }
         }
+    }
+
+    if (editingGeneticsTarget != null && pair != null) {
+        val (targetBird, isMaleTarget) = editingGeneticsTarget!!
+        val speciesForGenes = pair.speciesName.ifBlank { targetBird.speciesName }
+        ParentGeneticsEditorDialog(
+            bird = targetBird,
+            isMale = isMaleTarget,
+            speciesName = speciesForGenes,
+            onDismiss = { editingGeneticsTarget = null },
+            onSave = { updatedBird ->
+                onSaveBird(updatedBird)
+                editingGeneticsTarget = null
+            }
+        )
     }
 
     if (ledgerDialogType != null && pair != null) {
@@ -1937,6 +2007,194 @@ private fun PlaceholderIllustrationBadge(icon: androidx.compose.ui.graphics.vect
                 Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun ParentGeneticsChipCard(
+    label: String,
+    bird: Bird?,
+    accentColor: Color,
+    canEdit: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ext = LocalAviBreedColors.current
+    val vis = bird?.mutation?.trim().orEmpty()
+    val spl = bird?.splitFor?.trim().orEmpty()
+    val summaryText = when {
+        bird == null -> "Unlinked bird"
+        vis.isNotBlank() && spl.isNotBlank() -> "$vis · /$spl"
+        vis.isNotBlank() -> vis
+        spl.isNotBlank() -> "Normal /$spl"
+        else -> "Normal · Tap to set"
+    }
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = accentColor.copy(alpha = 0.09f),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = canEdit, onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor
+                )
+                if (canEdit) {
+                    Text(
+                        text = if (vis.isBlank() && spl.isBlank()) "+ Set" else "Edit",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = ext.accent
+                    )
+                }
+            }
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ParentGeneticsEditorDialog(
+    bird: Bird,
+    isMale: Boolean,
+    speciesName: String,
+    onDismiss: () -> Unit,
+    onSave: (Bird) -> Unit,
+) {
+    val speciesGenes = remember(speciesName) { AvianGeneticsEngine.genesForSpecies(speciesName) }
+    val initialGenetics = remember(bird.id, bird.mutation, bird.splitFor, isMale) {
+        AvianGeneticsEngine.extractGenetics(bird, isMale = isMale)
+    }
+    var selectedVisuals by remember(bird.id) { mutableStateOf(initialGenetics.visualGenes.toSet()) }
+    var selectedSplits by remember(bird.id) { mutableStateOf(initialGenetics.splitGenes.toSet()) }
+    var customVisualInput by remember(bird.id) { mutableStateOf("") }
+
+    val availableSplitGenes = remember(speciesGenes, isMale) {
+        if (isMale) {
+            speciesGenes.filter {
+                it.inheritance == InheritanceType.AUTOSOMAL_RECESSIVE ||
+                    it.inheritance == InheritanceType.SEX_LINKED_RECESSIVE
+            }
+        } else {
+            speciesGenes.filter { it.inheritance == InheritanceType.AUTOSOMAL_RECESSIVE }
+        }
+    }
+
+    FormDialog(
+        title = "${if (isMale) "Male ♂" else "Female ♀"} Genetics",
+        subtitle = "${bird.displayTitle()} · ${speciesName.ifBlank { "Species" }}",
+        saveLabel = "Save & Calculate",
+        onDismiss = onDismiss,
+        onSave = {
+            val extraVisuals = customVisualInput
+                .split(",", "/", ";", "+")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+            val finalVisuals = (selectedVisuals + extraVisuals)
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+            val finalSplits = selectedSplits
+                .map { it.trim() }
+                .filter { it.isNotBlank() && finalVisuals.none { v -> v.equals(it, ignoreCase = true) } }
+                .distinct()
+            onSave(
+                bird.copy(
+                    mutation = finalVisuals.joinToString(", ").take(160),
+                    splitFor = finalSplits.joinToString(", ").take(160)
+                )
+            )
+        }
+    ) {
+        Text(
+            text = "Visual Mutations (Expressed Plumage)",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            speciesGenes.forEach { gene ->
+                val isSelected = selectedVisuals.any { it.equals(gene.name, ignoreCase = true) || it.equals(gene.id, ignoreCase = true) }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = {
+                        selectedVisuals = if (isSelected) {
+                            selectedVisuals.filterNot { it.equals(gene.name, ignoreCase = true) || it.equals(gene.id, ignoreCase = true) }.toSet()
+                        } else {
+                            selectedVisuals + gene.name
+                        }
+                        if (!isSelected) {
+                            selectedSplits = selectedSplits.filterNot { it.equals(gene.name, ignoreCase = true) }.toSet()
+                        }
+                    },
+                    label = { Text(gene.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold) }
+                )
+            }
+        }
+
+        if (availableSplitGenes.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (isMale) "Split / Carrier Traits" else "Split / Carrier Traits (Autosomal only for hens)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                availableSplitGenes.forEach { gene ->
+                    val isVis = selectedVisuals.any { it.equals(gene.name, ignoreCase = true) }
+                    val isSplit = selectedSplits.any { it.equals(gene.name, ignoreCase = true) }
+                    FilterChip(
+                        selected = isSplit,
+                        enabled = !isVis,
+                        onClick = {
+                            selectedSplits = if (isSplit) {
+                                selectedSplits.filterNot { it.equals(gene.name, ignoreCase = true) }.toSet()
+                            } else {
+                                selectedSplits + gene.name
+                            }
+                        },
+                        label = { Text("/${gene.name}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold) }
+                    )
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = customVisualInput,
+            onValueChange = { customVisualInput = it },
+            label = { Text("Add Custom Mutation (optional)") },
+            placeholder = { Text("e.g. Pastel, Double Factor") },
+            singleLine = true,
+            shape = AvibreedFieldShape,
+            colors = avibreedFieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

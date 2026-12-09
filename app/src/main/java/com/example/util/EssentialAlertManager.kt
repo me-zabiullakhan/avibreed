@@ -67,12 +67,23 @@ object EssentialAlertManager {
         val nowMs = System.currentTimeMillis()
         val today = BreedingAnalytics.todayIso()
 
+        val hatchedEggIds = data.chicks.mapNotNull { it.eggId.takeIf(String::isNotBlank) }.toSet()
         val eggsCandlingDue = data.eggs.count { egg ->
-            egg.status == "Incubating" && egg.candlingResult == "Not Checked" &&
+            val st = egg.status.trim().lowercase()
+            val pendingCandle = egg.candlingResult.isBlank() ||
+                egg.candlingResult.equals("Pending", ignoreCase = true) ||
+                egg.candlingResult.equals("Not Checked", ignoreCase = true)
+            st in setOf("incubation", "incubating", "newly laid", "uncertain") &&
+                pendingCandle &&
+                egg.candlingDate.isBlank() &&
+                egg.actualHatchDate.isBlank() &&
+                egg.chickId.isBlank() &&
+                egg.id !in hatchedEggIds &&
                 (BreedingAnalytics.daysBetween(egg.layingDate, today) ?: 0) >= 6
         }
         val eggsHatchSoon = data.eggs.count { egg ->
-            if (egg.status !in listOf("Incubating", "Fertile")) return@count false
+            if (egg.status.trim().lowercase() !in setOf("incubation", "incubating", "fertile", "newly laid")) return@count false
+            if (egg.actualHatchDate.isNotBlank() || egg.chickId.isNotBlank() || egg.id in hatchedEggIds) return@count false
             val daysLeft = BreedingAnalytics.daysBetween(today, egg.expectedHatchDate) ?: return@count false
             daysLeft in -2..2
         }

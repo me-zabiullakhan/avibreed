@@ -83,9 +83,12 @@ data class DashboardMetrics(
     val activePairs: Int,
     val totalEggs: Int,
     val incubatingEggs: Int,
+    val activeFertileEggs: Int = 0,
     val fertileEggs: Int,
     val infertileEggs: Int,
     val hatchedEggs: Int,
+    val deadInShellEggs: Int = 0,
+    val brokenEggs: Int = 0,
     val failedEggs: Int,
     val totalChicks: Int,
     val juvenileBirds: Int,
@@ -123,6 +126,8 @@ data class DashboardMetrics(
     val mortalityCauses: Map<String, Int>,
     val autoMilestones: List<AutoMilestone>,
     val weeklyActivityCount: Int = 0,
+    val aviaryHealthScore: Int = 100,
+    val aviaryHealthStatus: String = "Optimal",
 )
 
 object BreedingAnalytics {
@@ -283,18 +288,47 @@ object BreedingAnalytics {
         }
     }
 
+    private fun isEggHatched(egg: Egg): Boolean =
+        egg.status.equals("Hatched", ignoreCase = true) || egg.chickId.isNotBlank()
+
+    private fun isEggDeadInShell(egg: Egg): Boolean =
+        !isEggHatched(egg) && (
+            egg.status.equals("Dead in shell", ignoreCase = true) ||
+                egg.status.equals("Dead In Shell", ignoreCase = true) ||
+                egg.status.equals("DIS", ignoreCase = true)
+            )
+
+    private fun isEggBrokenOrFailed(egg: Egg): Boolean =
+        !isEggHatched(egg) && !isEggDeadInShell(egg) &&
+            egg.status.trim().lowercase() in setOf("failed to hatch", "broken", "removed")
+
+    private fun isEggInfertile(egg: Egg): Boolean =
+        !isEggHatched(egg) && !isEggDeadInShell(egg) && !isEggBrokenOrFailed(egg) && (
+            egg.status.equals("Infertile", ignoreCase = true) ||
+                (egg.candlingResult.equals("Infertile", ignoreCase = true) && !egg.status.equals("Fertile", ignoreCase = true))
+            )
+
+    private fun isEggActiveFertile(egg: Egg): Boolean =
+        !isEggHatched(egg) && !isEggDeadInShell(egg) && !isEggBrokenOrFailed(egg) && !isEggInfertile(egg) && (
+            egg.status.equals("Fertile", ignoreCase = true) || egg.candlingResult.equals("Fertile", ignoreCase = true)
+            )
+
+    private fun isEggActiveIncubating(egg: Egg): Boolean =
+        !isEggHatched(egg) && !isEggDeadInShell(egg) && !isEggBrokenOrFailed(egg) && !isEggInfertile(egg) && !isEggActiveFertile(egg)
+
     fun fertilityRatePct(eggs: List<Egg>): Double {
         if (eggs.isEmpty()) return 0.0
-        val fertile = eggs.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }
+        val fertile = eggs.count {
+            isEggActiveFertile(it) || isEggHatched(it) || isEggDeadInShell(it) ||
+                it.status.equals("Fertile", ignoreCase = true) || it.candlingResult.equals("Fertile", ignoreCase = true)
+        }
         return (fertile * 100.0) / eggs.size
     }
 
     fun hatchabilityRatePct(eggs: List<Egg>): Double {
-        val fertile = eggs.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }
-        val denominator = if (fertile > 0) fertile else eggs.size
-        if (denominator == 0) return 0.0
-        val hatched = eggs.count { it.status == "Hatched" }
-        return (hatched * 100.0) / denominator
+        if (eggs.isEmpty()) return 0.0
+        val hatched = eggs.count(::isEggHatched)
+        return (hatched * 100.0) / eggs.size
     }
 
     fun chickSurvivalRatePct(chicks: List<Chick>): Double {
@@ -370,11 +404,17 @@ object BreedingAnalytics {
         )
         val activePairs = pairs.filter { it.status in activePairStatuses }
 
-        val incubatingEggs = eggs.count { it.status in listOf("Newly Laid", "Incubating", "Fertile", "Uncertain") }
-        val fertileEggs = eggs.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }
-        val infertileEggs = eggs.count { it.status == "Infertile" || it.candlingResult == "Infertile" }
-        val hatchedEggs = eggs.count { it.status == "Hatched" }
-        val failedEggs = eggs.count { it.status in listOf("Failed to Hatch", "Broken", "Removed") }
+        val incubatingEggs = eggs.count(::isEggActiveIncubating)
+        val activeFertileEggs = eggs.count(::isEggActiveFertile)
+        val fertileEggs = eggs.count {
+            isEggActiveFertile(it) || isEggHatched(it) || isEggDeadInShell(it) ||
+                it.status.equals("Fertile", ignoreCase = true) || it.candlingResult.equals("Fertile", ignoreCase = true)
+        }
+        val infertileEggs = eggs.count(::isEggInfertile)
+        val hatchedEggs = eggs.count(::isEggHatched)
+        val deadInShellEggs = eggs.count(::isEggDeadInShell)
+        val brokenEggs = eggs.count(::isEggBrokenOrFailed)
+        val failedEggs = deadInShellEggs + brokenEggs
 
         val juvenileCount = activeBirds.count { isBirdJuvenile(it) }
         val adultCount = (activeBirds.size - juvenileCount).coerceAtLeast(0)
@@ -388,15 +428,42 @@ object BreedingAnalytics {
         }
 
         val attentionBirdIds = mutableSetOf<String>()
-        activeBirds.filter {
-            it.healthStatus !in listOf("Healthy", "Recovered", "") || it.availabilityStatus == "Quarantined"
-        }.forEach { attentionBirdIds.add(it.id) }
+        val criticalSubjectIds = mutableSetOf<String>()
+        val quarantinedSubjectIds = mutableSetOf<String>()
+        val treatmentSubjectIds = mutableSetOf<String>()
+        activeBirds.forEach { bird ->
+            val hs = bird.healthStatus.trim()
+            val avs = bird.availabilityStatus.trim()
+            if (hs !in listOf("Healthy", "Recovered", "") || avs.equals("Quarantined", ignoreCase = true)) {
+                attentionBirdIds.add(bird.id)
+                when {
+                    hs.equals("Critical", ignoreCase = true) -> criticalSubjectIds.add(bird.id)
+                    hs.equals("Quarantined", ignoreCase = true) || avs.equals("Quarantined", ignoreCase = true) ->
+                        quarantinedSubjectIds.add(bird.id)
+                    else -> treatmentSubjectIds.add(bird.id)
+                }
+            }
+        }
         healthRecords.filter {
             it.recoveryStatus in listOf("Under Observation", "In Treatment", "Critical") || it.quarantined
-        }.forEach { attentionBirdIds.add(it.subjectId) }
+        }.forEach { hr ->
+            val subj = hr.subjectId.ifBlank { hr.id }
+            attentionBirdIds.add(subj)
+            when {
+                hr.recoveryStatus.equals("Critical", ignoreCase = true) -> criticalSubjectIds.add(subj)
+                hr.quarantined -> quarantinedSubjectIds.add(subj)
+                else -> treatmentSubjectIds.add(subj)
+            }
+        }
 
+        val hatchedEggIds = chicks.mapNotNull { it.eggId.takeIf(String::isNotBlank) }.toSet()
         val upcomingHatches = eggs.filter { egg ->
-            egg.status !in listOf("Hatched", "Infertile", "Failed to Hatch", "Broken", "Removed") &&
+            !isEggHatched(egg) &&
+                egg.id !in hatchedEggIds &&
+                egg.actualHatchDate.isBlank() &&
+                !isEggInfertile(egg) &&
+                !isEggDeadInShell(egg) &&
+                !isEggBrokenOrFailed(egg) &&
                 (daysBetween(today, egg.expectedHatchDate) ?: -1L) in 0L..7L
         }
 
@@ -458,8 +525,11 @@ object BreedingAnalytics {
         val pairRankings = pairs.map { pair ->
             val pClutches = clutches.count { it.pairId == pair.id }
             val pEggs = eggs.filter { it.pairId == pair.id }
-            val pFertile = pEggs.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }
-            val pHatched = pEggs.count { it.status == "Hatched" }
+            val pFertile = pEggs.count {
+                isEggActiveFertile(it) || isEggHatched(it) || isEggDeadInShell(it) ||
+                    it.status.equals("Fertile", ignoreCase = true) || it.candlingResult.equals("Fertile", ignoreCase = true)
+            }
+            val pHatched = pEggs.count(::isEggHatched)
             val pChicks = chicks.filter { it.pairId == pair.id }
             val pSurviving = pChicks.count { it.status != "Deceased" }
             val pSold = pChicks.count { it.status == "Sold" } + pair.chicksSoldCount.toInt()
@@ -467,7 +537,7 @@ object BreedingAnalytics {
                 .sumOf { it.sellingPrice }
             val pExpenses = expenses.filter { it.pairId == pair.id }.sumOf { it.amount }
             val fPct = if (pEggs.isNotEmpty()) (pFertile * 100.0) / pEggs.size else 0.0
-            val hPct = if (pFertile > 0) (pHatched * 100.0) / pFertile else if (pEggs.isNotEmpty()) (pHatched * 100.0) / pEggs.size else 0.0
+            val hPct = if (pEggs.isNotEmpty()) (pHatched * 100.0) / pEggs.size else 0.0
             val sPct = if (pChicks.isNotEmpty()) (pSurviving * 100.0) / pChicks.size else 0.0
             val score = (pSurviving * 25.0) + (hPct * 0.4) + (fPct * 0.3) + (sPct * 0.3)
             PairPerformanceStat(
@@ -534,9 +604,24 @@ object BreedingAnalytics {
                     )
                 )
             }
-            eggs.filter {
-                it.candlingResult == "Pending" && it.status !in listOf("Hatched", "Broken", "Removed") &&
-                    (daysBetween(it.layingDate, today) ?: 0L) >= 5L
+            val eggById = eggs.associateBy { it.id }
+            eggs.filter { egg ->
+                val statusLower = egg.status.trim().lowercase()
+                val isIncubatingStatus = statusLower in setOf(
+                    "incubation", "incubating", "newly laid", "uncertain", "under observation"
+                )
+                val isPendingCandling = egg.candlingResult.isBlank() ||
+                    egg.candlingResult.equals("Pending", ignoreCase = true) ||
+                    egg.candlingResult.equals("Not Checked", ignoreCase = true)
+                val alreadyHatched = isEggHatched(egg) ||
+                    egg.id in hatchedEggIds ||
+                    egg.actualHatchDate.isNotBlank() ||
+                    egg.chickId.isNotBlank()
+                isIncubatingStatus &&
+                    isPendingCandling &&
+                    egg.candlingDate.isBlank() &&
+                    !alreadyHatched &&
+                    (daysBetween(egg.layingDate, today) ?: 0L) >= 5L
             }.forEach { egg ->
                 add(
                     AutoMilestone(
@@ -549,17 +634,56 @@ object BreedingAnalytics {
                     )
                 )
             }
-            chicks.filter { it.status in listOf("Newly Hatched", "Growing") }.forEach { chick ->
-                add(
-                    AutoMilestone(
-                        id = "weigh_${chick.id}",
-                        title = "Weigh & Feed Chick ${chick.chickCode}",
-                        category = "Chick Care",
-                        dueDate = today,
-                        priority = "Medium",
-                        subtitle = chick.feedingSchedule.ifBlank { "Record daily growth weight" }
+            chicks.filter {
+                it.status !in listOf("Deceased", "Sold", "Adult", "Weaned", "Juvenile", "Promoted to Bird")
+            }.forEach { chick ->
+                val schedLower = chick.feedingSchedule.trim().lowercase()
+                val srcEgg = eggById[chick.eggId]
+                val explicitParent = schedLower.contains("parent") && !schedLower.contains("formula / parent")
+                val explicitHandFed = chick.status.equals("Hand Feeding", ignoreCase = true) ||
+                    schedLower.contains("hand") ||
+                    schedLower.contains("syringe") ||
+                    (schedLower.contains("formula") && !schedLower.contains("parent")) ||
+                    (schedLower == "every 3 hours formula / parent fed" &&
+                        srcEgg?.incubationMode.equals("Incubator", ignoreCase = true))
+                val isParentRaised = explicitParent || !explicitHandFed
+                if (isParentRaised) {
+                    if (chick.ringNumber.isBlank()) {
+                        add(
+                            AutoMilestone(
+                                id = "ring_${chick.id}",
+                                title = "Add ring to chick ${chick.chickCode}",
+                                category = "Ringing",
+                                dueDate = today,
+                                priority = "Medium",
+                                subtitle = "Parent-raised · Fit closed leg ring (${chick.speciesName.ifBlank { "check size" }})"
+                            )
+                        )
+                    }
+                } else {
+                    add(
+                        AutoMilestone(
+                            id = "weigh_${chick.id}",
+                            title = "Weigh & Feed Chick ${chick.chickCode}",
+                            category = "Chick Care",
+                            dueDate = today,
+                            priority = "Medium",
+                            subtitle = chick.feedingSchedule.ifBlank { "Record daily growth weight" }
+                        )
                     )
-                )
+                    if (chick.ringNumber.isBlank()) {
+                        add(
+                            AutoMilestone(
+                                id = "ring_${chick.id}",
+                                title = "Add ring to chick ${chick.chickCode}",
+                                category = "Ringing",
+                                dueDate = today,
+                                priority = "Low",
+                                subtitle = "Fit closed leg ring (${chick.speciesName.ifBlank { "check size" }})"
+                            )
+                        )
+                    }
+                }
             }
             healthRecords.filter { it.followUpDate.isNotBlank() && it.recoveryStatus != "Recovered" }.forEach { hr ->
                 add(
@@ -618,15 +742,40 @@ object BreedingAnalytics {
         val weeklyPairs = pairs.count { (daysBetween(it.pairingDate, today) ?: 999L) in 0L..7L }
         val weeklyActivity = weeklyEggs + weeklyChicks + weeklyPairs
 
+        val unhealthyRatioPenalty = if (activeBirds.isNotEmpty()) {
+            ((attentionBirdIds.size.toFloat() / activeBirds.size.toFloat()) * 45f).roundToInt()
+        } else 0
+        val pureQuarantineCount = (quarantinedSubjectIds - criticalSubjectIds).size
+        val pureTreatmentCount = (treatmentSubjectIds - criticalSubjectIds - quarantinedSubjectIds).size
+        val severityPenalty = (criticalSubjectIds.size * 12 + pureQuarantineCount * 8 + pureTreatmentCount * 4)
+            .coerceAtMost(35)
+        val overcrowdedPenalty = (overcrowdedCages.size * 5).coerceAtMost(15)
+        val totalFlockAndChicks = activeBirds.size + chicks.size
+        val mortalityCount = chicks.count { it.status == "Deceased" } + birds.count { it.availabilityStatus == "Deceased" }
+        val mortalityPenalty = if (totalFlockAndChicks > 0) {
+            ((mortalityCount.toFloat() / totalFlockAndChicks.toFloat()) * 20f).roundToInt().coerceAtMost(15)
+        } else 0
+        val aviaryHealthScore = (100 - unhealthyRatioPenalty - severityPenalty - overcrowdedPenalty - mortalityPenalty)
+            .coerceIn(0, 100)
+        val aviaryHealthStatus = when {
+            aviaryHealthScore >= 90 -> "Optimal"
+            aviaryHealthScore >= 75 -> "Good"
+            aviaryHealthScore >= 55 -> "Attention Needed"
+            else -> "Critical Care"
+        }
+
         return DashboardMetrics(
             totalBirds = activeBirds.size,
             totalPairs = pairs.size,
             activePairs = activePairs.size,
             totalEggs = eggs.size,
             incubatingEggs = incubatingEggs,
+            activeFertileEggs = activeFertileEggs,
             fertileEggs = fertileEggs,
             infertileEggs = infertileEggs,
             hatchedEggs = hatchedEggs,
+            deadInShellEggs = deadInShellEggs,
+            brokenEggs = brokenEggs,
             failedEggs = failedEggs,
             totalChicks = chicks.size,
             juvenileBirds = juvenileCount,
@@ -664,6 +813,8 @@ object BreedingAnalytics {
             mortalityCauses = mortalityMap,
             autoMilestones = milestones,
             weeklyActivityCount = weeklyActivity,
+            aviaryHealthScore = aviaryHealthScore,
+            aviaryHealthStatus = aviaryHealthStatus,
         )
     }
 }

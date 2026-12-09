@@ -392,21 +392,45 @@ fun ClutchesAndEggsTab(
         var chickCode by remember { mutableStateOf("CHK-${egg.eggNumber}-${data.chicks.size + 1}") }
         var birthWeight by remember { mutableStateOf("3.5") }
         var ring by remember { mutableStateOf("") }
-        var schedule by remember { mutableStateOf("Every 3 hours formula / parent fed") }
+        var rearingMode by remember(egg.id) {
+            mutableStateOf(if (egg.incubationMode.equals("Incubator", ignoreCase = true)) "Hand Feeding" else "Parent Raised")
+        }
+        var schedule by remember(egg.id) {
+            mutableStateOf(
+                if (egg.incubationMode.equals("Incubator", ignoreCase = true)) "Every 3 hours formula"
+                else "Parent raised"
+            )
+        }
         FormDialog(
             title = "Hatch Egg #${egg.eggNumber}",
             onDismiss = { hatchingEgg = null },
             saveLabel = "Hatch & Create Chick",
             onSave = {
-                onHatchEggToChick(egg, hatchDate, birthWeight.toDoubleOrNull() ?: 0.0, ring, chickCode, schedule)
+                val finalSchedule = if (rearingMode == "Parent Raised") {
+                    "Parent raised"
+                } else {
+                    schedule.ifBlank { "Every 3 hours formula" }
+                }
+                onHatchEggToChick(egg, hatchDate, birthWeight.toDoubleOrNull() ?: 0.0, ring, chickCode, finalSchedule)
                 hatchingEgg = null
             }
         ) {
             OutlinedTextField(value = chickCode, onValueChange = { chickCode = it }, label = { Text("Chick Code *") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             DatePickerField(label = "Actual Hatch Date", value = hatchDate, onDateSelected = { hatchDate = it })
+            DropdownSelector(
+                label = "Rearing Mode",
+                selectedValue = rearingMode,
+                options = listOf("Parent Raised", "Hand Feeding"),
+                onSelect = { mode ->
+                    rearingMode = mode
+                    schedule = if (mode == "Parent Raised") "Parent raised" else "Every 3 hours formula"
+                }
+            )
             OutlinedTextField(value = birthWeight, onValueChange = { birthWeight = it }, label = { Text("Hatch Weight (grams)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = ring, onValueChange = { ring = it }, label = { Text("Leg Ring (optional)") }, singleLine = true, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Feeding Schedule") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+            if (rearingMode == "Hand Feeding") {
+                OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Feeding Schedule") }, shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }

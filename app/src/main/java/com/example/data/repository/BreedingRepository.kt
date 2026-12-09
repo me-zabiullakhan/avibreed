@@ -267,6 +267,7 @@ class BreedingRepository(
                         "candlingPhotoPath" to egg.candlingPhotoPath.take(300),
                         "turningLogs" to egg.turningLogs.take(200),
                         "expectedHatchDate" to egg.expectedHatchDate.take(32),
+                        "actualHatchDate" to egg.actualHatchDate.take(32),
                         "status" to egg.status,
                         "statusHistory" to egg.statusHistory.take(50),
                         "seasonLabel" to egg.seasonLabel.take(40),
@@ -286,7 +287,7 @@ class BreedingRepository(
                     "fertileEggs" to clutchList.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }.toLong(),
                     "infertileEggs" to clutchList.count { it.status == "Infertile" || it.candlingResult == "Infertile" }.toLong(),
                     "hatchedEggs" to clutchList.count { it.status == "Hatched" }.toLong(),
-                    "failedEggs" to clutchList.count { it.status in listOf("Failed to Hatch", "Broken", "Removed") }.toLong(),
+                    "failedEggs" to clutchList.count { it.status in listOf("Failed to Hatch", "Broken", "Removed", "Dead in shell", "Dead In Shell") }.toLong(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -400,7 +401,7 @@ class BreedingRepository(
                     fertileEggs = clutchEggsList.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }.toLong(),
                     infertileEggs = clutchEggsList.count { it.status == "Infertile" || it.candlingResult == "Infertile" }.toLong(),
                     hatchedEggs = clutchEggsList.count { it.status == "Hatched" }.toLong(),
-                    failedEggs = clutchEggsList.count { it.status in listOf("Failed to Hatch", "Broken", "Removed") }.toLong(),
+                    failedEggs = clutchEggsList.count { it.status in listOf("Failed to Hatch", "Broken", "Removed", "Dead in shell", "Dead In Shell") }.toLong(),
                     status = "Active",
                     createdBy = uid
                 )
@@ -413,7 +414,7 @@ class BreedingRepository(
                         "fertileEggs" to clutchEggsList.count { it.status == "Fertile" || it.candlingResult == "Fertile" || it.status == "Hatched" }.toLong(),
                         "infertileEggs" to clutchEggsList.count { it.status == "Infertile" || it.candlingResult == "Infertile" }.toLong(),
                         "hatchedEggs" to clutchEggsList.count { it.status == "Hatched" }.toLong(),
-                        "failedEggs" to clutchEggsList.count { it.status in listOf("Failed to Hatch", "Broken", "Removed") }.toLong(),
+                        "failedEggs" to clutchEggsList.count { it.status in listOf("Failed to Hatch", "Broken", "Removed", "Dead in shell", "Dead In Shell") }.toLong(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )

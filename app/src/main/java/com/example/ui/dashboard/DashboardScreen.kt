@@ -81,6 +81,7 @@ import com.example.ui.components.PillTone
 import com.example.ui.components.SearchFilterBar
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.TerracottaAlert
 import com.example.viewmodel.AviaryWorkspaceData
@@ -198,7 +199,7 @@ fun DashboardScreen(
                                 onClick = { showCreateDialog = true },
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Set Name")
+                                Text("Set Name", fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -232,11 +233,11 @@ fun DashboardScreen(
                                     },
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
-                                    Text("Save")
+                                    Text("Save", fontWeight = FontWeight.Bold)
                                 }
                             },
                             dismissButton = {
-                                TextButton(onClick = { showCreateDialog = false }) { Text("Cancel") }
+                                TextButton(onClick = { showCreateDialog = false }) { Text("Cancel", fontWeight = FontWeight.Bold) }
                             }
                         )
                     }
@@ -422,20 +423,20 @@ fun DashboardScreen(
                         selected = false,
                         onClick = onOpenGenetics,
                         leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
-                        label = { Text("Genetics Calculator", fontWeight = FontWeight.SemiBold) },
+                        label = { Text("Genetics Calculator", fontWeight = FontWeight.Bold) },
                         modifier = Modifier.testTag("quick_genetics_btn")
                     )
                     FilterChip(
                         selected = false,
                         onClick = onOpenReminders,
                         leadingIcon = { Icon(Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = { Text("Reminders (${data.alarms.count { it.enabled }})") },
+                        label = { Text("Reminders (${data.alarms.count { it.enabled }})", fontWeight = FontWeight.Bold) },
                         modifier = Modifier.testTag("quick_reminders_btn")
                     )
-                    FilterChip(selected = false, onClick = onOpenNotifications, label = { Text("AI Checklist") }, modifier = Modifier.testTag("quick_notifications_btn"))
-                    FilterChip(selected = false, onClick = onOpenSpecies, label = { Text("${s.speciesCatalog.substringBefore(" ")} (${data.species.size})") }, modifier = Modifier.testTag("quick_species_btn"))
-                    FilterChip(selected = false, onClick = onOpenCages, label = { Text("${s.cagesHousing.substringBefore(" ")} (${data.cages.size})") })
-                    FilterChip(selected = false, onClick = onOpenCalendar, label = { Text("Calendar (${metrics.todaysTasksCount})") }, modifier = Modifier.testTag("quick_calendar_btn"))
+                    FilterChip(selected = false, onClick = onOpenNotifications, label = { Text("AI Checklist", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_notifications_btn"))
+                    FilterChip(selected = false, onClick = onOpenSpecies, label = { Text("${s.speciesCatalog.substringBefore(" ")} (${data.species.size})", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_species_btn"))
+                    FilterChip(selected = false, onClick = onOpenCages, label = { Text("${s.cagesHousing.substringBefore(" ")} (${data.cages.size})", fontWeight = FontWeight.Bold) })
+                    FilterChip(selected = false, onClick = onOpenCalendar, label = { Text("Calendar (${metrics.todaysTasksCount})", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_calendar_btn"))
                 }
             }
 
@@ -579,9 +580,10 @@ fun DashboardScreen(
                             subtitle = "Fertility ${"%.1f".format(metrics.fertilityRatePct)}% • Survival ${"%.1f".format(metrics.chickSurvivalRatePct)}%",
                             slices = listOf(
                                 ChartSlice("Hatched", metrics.hatchedEggs.toFloat(), ext.success),
-                                ChartSlice("Fertile/Incub.", (metrics.fertileEggs - metrics.hatchedEggs).coerceAtLeast(0).toFloat(), MaterialTheme.colorScheme.secondary),
+                                ChartSlice("Fertile / Incub.", (metrics.incubatingEggs + metrics.activeFertileEggs).toFloat(), MaterialTheme.colorScheme.secondary),
                                 ChartSlice("Infertile", metrics.infertileEggs.toFloat(), MaterialTheme.colorScheme.primary),
-                                ChartSlice("Failed", metrics.failedEggs.toFloat(), ext.alert)
+                                ChartSlice("Dead in shell", metrics.deadInShellEggs.toFloat(), AmberGold),
+                                ChartSlice("Broken / Failed", metrics.brokenEggs.toFloat(), ext.alert)
                             )
                         )
                     }
@@ -662,10 +664,10 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         TextButton(onClick = { selected = allWidgetOptions.map { it.first }.toSet() }) {
-                            Text("Select All")
+                            Text("Select All", fontWeight = FontWeight.Bold)
                         }
                         TextButton(onClick = { selected = UserProfile.DEFAULT_WIDGETS.toSet() }) {
-                            Text("Reset Default")
+                            Text("Reset Default", fontWeight = FontWeight.Bold)
                         }
                     }
                     allWidgetOptions.forEach { (key, label) ->
@@ -681,7 +683,7 @@ fun DashboardScreen(
                                 onCheckedChange = { checked -> selected = if (checked) selected + key else selected - key }
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -693,10 +695,10 @@ fun DashboardScreen(
                         showWidgetCustomizer = false
                     },
                     modifier = Modifier.testTag("apply_widgets_button")
-                ) { Text("Apply") }
+                ) { Text("Apply", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showWidgetCustomizer = false }) { Text("Cancel") }
+                TextButton(onClick = { showWidgetCustomizer = false }) { Text("Cancel", fontWeight = FontWeight.Bold) }
             }
         )
     }
