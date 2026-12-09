@@ -10,6 +10,8 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
+import com.example.R
 import com.example.data.model.Aviary
 import com.example.data.model.Bird
 import com.example.data.model.BreedingPair
@@ -21,6 +23,16 @@ import java.io.File
 import java.io.FileOutputStream
 
 object ReportExporter {
+    private fun poppinsTypeface(context: Context, bold: Boolean = false): Typeface {
+        val base = runCatching { ResourcesCompat.getFont(context, R.font.poppins) }.getOrNull()
+        return when {
+            base != null && bold -> Typeface.create(base, Typeface.BOLD)
+            base != null -> base
+            bold -> Typeface.DEFAULT_BOLD
+            else -> Typeface.DEFAULT
+        }
+    }
+
     private fun exportsDir(context: Context): File =
         File(context.cacheDir, "exports").apply { mkdirs() }
 
@@ -54,15 +66,18 @@ object ReportExporter {
         val headerPaint = Paint().apply { color = Color.rgb(27, 67, 50) }
         canvas.drawRect(0f, 0f, 595f, 68f, headerPaint)
 
+        val tfRegular = poppinsTypeface(context, bold = false)
+        val tfBold = poppinsTypeface(context, bold = true)
         val titlePaint = Paint().apply {
             color = Color.WHITE
             textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = tfBold
             isAntiAlias = true
         }
         val subHeaderPaint = Paint().apply {
             color = Color.rgb(216, 243, 220)
             textSize = 12f
+            typeface = tfRegular
             isAntiAlias = true
         }
         canvas.drawText(aviary.name.ifBlank { "AVIBREED" }, 24f, 32f, titlePaint)
@@ -71,12 +86,13 @@ object ReportExporter {
         val labelPaint = Paint().apply {
             color = Color.rgb(74, 93, 82)
             textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = tfBold
             isAntiAlias = true
         }
         val valPaint = Paint().apply {
             color = Color.rgb(17, 28, 22)
             textSize = 14f
+            typeface = tfRegular
             isAntiAlias = true
         }
 
@@ -130,17 +146,19 @@ object ReportExporter {
 
         val headerPaint = Paint().apply { color = Color.rgb(27, 67, 50) }
         canvas.drawRect(0f, 0f, 595f, 96f, headerPaint)
-        val h1 = Paint().apply { color = Color.WHITE; textSize = 24f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val hSub = Paint().apply { color = Color.rgb(216, 243, 220); textSize = 12f; isAntiAlias = true }
+        val tfRegular = poppinsTypeface(context, bold = false)
+        val tfBold = poppinsTypeface(context, bold = true)
+        val h1 = Paint().apply { color = Color.WHITE; textSize = 24f; typeface = tfBold; isAntiAlias = true }
+        val hSub = Paint().apply { color = Color.rgb(216, 243, 220); textSize = 12f; typeface = tfRegular; isAntiAlias = true }
         canvas.drawText(aviary.name.ifBlank { "AVIBREED Aviary" }, 32f, 42f, h1)
         canvas.drawText(
             listOf(aviary.address, aviary.contactPhone, aviary.contactEmail).filter { it.isNotBlank() }.joinToString(" | "),
             32f, 68f, hSub
         )
 
-        val titlePaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 18f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val bodyPaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 13f; isAntiAlias = true }
-        val mutedPaint = Paint().apply { color = Color.rgb(74, 93, 82); textSize = 12f; isAntiAlias = true }
+        val titlePaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 18f; typeface = tfBold; isAntiAlias = true }
+        val bodyPaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 13f; typeface = tfRegular; isAntiAlias = true }
+        val mutedPaint = Paint().apply { color = Color.rgb(74, 93, 82); textSize = 12f; typeface = tfRegular; isAntiAlias = true }
 
         canvas.drawText("SALES INVOICE: ${sale.invoiceNumber}", 32f, 136f, titlePaint)
         canvas.drawText("Date: ${sale.saleDate}", 32f, 158f, mutedPaint)
@@ -234,12 +252,14 @@ object ReportExporter {
         val pageHeight = 842
         val headerPaint = Paint().apply { color = Color.rgb(27, 67, 50) }
         val stripPaint = Paint().apply { color = Color.rgb(236, 245, 239) }
-        val brandPaint = Paint().apply { color = Color.WHITE; textSize = 18f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val letterMetaPaint = Paint().apply { color = Color.rgb(216, 243, 220); textSize = 9.5f; isAntiAlias = true }
-        val h1 = Paint().apply { color = Color.rgb(27, 67, 50); textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val subP = Paint().apply { color = Color.rgb(74, 93, 82); textSize = 9.5f; isAntiAlias = true }
-        val colPaint = Paint().apply { color = Color.rgb(27, 67, 50); textSize = 9.5f; typeface = Typeface.DEFAULT_BOLD; isAntiAlias = true }
-        val cellPaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 9.2f; isAntiAlias = true }
+        val tfRegular = poppinsTypeface(context, bold = false)
+        val tfBold = poppinsTypeface(context, bold = true)
+        val brandPaint = Paint().apply { color = Color.WHITE; textSize = 18f; typeface = tfBold; isAntiAlias = true }
+        val letterMetaPaint = Paint().apply { color = Color.rgb(216, 243, 220); textSize = 9.5f; typeface = tfRegular; isAntiAlias = true }
+        val h1 = Paint().apply { color = Color.rgb(27, 67, 50); textSize = 13.5f; typeface = tfBold; isAntiAlias = true }
+        val subP = Paint().apply { color = Color.rgb(74, 93, 82); textSize = 9.5f; typeface = tfRegular; isAntiAlias = true }
+        val colPaint = Paint().apply { color = Color.rgb(27, 67, 50); textSize = 9.5f; typeface = tfBold; isAntiAlias = true }
+        val cellPaint = Paint().apply { color = Color.rgb(17, 28, 22); textSize = 9.2f; typeface = tfRegular; isAntiAlias = true }
         val divider = Paint().apply { color = Color.rgb(208, 221, 210); strokeWidth = 1f }
 
         val hasLetterhead = aviaryName.isNotBlank() || ownerName.isNotBlank() || contactPhone.isNotBlank() || contactEmail.isNotBlank() || aviaryAddress.isNotBlank()
