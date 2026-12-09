@@ -38,7 +38,10 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Warning
@@ -112,6 +115,9 @@ fun DashboardScreen(
     onOpenTeam: () -> Unit = {},
     onOpenReminders: () -> Unit = onOpenCalendar,
     onOpenGenetics: () -> Unit = {},
+    onOpenSmartMate: () -> Unit = {},
+    onOpenAiPhotoCheck: () -> Unit = {},
+    onOpenQrScanner: () -> Unit = {},
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val s = LocalAppStrings.current
@@ -410,7 +416,10 @@ fun DashboardScreen(
                     onOpenInventory = onOpenInventory,
                     onOpenHealth = onOpenHealth,
                     onOpenReports = onOpenReports,
-                    onOpenGenetics = onOpenGenetics
+                    onOpenGenetics = onOpenGenetics,
+                    onOpenSmartMate = onOpenSmartMate,
+                    onOpenAiPhotoCheck = onOpenAiPhotoCheck,
+                    onOpenQrScanner = onOpenQrScanner
                 )
             }
 
@@ -419,6 +428,27 @@ fun DashboardScreen(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenSmartMate,
+                        leadingIcon = { Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                        label = { Text("Smart Mate", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.testTag("quick_smart_mate_btn")
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenAiPhotoCheck,
+                        leadingIcon = { Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                        label = { Text("AI Photo Check", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.testTag("quick_ai_photo_btn")
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = onOpenQrScanner,
+                        leadingIcon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary) },
+                        label = { Text("QR Scan", fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.testTag("quick_qr_scan_btn")
+                    )
                     FilterChip(
                         selected = false,
                         onClick = onOpenGenetics,

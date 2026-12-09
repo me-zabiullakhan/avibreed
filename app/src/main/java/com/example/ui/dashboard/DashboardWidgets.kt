@@ -42,7 +42,9 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Star
@@ -632,6 +634,9 @@ fun DashboardOperationsGrid(
     onOpenHealth: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenGenetics: () -> Unit = {},
+    onOpenSmartMate: () -> Unit = {},
+    onOpenAiPhotoCheck: () -> Unit = {},
+    onOpenQrScanner: () -> Unit = {},
 ) {
     val isDark = isDarkTheme()
     val ext = LocalAviBreedColors.current
@@ -686,15 +691,46 @@ fun DashboardOperationsGrid(
                 modifier = Modifier.weight(1f).testTag("bento_reports")
             )
         }
-        BentoActionTile(
-            title = "Genetics Calculator",
-            subtitle = "Predict chick mutations · Punnett Square",
-            icon = Icons.Rounded.AutoAwesome,
-            iconGradient = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
-            cardTint = tileTint(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), Color(0xFF8B5CF6)),
-            onClick = onOpenGenetics,
-            modifier = Modifier.fillMaxWidth().testTag("bento_genetics")
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BentoActionTile(
+                title = "Smart Mate",
+                subtitle = "COI % & pedigree match",
+                icon = Icons.Rounded.Favorite,
+                iconGradient = listOf(Color(0xFF10B981), Color(0xFF059669)),
+                cardTint = tileTint(ext.successContainer.copy(alpha = 0.62f), Color(0xFF10B981)),
+                onClick = onOpenSmartMate,
+                modifier = Modifier.weight(1f).testTag("bento_smart_mate")
+            )
+            BentoActionTile(
+                title = "AI Photo Check",
+                subtitle = "Bird morph & egg candle",
+                icon = Icons.Rounded.PhotoCamera,
+                iconGradient = listOf(Color(0xFF7C3AED), Color(0xFFA855F7)),
+                cardTint = tileTint(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), Color(0xFF7C3AED)),
+                onClick = onOpenAiPhotoCheck,
+                modifier = Modifier.weight(1f).testTag("bento_ai_photo")
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BentoActionTile(
+                title = "Genetics Calc",
+                subtitle = "Punnett Square chicks",
+                icon = Icons.Rounded.AutoAwesome,
+                iconGradient = listOf(Color(0xFF8B5CF6), Color(0xFFEC4899)),
+                cardTint = tileTint(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f), Color(0xFF8B5CF6)),
+                onClick = onOpenGenetics,
+                modifier = Modifier.weight(1f).testTag("bento_genetics")
+            )
+            BentoActionTile(
+                title = "QR Scan",
+                subtitle = "Scan bird or cage QR",
+                icon = Icons.Rounded.QrCodeScanner,
+                iconGradient = listOf(Color(0xFF0284C7), Color(0xFF0D9488)),
+                cardTint = tileTint(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.52f), Color(0xFF0284C7)),
+                onClick = onOpenQrScanner,
+                modifier = Modifier.weight(1f).testTag("bento_qr_scanner")
+            )
+        }
     }
 }
 

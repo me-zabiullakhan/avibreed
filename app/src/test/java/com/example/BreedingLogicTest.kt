@@ -335,4 +335,118 @@ class BreedingLogicTest {
         assertTrue(metrics.aviaryHealthScore in 30..65)
         assertTrue(metrics.aviaryHealthStatus == "Attention Needed" || metrics.aviaryHealthStatus == "Critical Care")
     }
+
+    @Test
+    fun `wrights coi pedigree tree and smart mate finder compute accurate inbreeding and rankings`() {
+        val ggSire = Bird(id = "gg1", birdCode = "GG1", name = "Founder Sire", gender = "Male", speciesName = "Zebra Finch")
+        val ggDam = Bird(id = "gg2", birdCode = "GG2", name = "Founder Dam", gender = "Female", speciesName = "Zebra Finch")
+        val grandpaA = Bird(id = "gpA", birdCode = "GPA", gender = "Male", speciesName = "Zebra Finch", fatherId = "gg1", motherId = "gg2")
+        val grandmaA = Bird(id = "gmA", birdCode = "GMA", gender = "Female", speciesName = "Zebra Finch")
+        val grandpaB = Bird(id = "gpB", birdCode = "GPB", gender = "Male", speciesName = "Zebra Finch", fatherId = "gg1", motherId = "gg2")
+        val grandmaB = Bird(id = "gmB", birdCode = "GMB", gender = "Female", speciesName = "Zebra Finch")
+
+        val father1 = Bird(id = "f1", birdCode = "F1", gender = "Male", speciesName = "Zebra Finch", fatherId = "gpA", motherId = "gmA")
+        val mother1 = Bird(id = "m1", birdCode = "M1", gender = "Female", speciesName = "Zebra Finch")
+        val son = Bird(id = "s1", birdCode = "S1", gender = "Male", speciesName = "Zebra Finch", fatherId = "f1", motherId = "m1", mutation = "Black Cheek", breedingStatus = "Ready")
+        val fullSister = Bird(id = "sis1", birdCode = "SIS1", gender = "Female", speciesName = "Zebra Finch", fatherId = "f1", motherId = "m1", mutation = "Black Cheek", breedingStatus = "Ready")
+        val halfSister = Bird(id = "hsis1", birdCode = "HSIS1", gender = "Female", speciesName = "Zebra Finch", fatherId = "f1", motherId = "otherM", mutation = "Normal", breedingStatus = "Ready")
+
+        val cousinDamParent = Bird(id = "aunt1", birdCode = "AUNT1", gender = "Female", speciesName = "Zebra Finch", fatherId = "gpB", motherId = "gmB")
+        val secondCousin = Bird(id = "sc1", birdCode = "SC1", gender = "Female", speciesName = "Zebra Finch", motherId = "aunt1", breedingStatus = "Ready")
+
+        val outcrossHen = Bird(id = "out1", birdCode = "OUT1", gender = "Female", speciesName = "Zebra Finch", mutation = "Black Cheek", breedingStatus = "Ready")
+
+        // Also test direct first cousins sharing gpA & gmA
+        val uncle = Bird(id = "unc1", birdCode = "UNC1", gender = "Male", speciesName = "Zebra Finch", fatherId = "gpA", motherId = "gmA")
+        val firstCousin = Bird(id = "fc1", birdCode = "FC1", gender = "Female", speciesName = "Zebra Finch", fatherId = "unc1", motherId = "m2", breedingStatus = "Ready")
+
+        val allBirds = listOf(
+            ggSire, ggDam, grandpaA, grandmaA, grandpaB, grandmaB,
+            father1, mother1, son, fullSister, halfSister,
+            cousinDamParent, secondCousin, outcrossHen, uncle, firstCousin
+        )
+
+        // Full siblings => COI = 25.0%
+        val sibCoi = PedigreeAnalyzer.analyzeInbreeding(son, fullSister, allBirds)
+        assertEquals(25.0, sibCoi.coiPercent, 0.2)
+        assertEquals("Severe", sibCoi.riskTier)
+
+        // Half siblings => COI = 12.5%
+        val halfCoi = PedigreeAnalyzer.analyzeInbreeding(son, halfSister, allBirds)
+        assertEquals(12.5, halfCoi.coiPercent, 0.2)
+        assertEquals("High", halfCoi.riskTier)
+
+        // Parent-offspring => COI = 25.0%
+        val poCoi = PedigreeAnalyzer.analyzeInbreeding(father1, fullSister, allBirds)
+        assertEquals(25.0, poCoi.coiPercent, 0.2)
+        assertEquals("Severe", poCoi.riskTier)
+
+        // First cousins => COI = 6.25%
+        val cousinCoi = PedigreeAnalyzer.analyzeInbreeding(son, firstCousin, allBirds)
+        assertEquals(6.25, cousinCoi.coiPercent, 0.2)
+        assertEquals("Moderate", cousinCoi.riskTier)
+
+        // Outcross => COI = 0.0%
+        val outCoi = PedigreeAnalyzer.analyzeInbreeding(son, outcrossHen, allBirds)
+        assertEquals(0.0, outCoi.coiPercent, 0.01)
+        assertEquals("Outcross", outCoi.riskTier)
+
+        // 4-Gen Pedigree Tree reaches ggSire (great-grandfather)
+        val tree = PedigreeAnalyzer.buildPedigreeTree(son, allBirds, maxGenerations = 3)
+        assertEquals("f1", tree.fatherNode?.bird?.id)
+        assertEquals("gpA", tree.fatherNode?.fatherNode?.bird?.id)
+        assertEquals("gg1", tree.fatherNode?.fatherNode?.fatherNode?.bird?.id)
+
+        // Smart Mate ranking puts clean outcross with matching genetics above full sister
+        val ranked = PedigreeAnalyzer.rankMatesForBird(
+            focalBird = son,
+            allBirds = allBirds,
+            allPairs = emptyList(),
+            targetTraitFilter = "Black Cheek"
+        )
+        assertTrue(ranked.isNotEmpty())
+        assertEquals("out1", ranked.first().candidate.id)
+        assertTrue(ranked.first().overallScore > ranked.last { it.candidate.id == "sis1" }.overallScore)
+    }
+
+    @Test
+    fun `qr payload codec encodes and resolves bird, public code, cage, and raw fallback queries`() {
+        val bird = Bird(
+            id = "bird_101",
+            birdCode = "ZF-09",
+            ringNumber = "IN-26-44",
+            speciesName = "Zebra Finch",
+            publicCode = "AVM-7K9P"
+        )
+        val cage = Cage(
+            id = "cage_12",
+            cageNumber = "C-12",
+            sectionName = "Main Room"
+        )
+        val birds = listOf(bird)
+        val cages = listOf(cage)
+
+        val birdQr = com.example.util.QrPayloadCodec.encodeBirdPayload(bird)
+        val cageQr = com.example.util.QrPayloadCodec.encodeCagePayload(cage)
+
+        val matchedBird = com.example.util.QrPayloadCodec.resolvePayload(birdQr, birds, cages)
+        assertTrue(matchedBird is com.example.util.QrScanMatch.BirdMatch)
+        assertEquals("bird_101", (matchedBird as com.example.util.QrScanMatch.BirdMatch).bird.id)
+
+        val matchedPublic = com.example.util.QrPayloadCodec.resolvePayload("avm-7k9p", birds, cages)
+        assertTrue(matchedPublic is com.example.util.QrScanMatch.BirdMatch)
+
+        val matchedRing = com.example.util.QrPayloadCodec.resolvePayload("IN-26-44", birds, cages)
+        assertTrue(matchedRing is com.example.util.QrScanMatch.BirdMatch)
+
+        val matchedCage = com.example.util.QrPayloadCodec.resolvePayload(cageQr, birds, cages)
+        assertTrue(matchedCage is com.example.util.QrScanMatch.CageMatch)
+        assertEquals("cage_12", (matchedCage as com.example.util.QrScanMatch.CageMatch).cage.id)
+
+        val matchedCageNum = com.example.util.QrPayloadCodec.resolvePayload("C-12", birds, cages)
+        assertTrue(matchedCageNum is com.example.util.QrScanMatch.CageMatch)
+
+        val unmatched = com.example.util.QrPayloadCodec.resolvePayload("UNKNOWN-999", birds, cages)
+        assertTrue(unmatched is com.example.util.QrScanMatch.Unmatched)
+    }
 }

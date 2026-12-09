@@ -58,7 +58,10 @@ import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.HeaderCircleButton
 import com.example.ui.components.MinimalScreenHeader
 import com.example.ui.i18n.LocalAppStrings
+import android.net.Uri
 import com.example.ui.theme.LocalAviBreedColors
+import com.example.util.AiVisionUiState
+import com.example.util.EggCandlingAnalysisResult
 import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -86,6 +89,9 @@ fun BreedingScreen(
     onSaveEgg: (Egg) -> Unit,
     onHatchEggToChick: (Egg, String, Double, String, String, String) -> Unit,
     onSaveIncubator: (Incubator) -> Unit,
+    eggCandlingState: AiVisionUiState<EggCandlingAnalysisResult> = AiVisionUiState.Idle,
+    onAnalyzeEggCandlingPhoto: (Uri?, String?, String, Long?) -> Unit = { _, _, _, _ -> },
+    onClearEggCandlingAnalysis: () -> Unit = {},
 ) {
     val s = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(if (isSimpleMode) 1 else initialTab) }
@@ -253,7 +259,15 @@ fun BreedingScreen(
                 ) { tabIdx ->
                     if (isSimpleMode) {
                         if (tabIdx == 1) {
-                            ClutchesAndEggsTab(data, onSaveClutch, onSaveEgg, onHatchEggToChick)
+                            ClutchesAndEggsTab(
+                                data = data,
+                                onSaveClutch = onSaveClutch,
+                                onSaveEgg = onSaveEgg,
+                                onHatchEggToChick = onHatchEggToChick,
+                                eggCandlingState = eggCandlingState,
+                                onAnalyzeEggCandlingPhoto = onAnalyzeEggCandlingPhoto,
+                                onClearEggCandlingAnalysis = onClearEggCandlingAnalysis
+                            )
                         } else {
                             PairsAndComparisonTab(
                                 data = data,
@@ -304,7 +318,15 @@ fun BreedingScreen(
                                 onUpdatePairStatus = onUpdatePairStatus,
                                 onAddEggToPair = onAddEggToPair
                             )
-                            2 -> ClutchesAndEggsTab(data, onSaveClutch, onSaveEgg, onHatchEggToChick)
+                            2 -> ClutchesAndEggsTab(
+                                data = data,
+                                onSaveClutch = onSaveClutch,
+                                onSaveEgg = onSaveEgg,
+                                onHatchEggToChick = onHatchEggToChick,
+                                eggCandlingState = eggCandlingState,
+                                onAnalyzeEggCandlingPhoto = onAnalyzeEggCandlingPhoto,
+                                onClearEggCandlingAnalysis = onClearEggCandlingAnalysis
+                            )
                             3 -> IncubatorsTab(data, onSaveIncubator, onSaveEgg)
                         }
                     }

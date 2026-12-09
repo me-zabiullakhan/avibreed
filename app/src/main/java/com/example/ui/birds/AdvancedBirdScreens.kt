@@ -105,6 +105,7 @@ import com.example.data.model.Bird
 import com.example.data.model.BreedingPair
 import com.example.domain.BirdCatalogHelpers
 import com.example.domain.BreedingAnalytics
+import com.example.ui.breeding.BirdPedigreeTreeSection
 import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
@@ -136,6 +137,8 @@ fun AdvancedBirdDetailContent(
     onTransferByCodeClick: () -> Unit,
     onRecordSaleClick: () -> Unit,
     onOpenGenetics: ((String) -> Unit)? = null,
+    onOpenSmartMate: ((String) -> Unit)? = null,
+    onOpenAiPhotoCheck: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val ext = LocalAviBreedColors.current
@@ -815,16 +818,30 @@ fun AdvancedBirdDetailContent(
                             )
                         }
                     }
-                    if (onOpenGenetics != null) {
-                        Button(
-                            onClick = { onOpenGenetics(bird.id) },
-                            shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("bird_open_genetics_btn")
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Calculate", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (onOpenAiPhotoCheck != null) {
+                            OutlinedButton(
+                                onClick = { onOpenAiPhotoCheck(bird.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bird_ai_trait_check_btn")
+                            ) {
+                                Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("AI Check", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (onOpenGenetics != null) {
+                            Button(
+                                onClick = { onOpenGenetics(bird.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("bird_open_genetics_btn")
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Calculate", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -955,6 +972,14 @@ fun AdvancedBirdDetailContent(
                 }
             }
         }
+
+        // 4-Generation Pedigree Tree & Smart Mate Finder Card
+        BirdPedigreeTreeSection(
+            bird = bird,
+            allBirds = data.birds,
+            onSelectBird = onSelectBird,
+            onFindBestMate = { onOpenSmartMate?.invoke(bird.id) }
+        )
 
         // Notes Section
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

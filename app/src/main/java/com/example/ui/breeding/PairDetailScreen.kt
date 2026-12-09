@@ -82,10 +82,13 @@ import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.data.model.LedgerEntry
+import android.net.Uri
 import com.example.domain.AvianGeneticsEngine
 import com.example.domain.BreedingAnalytics
 import com.example.domain.InheritanceType
 import com.example.domain.ParentGenetics
+import com.example.domain.PedigreeAnalyzer
+import com.example.ui.ai.EggCandlingAiAssistantPanel
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DatePickerField
@@ -106,6 +109,8 @@ import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
 import com.example.ui.theme.isDarkTheme
+import com.example.util.AiVisionUiState
+import com.example.util.EggCandlingAnalysisResult
 import com.example.util.ReportExporter
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -128,6 +133,10 @@ fun PairDetailScreen(
     onSaveIncome: (LedgerEntry) -> Unit,
     onSaveExpense: (LedgerEntry) -> Unit,
     onOpenGenetics: ((maleId: String?, femaleId: String?, species: String) -> Unit)? = null,
+    onOpenSmartMate: ((String) -> Unit)? = null,
+    eggCandlingState: AiVisionUiState<EggCandlingAnalysisResult> = AiVisionUiState.Idle,
+    onAnalyzeEggCandlingPhoto: (Uri?, String?, String, Long?) -> Unit = { _, _, _, _ -> },
+    onClearEggCandlingAnalysis: () -> Unit = {},
 ) {
     val pair = data.pairs.firstOrNull { it.id == pairId }
     val pairClutches = remember(pair?.id, data.clutches) {
@@ -266,6 +275,10 @@ fun PairDetailScreen(
                 val motherGen = AvianGeneticsEngine.extractGenetics(femaleBird, isMale = false)
                 AvianGeneticsEngine.calculate(spName, fatherGen, motherGen)
             } else null
+        }
+
+        val pairCoiAnalysis = remember(maleBird, femaleBird, data.birds) {
+            PedigreeAnalyzer.analyzeInbreeding(maleBird, femaleBird, data.birds)
         }
 
         val cardShape = RoundedCornerShape(20.dp)
@@ -713,6 +726,25 @@ fun PairDetailScreen(
                                             onClick = { femaleBird?.let { editingGeneticsTarget = it to false } },
                                             modifier = Modifier.weight(1f).testTag("pair_set_female_genetics_btn")
                                         )
+                                    }
+
+                                    // Bloodline COI % compatibility banner
+                                    if (maleBird != null && femaleBird != null) {
+                                        PairInbreedingBanner(analysis = pairCoiAnalysis)
+                                        if (onOpenSmartMate != null) {
+                                            OutlinedButton(
+                                                onClick = { onOpenSmartMate(maleBird.id.ifBlank { femaleBird.id }) },
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("pair_open_smart_mate_btn")
+                                            ) {
+                                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text("Compare Alternate Mates (Smart Mate)", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
                                     }
 
                                     // Autosexing banner if present
@@ -1669,9 +1701,15 @@ fun PairDetailScreen(
         var date by remember { mutableStateOf(egg.candlingDate.ifBlank { BreedingAnalytics.todayIso() }) }
         var result by remember { mutableStateOf(egg.candlingResult.takeIf { it != "Pending" } ?: "Fertile") }
         var candlePhoto by remember { mutableStateOf(egg.candlingPhotoPath) }
+        val eggSpecies = pair?.speciesName.orEmpty().ifBlank {
+            data.species.firstOrNull { it.id == egg.speciesId }?.name.orEmpty()
+        }
         FormDialog(
             title = "Candling Record — Egg #${egg.eggNumber}",
-            onDismiss = { candlingEgg = null },
+            onDismiss = {
+                onClearEggCandlingAnalysis()
+                candlingEgg = null
+            },
             onSave = {
                 val newStatus = when (result) {
                     "Fertile" -> "Fertile"
@@ -1679,6 +1717,7 @@ fun PairDetailScreen(
                     else -> egg.status
                 }
                 onSaveEgg(egg.copy(candlingDate = date, candlingResult = result, candlingPhotoPath = candlePhoto, status = newStatus))
+                onClearEggCandlingAnalysis()
                 candlingEgg = null
             }
         ) {
@@ -1689,6 +1728,15 @@ fun PairDetailScreen(
                 onAddPhoto = { candlePhoto = it },
                 onRemovePhoto = { candlePhoto = "" },
                 label = "Candling Photo"
+            )
+            EggCandlingAiAssistantPanel(
+                candlePhotoPath = candlePhoto,
+                speciesHint = eggSpecies,
+                layingDateIso = egg.layingDate,
+                state = eggCandlingState,
+                onAnalyzePhoto = onAnalyzeEggCandlingPhoto,
+                onApplySuggestedResult = { suggested -> result = suggested },
+                onPhotoSavedFromAi = { savedPath -> if (candlePhoto.isBlank()) candlePhoto = savedPath }
             )
         }
     }

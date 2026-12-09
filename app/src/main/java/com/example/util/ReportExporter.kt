@@ -138,6 +138,96 @@ object ReportExporter {
         shareFile(context, file, "application/pdf", "Print or Share Bird ID Card")
     }
 
+    fun exportCageLabelPdf(
+        context: Context,
+        aviary: Aviary,
+        cage: com.example.data.model.Cage,
+        occupants: List<Bird>,
+    ) {
+        val doc = PdfDocument()
+        val pageInfo = PdfDocument.PageInfo.Builder(595, 380, 1).create()
+        val page = doc.startPage(pageInfo)
+        val canvas: Canvas = page.canvas
+
+        val bgPaint = Paint().apply { color = Color.rgb(248, 250, 247) }
+        canvas.drawRect(0f, 0f, 595f, 380f, bgPaint)
+
+        val headerPaint = Paint().apply { color = Color.rgb(27, 67, 50) }
+        canvas.drawRect(0f, 0f, 595f, 68f, headerPaint)
+
+        val tfRegular = poppinsTypeface(context, bold = false)
+        val tfBold = poppinsTypeface(context, bold = true)
+        val titlePaint = Paint().apply {
+            color = Color.WHITE
+            textSize = 20f
+            typeface = tfBold
+            isAntiAlias = true
+        }
+        val subHeaderPaint = Paint().apply {
+            color = Color.rgb(216, 243, 220)
+            textSize = 12f
+            typeface = tfRegular
+            isAntiAlias = true
+        }
+        canvas.drawText(aviary.name.ifBlank { "AVIBREED" }, 24f, 32f, titlePaint)
+        canvas.drawText("AVIARY CAGE QR IDENTIFICATION LABEL", 24f, 52f, subHeaderPaint)
+
+        val labelPaint = Paint().apply {
+            color = Color.rgb(74, 93, 82)
+            textSize = 11f
+            typeface = tfBold
+            isAntiAlias = true
+        }
+        val valPaint = Paint().apply {
+            color = Color.rgb(17, 28, 22)
+            textSize = 14f
+            typeface = tfRegular
+            isAntiAlias = true
+        }
+
+        val qrPayload = QrPayloadCodec.encodeCagePayload(cage)
+        val qrBmp = QrCodeGenerator.encodeToBitmap(qrPayload, 180)
+        canvas.drawBitmap(qrBmp, 390f, 94f, null)
+
+        val captionPaint = Paint().apply {
+            color = Color.rgb(74, 93, 82)
+            textSize = 10f
+            typeface = tfRegular
+            isAntiAlias = true
+        }
+        canvas.drawText("Scan in AVIBREED QR Scanner", 400f, 290f, captionPaint)
+
+        var y = 108f
+        val x = 24f
+        val occupantSummary = if (occupants.isEmpty()) {
+            "Empty enclosure"
+        } else {
+            occupants.take(4).joinToString(", ") { b ->
+                val ring = b.ringNumber.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                "${b.displayTitle()}$ring"
+            } + if (occupants.size > 4) " +${occupants.size - 4} more" else ""
+        }
+        val rows = listOf(
+            "CAGE NUMBER" to "${cage.cageNumber} • ${cage.sectionName}",
+            "TYPE & DIMENSIONS" to "${cage.cageType} • ${cage.dimensionsCm.ifBlank { "Standard" }}",
+            "CAPACITY & NEST BOXES" to "${occupants.size}/${cage.capacity} Birds • ${cage.nestBoxCount} Nest Boxes",
+            "QUARANTINE ZONE" to if (cage.quarantineZone) "YES — ISOLATION PROTOCOL" else "No (Standard Aviary)",
+            "CURRENT OCCUPANTS" to occupantSummary
+        )
+        rows.forEach { (k, v) ->
+            canvas.drawText(k, x, y, labelPaint)
+            canvas.drawText(v.take(44), x, y + 17f, valPaint)
+            y += 48f
+        }
+        doc.finishPage(page)
+
+        val safeNum = cage.cageNumber.replace("[^a-zA-Z0-9_-]".toRegex(), "_").ifBlank { "cage" }
+        val file = File(exportsDir(context), "CageLabel_$safeNum.pdf")
+        FileOutputStream(file).use { doc.writeTo(it) }
+        doc.close()
+        shareFile(context, file, "application/pdf", "Print or Share Cage QR Label")
+    }
+
     fun exportSaleInvoicePdf(context: Context, aviary: Aviary, sale: Sale, currency: String) {
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(595, 842, 1).create()

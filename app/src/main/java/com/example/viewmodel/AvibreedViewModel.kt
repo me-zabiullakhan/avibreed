@@ -1,6 +1,7 @@
 package com.example.viewmodel
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -35,7 +36,11 @@ import com.example.data.repository.OperationsRepository
 import com.example.data.repository.toUserFriendlyMessage
 import com.example.domain.BreedingAnalytics
 import com.example.util.AiChecklistService
+import com.example.util.AiVisionAnalyzerService
+import com.example.util.AiVisionUiState
 import com.example.util.AlarmScheduler
+import com.example.util.BirdPhotoAnalysisResult
+import com.example.util.EggCandlingAnalysisResult
 import com.example.util.EssentialAlertManager
 import com.example.util.NotificationHelper
 import com.example.util.WeatherService
@@ -77,6 +82,12 @@ class AvibreedViewModel(
 
     private val _aiChecklistLoading = MutableStateFlow(false)
     val aiChecklistLoading: StateFlow<Boolean> = _aiChecklistLoading.asStateFlow()
+
+    private val _birdPhotoAnalysisState = MutableStateFlow<AiVisionUiState<BirdPhotoAnalysisResult>>(AiVisionUiState.Idle)
+    val birdPhotoAnalysisState: StateFlow<AiVisionUiState<BirdPhotoAnalysisResult>> = _birdPhotoAnalysisState.asStateFlow()
+
+    private val _eggCandlingAnalysisState = MutableStateFlow<AiVisionUiState<EggCandlingAnalysisResult>>(AiVisionUiState.Idle)
+    val eggCandlingAnalysisState: StateFlow<AiVisionUiState<EggCandlingAnalysisResult>> = _eggCandlingAnalysisState.asStateFlow()
 
     private val backfilledAviaryIds = mutableSetOf<String>()
     private val reconciledTransferIds = mutableSetOf<String>()
@@ -928,6 +939,58 @@ class AvibreedViewModel(
                 _aiChecklistLoading.value = false
             }
         }
+    }
+
+    // -------------------- AI VISION (BIRD MUTATION & EGG CANDLING) --------------------
+
+    fun analyzeBirdPhoto(
+        imageUri: Uri? = null,
+        existingPhotoPath: String? = null,
+        speciesHint: String = "",
+    ) {
+        viewModelScope.launch {
+            _birdPhotoAnalysisState.value = AiVisionUiState.Loading
+            val res = AiVisionAnalyzerService.analyzeBirdPhoto(
+                context = appContext,
+                imageUri = imageUri,
+                imagePath = existingPhotoPath,
+                speciesHint = speciesHint
+            )
+            _birdPhotoAnalysisState.value = res.fold(
+                onSuccess = { (result, path) -> AiVisionUiState.Success(result, path) },
+                onFailure = { err -> AiVisionUiState.Error(err.localizedMessage ?: "Failed to analyze bird photo.") }
+            )
+        }
+    }
+
+    fun analyzeEggCandlingPhoto(
+        imageUri: Uri? = null,
+        existingPhotoPath: String? = null,
+        speciesHint: String = "",
+        daysIncubated: Long? = null,
+    ) {
+        viewModelScope.launch {
+            _eggCandlingAnalysisState.value = AiVisionUiState.Loading
+            val res = AiVisionAnalyzerService.analyzeEggCandlingPhoto(
+                context = appContext,
+                imageUri = imageUri,
+                imagePath = existingPhotoPath,
+                speciesHint = speciesHint,
+                daysIncubated = daysIncubated
+            )
+            _eggCandlingAnalysisState.value = res.fold(
+                onSuccess = { (result, path) -> AiVisionUiState.Success(result, path) },
+                onFailure = { err -> AiVisionUiState.Error(err.localizedMessage ?: "Failed to analyze candling photo.") }
+            )
+        }
+    }
+
+    fun clearBirdPhotoAnalysis() {
+        _birdPhotoAnalysisState.value = AiVisionUiState.Idle
+    }
+
+    fun clearEggCandlingAnalysis() {
+        _eggCandlingAnalysisState.value = AiVisionUiState.Idle
     }
 
     // -------------------- CATALOG SYNC & PET ANIMALS --------------------

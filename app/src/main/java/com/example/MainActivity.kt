@@ -99,6 +99,7 @@ import com.example.data.model.UiState
 import com.example.data.repository.AviaryCoreRepository
 import com.example.data.repository.FirestoreProvider
 import com.example.data.repository.toUserFriendlyMessage
+import com.example.ui.ai.AiPhotoCheckScreen
 import com.example.ui.auth.AuthResult
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.CredentialAuthManager
@@ -113,6 +114,7 @@ import com.example.ui.breeding.BreedingScreen
 import com.example.ui.breeding.ChickDetailScreen
 import com.example.ui.breeding.ChicksScreen
 import com.example.ui.breeding.PairDetailScreen
+import com.example.ui.breeding.SmartMateFinderScreen
 import com.example.ui.calendar.CalendarScreen
 import com.example.ui.calendar.NotificationsScreen
 import com.example.ui.components.AppUpdateDialog
@@ -132,6 +134,7 @@ import com.example.ui.more.HealthScreen
 import com.example.ui.more.InventoryScreen
 import com.example.ui.more.MoreHubScreen
 import com.example.ui.more.ProfileAndSettingsScreen
+import com.example.ui.more.QrScannerScreen
 import com.example.ui.more.RemindersScreen
 import com.example.ui.more.ReportsScreen
 import com.example.ui.more.ShowcaseScreen
@@ -173,12 +176,15 @@ sealed interface AppDestination {
         val preselectedFemaleBirdId: String? = null,
         val initialSpecies: String = "",
     ) : AppDestination
+    data class SmartMateFinder(val preselectedBirdId: String? = null) : AppDestination
+    data class AiPhotoCheck(val preselectedBirdId: String? = null) : AppDestination
+    data object QrScanner : AppDestination
     data object Showcase : AppDestination
     data object Animals : AppDestination
     data object Profile : AppDestination
     data object More : AppDestination
     data object Species : AppDestination
-    data object Cages : AppDestination
+    data class Cages(val highlightedCageId: String? = null) : AppDestination
     data object Inventory : AppDestination
     data object Health : AppDestination
     data object CustomersSales : AppDestination
@@ -592,6 +598,8 @@ private fun AvibreedWorkspaceShell(
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     val aiChecklistLoading by vm.aiChecklistLoading.collectAsStateWithLifecycle()
     val weatherState by vm.weatherState.collectAsStateWithLifecycle()
+    val birdPhotoAnalysisState by vm.birdPhotoAnalysisState.collectAsStateWithLifecycle()
+    val eggCandlingAnalysisState by vm.eggCandlingAnalysisState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val resolvedData = (uiState as? UiState.Success<AviaryWorkspaceData>)?.data
@@ -872,13 +880,16 @@ private fun AvibreedWorkspaceShell(
                                     onOpenSpecies = { navigateTo(AppDestination.Species) },
                                     onOpenFinance = { navigateTo(AppDestination.Finance) },
                                     onOpenHealth = { navigateTo(AppDestination.Health) },
-                                    onOpenCages = { navigateTo(AppDestination.Cages) },
+                                    onOpenCages = { navigateTo(AppDestination.Cages()) },
                                     onOpenInventory = { navigateTo(AppDestination.Inventory) },
                                     onOpenCustomers = { navigateTo(AppDestination.CustomersSales) },
                                     onOpenReports = { navigateTo(AppDestination.Reports) },
                                     onOpenTeam = { navigateTo(AppDestination.Team) },
                                     onOpenReminders = { navigateTo(AppDestination.Reminders) },
                                     onOpenGenetics = { navigateTo(AppDestination.GeneticsCalculator()) },
+                                    onOpenSmartMate = { navigateTo(AppDestination.SmartMateFinder()) },
+                                    onOpenAiPhotoCheck = { navigateTo(AppDestination.AiPhotoCheck()) },
+                                    onOpenQrScanner = { navigateTo(AppDestination.QrScanner) },
                                     onCreateAviary = vm::createNewAviary,
                                 )
                                 AppDestination.Birds -> BirdsScreen(
@@ -919,6 +930,8 @@ private fun AvibreedWorkspaceShell(
                                             )
                                         )
                                     },
+                                    onOpenSmartMate = { bId -> navigateTo(AppDestination.SmartMateFinder(bId)) },
+                                    onOpenAiPhotoCheck = { bId -> navigateTo(AppDestination.AiPhotoCheck(bId)) },
                                 )
                                 AppDestination.Breeding -> BreedingScreen(
                                     data = data,
@@ -943,6 +956,9 @@ private fun AvibreedWorkspaceShell(
                                     onAddEggToPair = vm::addEggToPair,
                                     onHatchEggToChick = vm::hatchEggToChick,
                                     onSaveIncubator = vm::saveIncubator,
+                                    eggCandlingState = eggCandlingAnalysisState,
+                                    onAnalyzeEggCandlingPhoto = vm::analyzeEggCandlingPhoto,
+                                    onClearEggCandlingAnalysis = vm::clearEggCandlingAnalysis,
                                 )
                                 is AppDestination.PairDetail -> PairDetailScreen(
                                     pairId = dest.pairId,
@@ -970,6 +986,10 @@ private fun AvibreedWorkspaceShell(
                                             )
                                         )
                                     },
+                                    onOpenSmartMate = { bId -> navigateTo(AppDestination.SmartMateFinder(bId)) },
+                                    eggCandlingState = eggCandlingAnalysisState,
+                                    onAnalyzeEggCandlingPhoto = vm::analyzeEggCandlingPhoto,
+                                    onClearEggCandlingAnalysis = vm::clearEggCandlingAnalysis,
                                 )
                                 AppDestination.Chicks -> ChicksScreen(
                                     data = data,
@@ -1027,6 +1047,35 @@ private fun AvibreedWorkspaceShell(
                                     onBack = { navigateBack() },
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) }
                                 )
+                                is AppDestination.SmartMateFinder -> SmartMateFinderScreen(
+                                    data = data,
+                                    preselectedBirdId = dest.preselectedBirdId,
+                                    onBack = { navigateBack() },
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onSavePair = vm::savePair,
+                                    onOpenBreeding = { openBreedingOverview() }
+                                )
+                                is AppDestination.AiPhotoCheck -> AiPhotoCheckScreen(
+                                    data = data,
+                                    preselectedBirdId = dest.preselectedBirdId,
+                                    birdPhotoState = birdPhotoAnalysisState,
+                                    eggCandlingState = eggCandlingAnalysisState,
+                                    onAnalyzeBirdPhoto = vm::analyzeBirdPhoto,
+                                    onAnalyzeEggCandlingPhoto = vm::analyzeEggCandlingPhoto,
+                                    onClearBirdAnalysis = vm::clearBirdPhotoAnalysis,
+                                    onClearEggAnalysis = vm::clearEggCandlingAnalysis,
+                                    onSaveBird = vm::saveBird,
+                                    onBack = { navigateBack() },
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) }
+                                )
+                                AppDestination.QrScanner -> QrScannerScreen(
+                                    data = data,
+                                    onBack = { navigateBack() },
+                                    onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onOpenSmartMate = { id -> navigateTo(AppDestination.SmartMateFinder(id)) },
+                                    onOpenCage = { cageId -> navigateTo(AppDestination.Cages(cageId)) },
+                                    onSaveCage = vm::saveCage
+                                )
                                 AppDestination.Showcase -> ShowcaseScreen(
                                     data = data,
                                     onBack = { navigateBack() },
@@ -1045,7 +1094,7 @@ private fun AvibreedWorkspaceShell(
                                     onOpenShowcase = { navigateTo(AppDestination.Showcase) },
                                     onOpenAnimals = { navigateTo(AppDestination.Animals) },
                                     onOpenCalendar = { navigateTo(AppDestination.Calendar) },
-                                    onOpenCages = { navigateTo(AppDestination.Cages) },
+                                    onOpenCages = { navigateTo(AppDestination.Cages()) },
                                     onOpenInventory = { navigateTo(AppDestination.Inventory) },
                                     onOpenHealth = { navigateTo(AppDestination.Health) },
                                     onOpenCustomers = { navigateTo(AppDestination.CustomersSales) },
@@ -1067,10 +1116,12 @@ private fun AvibreedWorkspaceShell(
                                     onDeleteSpecies = vm::deleteSpecies,
                                     onSyncCatalog = vm::syncSpeciesCatalog,
                                 )
-                                AppDestination.Cages -> CagesScreen(
+                                is AppDestination.Cages -> CagesScreen(
                                     data = data,
+                                    highlightedCageId = dest.highlightedCageId,
                                     onBack = { navigateBack() },
                                     onSaveCage = vm::saveCage,
+                                    onOpenQrScanner = { navigateTo(AppDestination.QrScanner) }
                                 )
                                 AppDestination.Inventory -> InventoryScreen(
                                     data = data,

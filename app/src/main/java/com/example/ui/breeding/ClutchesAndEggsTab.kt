@@ -51,11 +51,15 @@ import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.net.Uri
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.ui.ai.EggCandlingAiAssistantPanel
 import com.example.ui.theme.LocalAviBreedColors
+import com.example.util.AiVisionUiState
+import com.example.util.EggCandlingAnalysisResult
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
@@ -64,6 +68,9 @@ fun ClutchesAndEggsTab(
     onSaveClutch: (Clutch) -> Unit,
     onSaveEgg: (Egg) -> Unit,
     onHatchEggToChick: (Egg, String, Double, String, String, String) -> Unit,
+    eggCandlingState: AiVisionUiState<EggCandlingAnalysisResult> = AiVisionUiState.Idle,
+    onAnalyzeEggCandlingPhoto: (Uri?, String?, String, Long?) -> Unit = { _, _, _, _ -> },
+    onClearEggCandlingAnalysis: () -> Unit = {},
 ) {
     var showCreateClutch by remember { mutableStateOf(false) }
     var addEggForClutch by remember { mutableStateOf<Clutch?>(null) }
@@ -362,9 +369,16 @@ fun ClutchesAndEggsTab(
         var date by remember { mutableStateOf(egg.candlingDate.ifBlank { BreedingAnalytics.todayIso() }) }
         var result by remember { mutableStateOf(egg.candlingResult.takeIf { it != "Pending" } ?: "Fertile") }
         var candlePhoto by remember { mutableStateOf(egg.candlingPhotoPath) }
+        val eggSpeciesName = remember(egg.speciesId, egg.pairId, data.species, data.pairs) {
+            data.species.firstOrNull { it.id == egg.speciesId }?.name
+                ?: data.pairs.firstOrNull { it.id == egg.pairId }?.speciesName.orEmpty()
+        }
         FormDialog(
             title = "Candling Record — Egg #${egg.eggNumber}",
-            onDismiss = { candlingEgg = null },
+            onDismiss = {
+                onClearEggCandlingAnalysis()
+                candlingEgg = null
+            },
             onSave = {
                 val newStatus = when (result) {
                     "Fertile" -> "Fertile"
@@ -372,6 +386,7 @@ fun ClutchesAndEggsTab(
                     else -> egg.status
                 }
                 onSaveEgg(egg.copy(candlingDate = date, candlingResult = result, candlingPhotoPath = candlePhoto, status = newStatus))
+                onClearEggCandlingAnalysis()
                 candlingEgg = null
             }
         ) {
@@ -382,6 +397,15 @@ fun ClutchesAndEggsTab(
                 onAddPhoto = { candlePhoto = it },
                 onRemovePhoto = { candlePhoto = "" },
                 label = "Candling Photo"
+            )
+            EggCandlingAiAssistantPanel(
+                candlePhotoPath = candlePhoto,
+                speciesHint = eggSpeciesName,
+                layingDateIso = egg.layingDate,
+                state = eggCandlingState,
+                onAnalyzePhoto = onAnalyzeEggCandlingPhoto,
+                onApplySuggestedResult = { suggested -> result = suggested },
+                onPhotoSavedFromAi = { savedPath -> if (candlePhoto.isBlank()) candlePhoto = savedPath }
             )
         }
     }

@@ -7,17 +7,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,10 +47,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.data.model.Aviary
 import com.example.data.model.Cage
 import com.example.data.model.HealthRecord
 import com.example.data.model.InventoryItem
@@ -65,22 +73,52 @@ import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.LocalAviBreedColors
+import com.example.util.ReportExporter
 import com.example.viewmodel.AviaryWorkspaceData
 
 @Composable
 fun CagesScreen(
     data: AviaryWorkspaceData,
+    highlightedCageId: String? = null,
     onBack: () -> Unit,
     onSaveCage: (Cage) -> Unit,
+    onOpenQrScanner: (() -> Unit)? = null,
 ) {
+    val context = LocalContext.current
     var showCreate by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Cage?>(null) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(highlightedCageId, data.cages) {
+        if (!highlightedCageId.isNullOrBlank()) {
+            val idx = data.cages.indexOfFirst { it.id == highlightedCageId }
+            if (idx >= 0) {
+                listState.animateScrollToItem(idx)
+            }
+        }
+    }
 
     val ext = LocalAviBreedColors.current
     AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = { AvibreedTopBar("Cages & Housing", "${data.cages.size} cages", onBack = onBack) },
+            topBar = {
+                AvibreedTopBar(
+                    title = "Cages & Housing",
+                    subtitle = "${data.cages.size} cages",
+                    onBack = onBack,
+                    actions = {
+                        if (onOpenQrScanner != null) {
+                            IconButton(
+                                onClick = onOpenQrScanner,
+                                modifier = Modifier.testTag("cages_open_qr_scanner_btn")
+                            ) {
+                                Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan Cage QR")
+                            }
+                        }
+                    }
+                )
+            },
             floatingActionButton = {
                 if (data.canManageBirds) {
                     FloatingActionButton(
@@ -97,6 +135,7 @@ fun CagesScreen(
         ) { innerPadding ->
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.widthIn(max = 820.dp).fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -111,12 +150,20 @@ fun CagesScreen(
                                 !it.archived && it.availabilityStatus !in listOf("Sold", "Deceased") && it.cageId == cage.id
                             }
                             val overcrowded = occupants.size > cage.capacity
+                            val isHighlighted = !highlightedCageId.isNullOrBlank() && cage.id == highlightedCageId
                             Card(
                                 shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(if (overcrowded) 1.dp else 0.75.dp, if (overcrowded) ext.alert else ext.divider),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                border = BorderStroke(
+                                    width = if (isHighlighted) 2.dp else if (overcrowded) 1.dp else 0.75.dp,
+                                    color = when {
+                                        isHighlighted -> MaterialTheme.colorScheme.primary
+                                        overcrowded -> ext.alert
+                                        else -> ext.divider
+                                    }
+                                ),
+                                elevation = CardDefaults.cardElevation(defaultElevation = if (isHighlighted) 5.dp else 2.dp),
+                                modifier = Modifier.fillMaxWidth().testTag("cage_card_${cage.id}")
                             ) {
                                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -134,21 +181,46 @@ fun CagesScreen(
                                     if (cage.cleaningLogs.isNotEmpty()) {
                                         Text("Last Cleaned: ${cage.cleaningLogs.last()["date"]}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    if (data.canManageBirds) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        if (data.canManageBirds) {
                                             OutlinedButton(
                                                 shape = RoundedCornerShape(14.dp),
                                                 onClick = {
                                                     val log = mapOf("date" to BreedingAnalytics.todayIso(), "note" to "Cleaned & disinfected")
                                                     onSaveCage(cage.copy(cleaningLogs = (cage.cleaningLogs + log).takeLast(200)))
                                                 },
-                                                modifier = Modifier.weight(1f)
+                                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
                                             ) {
-                                                Icon(Icons.Rounded.CleaningServices, contentDescription = null)
+                                                Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(Modifier.width(4.dp))
-                                                Text("Log Clean")
+                                                Text("Clean", fontWeight = FontWeight.Bold)
                                             }
-                                            OutlinedButton(shape = RoundedCornerShape(14.dp), onClick = { editing = cage }, modifier = Modifier.weight(1f)) { Text("Edit") }
+                                            OutlinedButton(
+                                                shape = RoundedCornerShape(14.dp),
+                                                onClick = { editing = cage },
+                                                modifier = Modifier.weight(0.8f).defaultMinSize(minHeight = 48.dp)
+                                            ) {
+                                                Text("Edit", fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            shape = RoundedCornerShape(14.dp),
+                                            onClick = {
+                                                ReportExporter.exportCageLabelPdf(
+                                                    context = context,
+                                                    aviary = data.activeAviary ?: Aviary(name = "AVIBREED"),
+                                                    cage = cage,
+                                                    occupants = occupants
+                                                )
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("print_cage_qr_${cage.id}")
+                                        ) {
+                                            Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Print QR", fontWeight = FontWeight.Bold)
                                         }
                                     }
                                 }
