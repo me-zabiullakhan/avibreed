@@ -871,7 +871,7 @@ internal fun PairFormDialog(
                     pairingDate = pairingDate.trim(),
                     restUntilDate = restUntil.trim(),
                     photoPath = photoPath,
-                    cageId = cage?.id ?: initial?.cageId.orEmpty(),
+                    cageId = if (cageLabel.isBlank()) "" else (cage?.id ?: initial?.cageId.orEmpty()),
                     cageLabel = cage?.cageNumber ?: cageLabel.trim(),
                     nestBoxCode = nestBox.trim(),
                     status = status,

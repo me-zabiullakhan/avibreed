@@ -838,7 +838,7 @@ fun BirdFormDialog(
                 variety = variety.trim(),
                 gender = gender,
                 birthDate = birthDate,
-                cageId = cage?.id ?: currentBird?.cageId.orEmpty(),
+                cageId = if (cageLabel.isBlank()) "" else (cage?.id ?: currentBird?.cageId.orEmpty()),
                 cageLabel = cage?.cageNumber ?: cageLabel,
                 fatherId = finalFatherId,
                 motherId = finalMotherId,

@@ -175,7 +175,7 @@ fun ReportsScreen(
                     data.inventory.map { listOf(it.productName, it.category, it.quantity.toString(), it.unit, it.unitPrice.toString(), it.totalValue.toString()) }),
                 ReportPayload("13. Cage Utilization Report", listOf("Cage", "Section", "Type", "Capacity", "Occupants", "Quarantine"),
                     data.cages.map { c ->
-                        val occ = data.birds.count { !it.archived && it.availabilityStatus !in listOf("Sold", "Deceased") && it.cageId == c.id }
+                        val occ = BreedingAnalytics.resolveCageOccupancy(c, data.birds, data.pairs).totalCount
                         listOf(c.cageNumber, c.sectionName, c.cageType, c.capacity.toString(), occ.toString(), c.quarantineZone.toString())
                     }),
                 ReportPayload("14. Task & Activity Audit", listOf("Action", "Entity", "Actor", "Summary"),

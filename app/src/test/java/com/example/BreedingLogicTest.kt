@@ -449,4 +449,73 @@ class BreedingLogicTest {
         val unmatched = com.example.util.QrPayloadCodec.resolvePayload("UNKNOWN-999", birds, cages)
         assertTrue(unmatched is com.example.util.QrScanMatch.Unmatched)
     }
+
+    @Test
+    fun `cage occupancy resolves assigned breeding pairs and single birds without double counting`() {
+        val cagePairOnly = Cage(id = "cg1", cageNumber = "C-1", capacity = 2L)
+        val cageMixed = Cage(id = "cg2", cageNumber = "C-2", capacity = 4L)
+        val cageSingleOnly = Cage(id = "cg3", cageNumber = "C-3", capacity = 2L)
+
+        // Pair birds do NOT have bird.cageId set (pair.cageId only)
+        val male1 = Bird(id = "m1", birdCode = "M1", gender = "Male", speciesName = "Zebra Finch")
+        val female1 = Bird(id = "f1", birdCode = "F1", gender = "Female", speciesName = "Zebra Finch")
+        val pair1 = BreedingPair(
+            id = "p1",
+            pairCode = "PAIR-1",
+            maleBirdId = "m1",
+            femaleBirdId = "f1",
+            maleLabel = "M1",
+            femaleLabel = "F1",
+            status = "Breeding",
+            cageId = "cg1",
+            cageLabel = "C-1"
+        )
+
+        // Mixed cage: pair2 (with m2 also carrying cageId = cg2) + standalone single bird s1
+        val male2 = Bird(id = "m2", birdCode = "M2", gender = "Male", speciesName = "Budgerigar", cageId = "cg2", cageLabel = "C-2")
+        val female2 = Bird(id = "f2", birdCode = "F2", gender = "Female", speciesName = "Budgerigar")
+        val single2 = Bird(id = "s1", birdCode = "S1", gender = "Female", speciesName = "Budgerigar", cageId = "cg2", cageLabel = "C-2")
+        val pair2 = BreedingPair(
+            id = "p2",
+            pairCode = "PAIR-2",
+            maleBirdId = "m2",
+            femaleBirdId = "f2",
+            maleLabel = "M2",
+            femaleLabel = "F2",
+            status = "Newly Paired",
+            cageId = "cg2",
+            cageLabel = "C-2"
+        )
+
+        // Single-only cage + separated pair that must NOT count
+        val single3 = Bird(id = "s3", birdCode = "S3", gender = "Male", speciesName = "Cockatiel", cageId = "cg3", cageLabel = "C-3")
+        val separatedPair = BreedingPair(
+            id = "p3",
+            pairCode = "PAIR-OLD",
+            maleBirdId = "s3",
+            femaleBirdId = "f1",
+            status = "Separated",
+            cageId = "cg3",
+            cageLabel = "C-3"
+        )
+
+        val birds = listOf(male1, female1, male2, female2, single2, single3)
+        val pairs = listOf(pair1, pair2, separatedPair)
+
+        val occ1 = BreedingAnalytics.resolveCageOccupancy(cagePairOnly, birds, pairs)
+        assertEquals(1, occ1.assignedPairs.size)
+        assertTrue(occ1.singleBirds.isEmpty())
+        assertEquals(2, occ1.totalCount)
+
+        val occ2 = BreedingAnalytics.resolveCageOccupancy(cageMixed, birds, pairs)
+        assertEquals(1, occ2.assignedPairs.size)
+        assertEquals(1, occ2.singleBirds.size)
+        assertEquals("s1", occ2.singleBirds.first().id)
+        assertEquals(3, occ2.totalCount)
+
+        val occ3 = BreedingAnalytics.resolveCageOccupancy(cageSingleOnly, birds, pairs)
+        assertTrue(occ3.assignedPairs.isEmpty())
+        assertEquals(1, occ3.singleBirds.size)
+        assertEquals(1, occ3.totalCount)
+    }
 }

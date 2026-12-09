@@ -169,6 +169,20 @@ object AiVisionAnalyzerService {
         return false
     }
 
+    private fun formatAiError(e: Exception, fallback: String): String {
+        val raw = e.localizedMessage?.trim().orEmpty()
+        val lower = raw.lowercase()
+        val isAccessDenied = "access denied" in lower ||
+            "permission denied" in lower ||
+            "app check" in lower ||
+            NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(lower) && ("403" in lower || "401" in lower)
+        return if (isAccessDenied) {
+            "Firebase AI Logic access denied ($raw). Enable Firebase AI Logic & App Check in Firebase setup for this project to use AI Photo Check."
+        } else {
+            raw.ifBlank { fallback }
+        }
+    }
+
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
@@ -272,7 +286,7 @@ object AiVisionAnalyzerService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Bird photo analysis failed", e)
-            Result.failure(Exception(e.localizedMessage ?: "Failed to analyze bird photo."))
+            Result.failure(Exception(formatAiError(e, "Failed to analyze bird photo.")))
         } finally {
             bitmap.recycle()
         }
@@ -347,7 +361,7 @@ object AiVisionAnalyzerService {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Egg candling analysis failed", e)
-            Result.failure(Exception(e.localizedMessage ?: "Failed to analyze candling photo."))
+            Result.failure(Exception(formatAiError(e, "Failed to analyze candling photo.")))
         } finally {
             bitmap.recycle()
         }

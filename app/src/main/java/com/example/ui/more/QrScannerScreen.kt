@@ -12,6 +12,7 @@ import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCode2
@@ -62,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -76,6 +79,7 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.PillTone
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
+import com.example.ui.components.toneForStatus
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -93,6 +97,7 @@ fun QrScannerScreen(
     data: AviaryWorkspaceData,
     onBack: () -> Unit,
     onOpenBirdDetail: (String) -> Unit,
+    onOpenPairDetail: (String) -> Unit = {},
     onOpenSmartMate: (String) -> Unit,
     onOpenCage: (String) -> Unit,
     onSaveCage: (Cage) -> Unit,
@@ -408,9 +413,8 @@ fun QrScannerScreen(
                                 }
                                 is QrScanMatch.CageMatch -> {
                                     val cage = match.cage
-                                    val occupants = data.birds.filter {
-                                        !it.archived && it.availabilityStatus !in listOf("Sold", "Deceased") && it.cageId == cage.id
-                                    }
+                                    val occupancy = BreedingAnalytics.resolveCageOccupancy(cage, data.birds, data.pairs)
+                                    val occupants = occupancy.totalBirds
                                     Card(
                                         shape = RoundedCornerShape(20.dp),
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -424,7 +428,7 @@ fun QrScannerScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 StatusPill("Cage Matched", PillTone.SUCCESS)
-                                                StatusPill("${occupants.size}/${cage.capacity}", if (occupants.size > cage.capacity) PillTone.ALERT else PillTone.PRIMARY)
+                                                StatusPill("${occupancy.totalCount}/${cage.capacity}", if (occupancy.totalCount > cage.capacity) PillTone.ALERT else PillTone.PRIMARY)
                                             }
                                             Text("${cage.cageNumber} · ${cage.sectionName}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                             Text(
@@ -433,12 +437,128 @@ fun QrScannerScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             HorizontalDivider(color = ext.divider)
-                                            if (occupants.isEmpty()) {
-                                                Text("No birds currently assigned to this cage.", style = MaterialTheme.typography.bodySmall)
+                                            if (occupancy.isEmpty) {
+                                                Text("No pairs or single birds currently assigned to this cage.", style = MaterialTheme.typography.bodySmall)
                                             } else {
-                                                Text("Occupants (${occupants.size})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                                occupants.forEach { occ ->
-                                                    Text("• ${occ.displayTitle()} (${occ.speciesName}, ${occ.gender})", style = MaterialTheme.typography.bodySmall)
+                                                if (occupancy.assignedPairs.isNotEmpty()) {
+                                                    Text(
+                                                        "Assigned Pair${if (occupancy.assignedPairs.size > 1) "s" else ""} (${occupancy.assignedPairs.size})",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    occupancy.assignedPairs.forEach { pair ->
+                                                        val maleDisplay = data.birds.firstOrNull { it.id == pair.maleBirdId }?.displayTitle()
+                                                            ?: pair.maleLabel.ifBlank { "Male" }
+                                                        val femaleDisplay = data.birds.firstOrNull { it.id == pair.femaleBirdId }?.displayTitle()
+                                                            ?: pair.femaleLabel.ifBlank { "Female" }
+                                                        Surface(
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            color = ext.secondarySurface,
+                                                            border = BorderStroke(0.75.dp, ext.divider),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clickable { onOpenPairDetail(pair.id) }
+                                                                .testTag("qr_cage_pair_${pair.id}")
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(12.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    Icons.Rounded.Favorite,
+                                                                    contentDescription = "Breeding Pair",
+                                                                    tint = PinkFemaleRose,
+                                                                    modifier = Modifier.size(22.dp)
+                                                                )
+                                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                                    Row(
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                                    ) {
+                                                                        Text(pair.pairCode, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                                        StatusPill(pair.status, toneForStatus(pair.status))
+                                                                    }
+                                                                    Text(
+                                                                        "$maleDisplay ♂ × $femaleDisplay ♀",
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis
+                                                                    )
+                                                                    Text(
+                                                                        listOfNotNull(
+                                                                            pair.speciesName.takeIf { it.isNotBlank() },
+                                                                            pair.nestBoxCode.takeIf { it.isNotBlank() }?.let { "Nest $it" }
+                                                                        ).joinToString(" · "),
+                                                                        style = MaterialTheme.typography.labelSmall,
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                    )
+                                                                }
+                                                                OutlinedButton(
+                                                                    onClick = { onOpenPairDetail(pair.id) },
+                                                                    shape = RoundedCornerShape(10.dp),
+                                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("qr_open_pair_btn_${pair.id}")
+                                                                ) {
+                                                                    Text("Pair", fontWeight = FontWeight.Bold)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (occupancy.singleBirds.isNotEmpty()) {
+                                                    Text(
+                                                        "Single Bird${if (occupancy.singleBirds.size > 1) "s" else ""} (${occupancy.singleBirds.size})",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    occupancy.singleBirds.forEach { occ ->
+                                                        Surface(
+                                                            shape = RoundedCornerShape(14.dp),
+                                                            color = ext.secondarySurface,
+                                                            border = BorderStroke(0.75.dp, ext.divider),
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .clickable { onOpenBirdDetail(occ.id) }
+                                                                .testTag("qr_cage_bird_${occ.id}")
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(10.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                            ) {
+                                                                PhotoThumbnail(
+                                                                    path = occ.photoPaths.firstOrNull().orEmpty(),
+                                                                    contentDescription = occ.displayTitle(),
+                                                                    size = 40.dp,
+                                                                    circle = true,
+                                                                    speciesName = occ.speciesName,
+                                                                    borderColor = if (occ.gender == "Female") PinkFemaleRose else SkyMaleBlue
+                                                                )
+                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                    Text(occ.displayTitle(), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                                    Text(
+                                                                        listOfNotNull(
+                                                                            occ.speciesName.takeIf { it.isNotBlank() },
+                                                                            occ.gender.takeIf { it.isNotBlank() },
+                                                                            occ.ringNumber.takeIf { it.isNotBlank() }?.let { "#$it" }
+                                                                        ).joinToString(" · "),
+                                                                        style = MaterialTheme.typography.bodySmall,
+                                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                                    )
+                                                                }
+                                                                OutlinedButton(
+                                                                    onClick = { onOpenBirdDetail(occ.id) },
+                                                                    shape = RoundedCornerShape(10.dp),
+                                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                                                ) {
+                                                                    Text("Bird", fontWeight = FontWeight.Bold)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -463,7 +583,8 @@ fun QrScannerScreen(
                                                             context = context,
                                                             aviary = data.activeAviary ?: Aviary(name = "AVIBREED"),
                                                             cage = cage,
-                                                            occupants = occupants
+                                                            occupants = occupants,
+                                                            assignedPairs = occupancy.assignedPairs
                                                         )
                                                     },
                                                     shape = RoundedCornerShape(12.dp),

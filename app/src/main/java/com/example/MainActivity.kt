@@ -1072,6 +1072,7 @@ private fun AvibreedWorkspaceShell(
                                     data = data,
                                     onBack = { navigateBack() },
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
+                                    onOpenPairDetail = { id -> navigateTo(AppDestination.PairDetail(id)) },
                                     onOpenSmartMate = { id -> navigateTo(AppDestination.SmartMateFinder(id)) },
                                     onOpenCage = { cageId -> navigateTo(AppDestination.Cages(cageId)) },
                                     onSaveCage = vm::saveCage

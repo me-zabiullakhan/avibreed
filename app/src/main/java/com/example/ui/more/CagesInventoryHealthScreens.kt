@@ -146,10 +146,9 @@ fun CagesScreen(
                         }
                     } else {
                         items(data.cages, key = { it.id }) { cage ->
-                            val occupants = data.birds.filter {
-                                !it.archived && it.availabilityStatus !in listOf("Sold", "Deceased") && it.cageId == cage.id
-                            }
-                            val overcrowded = occupants.size > cage.capacity
+                            val occupancy = BreedingAnalytics.resolveCageOccupancy(cage, data.birds, data.pairs)
+                            val occupants = occupancy.totalBirds
+                            val overcrowded = occupancy.totalCount > cage.capacity
                             val isHighlighted = !highlightedCageId.isNullOrBlank() && cage.id == highlightedCageId
                             Card(
                                 shape = RoundedCornerShape(20.dp),
@@ -173,8 +172,28 @@ fun CagesScreen(
                                             Text("${cage.cageType} • ${cage.dimensionsCm.ifBlank { "Standard" }} • Nest Boxes: ${cage.nestBoxCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         StatusPill(
-                                            "${occupants.size}/${cage.capacity}",
+                                            "${occupancy.totalCount}/${cage.capacity}",
                                             if (overcrowded) PillTone.ALERT else PillTone.SUCCESS
+                                        )
+                                    }
+                                    if (occupancy.assignedPairs.isNotEmpty()) {
+                                        val pairText = occupancy.assignedPairs.joinToString(" · ") { p ->
+                                            "${p.pairCode} (${p.maleLabel.ifBlank { "Male" }} × ${p.femaleLabel.ifBlank { "Female" }})"
+                                        }
+                                        Text(
+                                            "Pair: $pairText",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    if (occupancy.singleBirds.isNotEmpty()) {
+                                        val singleText = occupancy.singleBirds.take(3).joinToString(", ") { it.displayTitle() } +
+                                            if (occupancy.singleBirds.size > 3) " +${occupancy.singleBirds.size - 3} more" else ""
+                                        Text(
+                                            "Single birds: $singleText",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     if (cage.quarantineZone) StatusPill("Quarantine Zone", PillTone.ALERT)
@@ -210,7 +229,8 @@ fun CagesScreen(
                                                     context = context,
                                                     aviary = data.activeAviary ?: Aviary(name = "AVIBREED"),
                                                     cage = cage,
-                                                    occupants = occupants
+                                                    occupants = occupants,
+                                                    assignedPairs = occupancy.assignedPairs
                                                 )
                                             },
                                             modifier = Modifier

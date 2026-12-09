@@ -143,6 +143,7 @@ object ReportExporter {
         aviary: Aviary,
         cage: com.example.data.model.Cage,
         occupants: List<Bird>,
+        assignedPairs: List<BreedingPair> = emptyList(),
     ) {
         val doc = PdfDocument()
         val pageInfo = PdfDocument.PageInfo.Builder(595, 380, 1).create()
@@ -199,13 +200,22 @@ object ReportExporter {
 
         var y = 108f
         val x = 24f
-        val occupantSummary = if (occupants.isEmpty()) {
+        val pairMemberIds = assignedPairs.flatMap { listOf(it.maleBirdId, it.femaleBirdId) }.toSet()
+        val singleOccupants = occupants.filter { it.id !in pairMemberIds }
+        val occupantParts = buildList {
+            assignedPairs.forEach { p ->
+                add("Pair ${p.pairCode}: ${p.maleLabel} x ${p.femaleLabel}")
+            }
+            singleOccupants.take(3).forEach { b ->
+                val ring = b.ringNumber.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+                add("${b.displayTitle()}$ring")
+            }
+            if (singleOccupants.size > 3) add("+${singleOccupants.size - 3} more")
+        }
+        val occupantSummary = if (occupantParts.isEmpty()) {
             "Empty enclosure"
         } else {
-            occupants.take(4).joinToString(", ") { b ->
-                val ring = b.ringNumber.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-                "${b.displayTitle()}$ring"
-            } + if (occupants.size > 4) " +${occupants.size - 4} more" else ""
+            occupantParts.joinToString("; ")
         }
         val rows = listOf(
             "CAGE NUMBER" to "${cage.cageNumber} • ${cage.sectionName}",

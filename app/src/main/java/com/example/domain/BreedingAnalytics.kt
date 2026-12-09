@@ -77,6 +77,15 @@ data class AutoMilestone(
     val subtitle: String,
 )
 
+data class CageOccupancy(
+    val assignedPairs: List<BreedingPair>,
+    val singleBirds: List<Bird>,
+    val totalBirds: List<Bird>,
+) {
+    val isEmpty: Boolean get() = assignedPairs.isEmpty() && singleBirds.isEmpty()
+    val totalCount: Int get() = totalBirds.size
+}
+
 data class DashboardMetrics(
     val totalBirds: Int,
     val totalPairs: Int,
@@ -379,6 +388,44 @@ object BreedingAnalytics {
         )
     }
 
+    fun resolveCageOccupancy(
+        cage: Cage,
+        birds: List<Bird>,
+        pairs: List<BreedingPair>,
+    ): CageOccupancy {
+        val activeBirds = birds.filter {
+            !it.archived && it.availabilityStatus !in listOf("Sold", "Deceased")
+        }
+        val activeById = activeBirds.associateBy { it.id }
+
+        val assignedPairs = pairs.filter { pair ->
+            pair.status !in listOf("Separated", "Retired") && (
+                (pair.cageId.isNotBlank() && pair.cageId == cage.id) ||
+                    (pair.cageId.isBlank() && cage.cageNumber.isNotBlank() &&
+                        pair.cageLabel.equals(cage.cageNumber, ignoreCase = true))
+                )
+        }
+
+        val pairMemberBirds = assignedPairs.flatMap { pair ->
+            listOfNotNull(activeById[pair.maleBirdId], activeById[pair.femaleBirdId])
+        }.distinctBy { it.id }
+        val pairMemberIds = pairMemberBirds.map { it.id }.toSet()
+
+        val directCageBirds = activeBirds.filter { bird ->
+            (bird.cageId.isNotBlank() && bird.cageId == cage.id) ||
+                (bird.cageId.isBlank() && cage.cageNumber.isNotBlank() &&
+                    bird.cageLabel.equals(cage.cageNumber, ignoreCase = true))
+        }
+        val singleBirds = directCageBirds.filter { it.id !in pairMemberIds }
+        val totalBirds = (pairMemberBirds + singleBirds).distinctBy { it.id }
+
+        return CageOccupancy(
+            assignedPairs = assignedPairs,
+            singleBirds = singleBirds,
+            totalBirds = totalBirds,
+        )
+    }
+
     fun computeDashboardMetrics(
         birds: List<Bird>,
         speciesList: List<Species>,
@@ -423,8 +470,8 @@ object BreedingAnalytics {
         val quarantinedCount = activeBirds.count { it.healthStatus.equals("Quarantined", ignoreCase = true) }
 
         val overcrowdedCages = cages.mapNotNull { cage ->
-            val occupants = activeBirds.count { it.cageId == cage.id }
-            if (occupants > cage.capacity) cage to occupants else null
+            val occupancy = resolveCageOccupancy(cage, activeBirds, pairs)
+            if (occupancy.totalCount > cage.capacity) cage to occupancy.totalCount else null
         }
 
         val attentionBirdIds = mutableSetOf<String>()
