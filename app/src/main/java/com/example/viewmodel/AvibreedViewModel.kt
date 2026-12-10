@@ -35,7 +35,6 @@ import com.example.data.repository.FirestoreProvider
 import com.example.data.repository.OperationsRepository
 import com.example.data.repository.toUserFriendlyMessage
 import com.example.domain.BreedingAnalytics
-import com.example.util.AiChecklistService
 import com.example.util.AiVisionAnalyzerService
 import com.example.util.AiVisionUiState
 import com.example.util.AlarmScheduler
@@ -45,6 +44,7 @@ import com.example.util.EssentialAlertManager
 import com.example.util.NotificationHelper
 import com.example.util.WeatherService
 import com.example.util.WeatherUiState
+import java.util.Calendar
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -80,9 +80,6 @@ class AvibreedViewModel(
     private val _weatherState = MutableStateFlow<WeatherUiState>(WeatherUiState.Idle)
     val weatherState: StateFlow<WeatherUiState> = _weatherState.asStateFlow()
 
-    private val _aiChecklistLoading = MutableStateFlow(false)
-    val aiChecklistLoading: StateFlow<Boolean> = _aiChecklistLoading.asStateFlow()
-
     private val _birdPhotoAnalysisState = MutableStateFlow<AiVisionUiState<BirdPhotoAnalysisResult>>(AiVisionUiState.Idle)
     val birdPhotoAnalysisState: StateFlow<AiVisionUiState<BirdPhotoAnalysisResult>> = _birdPhotoAnalysisState.asStateFlow()
 
@@ -92,6 +89,9 @@ class AvibreedViewModel(
     private val backfilledAviaryIds = mutableSetOf<String>()
     private val reconciledTransferIds = mutableSetOf<String>()
     private val syncedTeamKeys = mutableSetOf<String>()
+    private val autoDisabledOnceAlarmIds = mutableSetOf<String>()
+    private var lastSmartDailyKey: String = ""
+    private var smartDailySyncRunning = false
 
     init {
         viewModelScope.launch {
@@ -229,7 +229,21 @@ class AvibreedViewModel(
 
                 val communityStreams = combine(
                     communityRepo.observeAnimals(id, userId),
-                    communityRepo.observeAlarms(id, userId).onEach { AlarmScheduler.syncAlarms(appContext, it) },
+                    communityRepo.observeAlarms(id, userId).onEach { rawAlarms ->
+                        val filtered = AlarmScheduler.filterOutDeleted(appContext, rawAlarms)
+                        AlarmScheduler.syncAlarms(appContext, filtered)
+                        filtered.forEach { alarm ->
+                            if (alarm.enabled &&
+                                alarm.scheduleMode() == "Once" &&
+                                AlarmScheduler.wasOnceAlarmFired(appContext, alarm.id) &&
+                                autoDisabledOnceAlarmIds.add(alarm.id)
+                            ) {
+                                viewModelScope.launch {
+                                    communityRepo.toggleAlarm(id, alarm.id, false)
+                                }
+                            }
+                        }
+                    },
                     communityRepo.observeMyShowcase(id),
                     communityRepo.observePublicShowcases(),
                     communityRepo.observeSharedWithMeShowcases(userId),
@@ -287,7 +301,14 @@ class AvibreedViewModel(
                     @Suppress("UNCHECKED_CAST")
                     val animals = comm[0] as List<PetAnimal>
                     @Suppress("UNCHECKED_CAST")
-                    val alarms = comm[1] as List<AviaryAlarm>
+                    val rawAlarms = comm[1] as List<AviaryAlarm>
+                    val alarms = AlarmScheduler.filterOutDeleted(appContext, rawAlarms).map { alarm ->
+                        if (alarm.enabled && alarm.scheduleMode() == "Once" && AlarmScheduler.wasOnceAlarmFired(appContext, alarm.id)) {
+                            alarm.copy(enabled = false)
+                        } else {
+                            alarm
+                        }
+                    }
                     val myShowcase = comm[2] as AviaryShowcase?
                     @Suppress("UNCHECKED_CAST")
                     val publicShowcases = comm[3] as List<AviaryShowcase>
@@ -374,6 +395,13 @@ class AvibreedViewModel(
                         data = workspaceData,
                         weatherInfo = (_weatherState.value as? WeatherUiState.Ready)?.info
                     )
+                    val todayKey = "${active.id}_${BreedingAnalytics.todayIso()}"
+                    if (lastSmartDailyKey != todayKey && !smartDailySyncRunning) {
+                        lastSmartDailyKey = todayKey
+                        viewModelScope.launch {
+                            syncSmartDailyNotificationsInternal(workspaceData, force = false)
+                        }
+                    }
                     UiState.Success(workspaceData)
                 }
             }
@@ -838,46 +866,80 @@ class AvibreedViewModel(
     }
 
     fun markNotificationRead(id: String) {
-        runAction(null) { aviary, _ -> opsRepo.markNotificationRead(aviary.id, id) }
+        val data = currentData() ?: return
+        val aviary = data.activeAviary ?: return
+        val notif = data.notifications.firstOrNull { it.id == id }
+        viewModelScope.launch {
+            if (notif != null) {
+                rememberDismissedNotificationTitle(aviary.id, notif.title)
+            }
+            communityRepo.deleteNotification(aviary.id, id)
+                .onSuccess {
+                    val remaining = data.notifications.filterNot { it.id == id }
+                    syncSmartDailyNotificationsInternal(data.copy(notifications = remaining), force = false)
+                }
+                .onFailure { emitMessage(it.toUserFriendlyMessage()) }
+        }
     }
 
     fun markAllNotificationsRead() {
         val data = currentData() ?: return
         val aviary = data.activeAviary ?: return
-        val unreadIds = data.notifications.filter { !it.read }.map { it.id }
-        if (unreadIds.isEmpty()) return
+        val allIds = data.notifications.map { it.id }.filter { it.isNotBlank() }
+        if (allIds.isEmpty()) return
         viewModelScope.launch {
-            communityRepo.markAllNotificationsRead(aviary.id, unreadIds)
-                .onSuccess { emitMessage("All notifications marked read") }
+            data.notifications.forEach { rememberDismissedNotificationTitle(aviary.id, it.title) }
+            communityRepo.deleteNotifications(aviary.id, allIds)
+                .onSuccess {
+                    syncSmartDailyNotificationsInternal(data.copy(notifications = emptyList()), force = true)
+                    emitMessage("Notifications cleared · Showing latest updates")
+                }
                 .onFailure { emitMessage(it.toUserFriendlyMessage()) }
         }
     }
 
     fun deleteNotification(id: String) {
-        runAction("Notification deleted") { aviary, _ ->
+        val data = currentData() ?: return
+        val aviary = data.activeAviary ?: return
+        val notif = data.notifications.firstOrNull { it.id == id }
+        viewModelScope.launch {
+            if (notif != null) {
+                rememberDismissedNotificationTitle(aviary.id, notif.title)
+            }
             communityRepo.deleteNotification(aviary.id, id)
+                .onSuccess {
+                    val remaining = data.notifications.filterNot { it.id == id }
+                    syncSmartDailyNotificationsInternal(data.copy(notifications = remaining), force = false)
+                }
+                .onFailure { emitMessage(it.toUserFriendlyMessage()) }
         }
     }
 
     fun convertNotificationToTask(notif: NotificationItem) {
-        runAction("Added to today's tasks") { aviary, _ ->
+        val data = currentData() ?: return
+        val aviary = data.activeAviary ?: return
+        viewModelScope.launch {
             val task = AviaryTask(
                 title = notif.title.take(140),
                 category = when (notif.category) {
                     "Health" -> "Health"
                     "Inventory" -> "Feed Stock"
-                    "Breeding", "AI Checklist" -> "Breeding"
+                    "Breeding", "Smart Daily" -> "Breeding"
                     else -> "Cleaning"
                 },
                 dueDate = BreedingAnalytics.todayIso(),
-                priority = if (notif.title.contains("Urgent", ignoreCase = true)) "Urgent" else "High",
+                priority = if (notif.title.contains("Urgent", ignoreCase = true) || notif.title.contains("Watch", ignoreCase = true)) "Urgent" else "High",
                 notes = notif.message
             )
-            opsRepo.saveTask(aviary, task).also {
-                if (it.isSuccess && !notif.read) {
-                    opsRepo.markNotificationRead(aviary.id, notif.id)
+            opsRepo.saveTask(aviary, task)
+                .onSuccess {
+                    emitMessage("Added to today's tasks")
+                    rememberDismissedNotificationTitle(aviary.id, notif.title)
+                    communityRepo.deleteNotification(aviary.id, notif.id)
+                    val remaining = data.notifications.filterNot { it.id == notif.id }
+                    syncSmartDailyNotificationsInternal(data.copy(notifications = remaining), force = false)
                 }
-            }
+                .onFailure { emitMessage(it.toUserFriendlyMessage()) }
         }
     }
 
@@ -902,42 +964,82 @@ class AvibreedViewModel(
         }
     }
 
-    // -------------------- AUTOMATED AI CHECKLIST --------------------
+    // -------------------- SMART DAILY NOTIFICATIONS --------------------
 
-    fun generateAiChecklist() {
+    fun refreshSmartDailyNotifications() {
         val data = currentData() ?: return
-        val aviary = data.activeAviary ?: run {
-            emitMessage("No active aviary selected.")
-            return
-        }
-        if (_aiChecklistLoading.value) return
         viewModelScope.launch {
-            _aiChecklistLoading.value = true
-            try {
-                val currentWeather = (weatherState.value as? WeatherUiState.Ready)?.info
-                val aiRes = AiChecklistService.generateDailyChecklist(data, currentWeather)
-                aiRes.onSuccess { items ->
-                    communityRepo.saveAiChecklistNotifications(aviary, items)
-                        .onSuccess { count ->
-                            emitMessage("Generated $count AI checklist notifications")
-                            val notifyEnabled = data.userProfile?.notificationsEnabled ?: true
-                            val topItem = items.firstOrNull { it.priority == "Urgent" || it.priority == "High" } ?: items.firstOrNull()
-                            if (notifyEnabled && topItem != null) {
-                                NotificationHelper.showAiChecklistNotification(
-                                    context = appContext,
-                                    notificationId = topItem.title.hashCode(),
-                                    title = topItem.title,
-                                    message = topItem.message
-                                )
-                            }
-                        }
-                        .onFailure { emitMessage(it.toUserFriendlyMessage()) }
-                }.onFailure { err ->
-                    emitMessage(err.localizedMessage ?: "Failed to generate AI checklist.")
-                }
-            } finally {
-                _aiChecklistLoading.value = false
+            syncSmartDailyNotificationsInternal(data, force = true)
+            emitMessage("Smart daily notifications updated")
+        }
+    }
+
+    private fun dismissedTitlesPrefKey(aviaryId: String): String =
+        "smart_dismissed_${aviaryId}_${BreedingAnalytics.todayIso()}"
+
+    private fun getDismissedTitlesToday(aviaryId: String): Set<String> =
+        appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+            .getStringSet(dismissedTitlesPrefKey(aviaryId), emptySet())
+            ?.toSet()
+            .orEmpty()
+
+    private fun rememberDismissedNotificationTitle(aviaryId: String, title: String) {
+        val clean = title.trim()
+        if (clean.isBlank()) return
+        val prefs = appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+        val key = dismissedTitlesPrefKey(aviaryId)
+        val next = getDismissedTitlesToday(aviaryId).toMutableSet().apply { add(clean) }
+        prefs.edit().putStringSet(key, next).apply()
+    }
+
+    private suspend fun syncSmartDailyNotificationsInternal(
+        data: AviaryWorkspaceData,
+        force: Boolean,
+    ) {
+        val aviary = data.activeAviary ?: return
+        if (smartDailySyncRunning) return
+        smartDailySyncRunning = true
+        try {
+            val todayStartMs = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+
+            val staleOrRead = data.notifications.filter { n ->
+                val isLegacyAi = n.category.equals("AI Checklist", ignoreCase = true)
+                val isOlderThanToday = n.createdAt != null && n.createdAt.toDate().time < todayStartMs
+                n.id.isNotBlank() && (n.read || isLegacyAi || (isOlderThanToday && n.category != "Account"))
             }
+            if (staleOrRead.isNotEmpty()) {
+                communityRepo.deleteNotifications(aviary.id, staleOrRead.map { it.id })
+            }
+
+            val remaining = data.notifications.filterNot { n -> staleOrRead.any { it.id == n.id } }
+            val existingTitles = remaining.map { it.title.trim().lowercase() }.toSet()
+            val prefs = appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+            if (force) {
+                prefs.edit().remove(dismissedTitlesPrefKey(aviary.id)).apply()
+            }
+            val dismissedTitles = if (force) emptySet() else getDismissedTitlesToday(aviary.id).map { it.trim().lowercase() }.toSet()
+
+            val weather = (_weatherState.value as? WeatherUiState.Ready)?.info
+            val candidates = EssentialAlertManager.buildSmartDailyAlerts(data, weather)
+            val toInsert = candidates.filter { c ->
+                val t = c.title.trim().lowercase()
+                t !in existingTitles && t !in dismissedTitles
+            }.take(3)
+
+            if (toInsert.isNotEmpty() && (remaining.size < 3 || force)) {
+                communityRepo.saveSmartDailyNotifications(aviary, toInsert)
+            }
+
+            if ((data.userProfile?.notificationsEnabled ?: true) && !force) {
+                EssentialAlertManager.evaluateAndNotify(appContext, forceCheck = false)
+            }
+        } finally {
+            smartDailySyncRunning = false
         }
     }
 
@@ -1036,13 +1138,12 @@ class AvibreedViewModel(
             }
             val countBefore = EssentialAlertManager.getDailyEssentialCountToday(appContext)
             if (countBefore >= EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS) {
-                emitMessage("Daily limit of ${EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS} smart alerts already sent today.")
+                emitMessage("Smart aviary alerts are up to date for today.")
                 return@launch
             }
             val sent = EssentialAlertManager.evaluateAndNotify(appContext, forceCheck = true)
             if (sent) {
-                val updatedCount = EssentialAlertManager.getDailyEssentialCountToday(appContext)
-                emitMessage("Sent smart aviary alert ($updatedCount/${EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS} today)")
+                emitMessage("Smart aviary alert sent to your device.")
             } else {
                 emitMessage("No urgent temperature, egg, ringing, or weaning alerts right now.")
             }
@@ -1053,8 +1154,13 @@ class AvibreedViewModel(
         val data = currentData() ?: return
         val aviary = data.activeAviary ?: return
         viewModelScope.launch {
+            if (alarm.id.isNotBlank()) {
+                AlarmScheduler.unblockAlarm(appContext, alarm.id)
+                autoDisabledOnceAlarmIds.remove(alarm.id)
+            }
             communityRepo.saveAlarm(aviary, alarm)
                 .onSuccess { saved ->
+                    AlarmScheduler.unblockAlarm(appContext, saved.id)
                     if (saved.enabled) AlarmScheduler.scheduleAlarm(appContext, saved)
                     else AlarmScheduler.cancelAlarm(appContext, saved.id)
                     emitMessage("Saved reminder · ${saved.scheduleSummary()}")
@@ -1066,6 +1172,10 @@ class AvibreedViewModel(
     fun toggleAlarm(alarm: AviaryAlarm, enabled: Boolean) {
         val aviary = activeAviary() ?: return
         viewModelScope.launch {
+            if (enabled) {
+                AlarmScheduler.unblockAlarm(appContext, alarm.id)
+                autoDisabledOnceAlarmIds.remove(alarm.id)
+            }
             communityRepo.toggleAlarm(aviary.id, alarm.id, enabled)
                 .onSuccess {
                     if (enabled) AlarmScheduler.scheduleAlarm(appContext, alarm.copy(enabled = true))
@@ -1077,10 +1187,11 @@ class AvibreedViewModel(
 
     fun deleteAlarm(alarmId: String) {
         val aviary = activeAviary() ?: return
+        AlarmScheduler.markAlarmDeleted(appContext, alarmId)
         viewModelScope.launch {
             communityRepo.deleteAlarm(aviary.id, alarmId)
                 .onSuccess {
-                    AlarmScheduler.cancelAlarm(appContext, alarmId)
+                    AlarmScheduler.markAlarmDeleted(appContext, alarmId)
                     emitMessage("Alarm removed")
                 }
                 .onFailure { emitMessage(it.toUserFriendlyMessage()) }

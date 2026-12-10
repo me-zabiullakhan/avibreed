@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.BrightnessMedium
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.HelpOutline
@@ -141,6 +142,8 @@ fun ProfileAndSettingsScreen(
     onDeleteAccount: (() -> Unit) -> Unit,
     onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
+    onOpenTermsOfService: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
     onSignOut: () -> Unit,
 ) {
     val s = LocalAppStrings.current
@@ -708,6 +711,24 @@ fun ProfileAndSettingsScreen(
                                     title = s.restoreBackup,
                                     onClick = { openFileLauncher.launch(arrayOf("application/json", "*/*")) },
                                     testTag = "restore_backup_btn"
+                                )
+                                ProfileDivider()
+                                ProfileActionRow(
+                                    icon = Icons.Rounded.Description,
+                                    badgeBg = ext.secondarySurface,
+                                    badgeTint = MaterialTheme.colorScheme.primary,
+                                    title = "Terms of Service",
+                                    onClick = onOpenTermsOfService,
+                                    testTag = "open_terms_of_service_btn"
+                                )
+                                ProfileDivider()
+                                ProfileActionRow(
+                                    icon = Icons.Rounded.Security,
+                                    badgeBg = ext.successContainer,
+                                    badgeTint = ext.success,
+                                    title = "Privacy Policy",
+                                    onClick = onOpenPrivacyPolicy,
+                                    testTag = "open_privacy_policy_btn"
                                 )
                                 ProfileDivider()
                                 ProfileActionRow(

@@ -16,6 +16,14 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
+data class SmartDailyCandidate(
+    val signature: String,
+    val title: String,
+    val message: String,
+    val category: String = "Smart Daily",
+    val priority: String = "Medium",
+)
+
 object EssentialAlertManager {
     private const val PREFS_NAME = "avibreed_essential_alerts"
     private const val KEY_ENABLED = "essential_alerts_enabled"
@@ -26,6 +34,162 @@ object EssentialAlertManager {
     private const val REQUEST_CODE = 77_350
     private const val INTERVAL_MILLIS = 3 * 3_600_000L + 30 * 60_000L // 3.5 hours (3–4h window)
     const val MAX_DAILY_ESSENTIAL_ALERTS = 5
+
+    fun buildSmartDailyAlerts(
+        data: AviaryWorkspaceData,
+        weatherInfo: WeatherAirInfo?,
+    ): List<SmartDailyCandidate> {
+        val today = BreedingAnalytics.todayIso()
+        val aviaryName = data.activeAviary?.name?.ifBlank { "Aviary" } ?: "Aviary"
+        val hatchedEggIds = data.chicks.mapNotNull { it.eggId.takeIf(String::isNotBlank) }.toSet()
+        val list = mutableListOf<SmartDailyCandidate>()
+
+        val hatchDue = data.eggs.filter { egg ->
+            val st = egg.status.trim().lowercase()
+            st in setOf("incubation", "incubating", "fertile", "newly laid") &&
+                egg.actualHatchDate.isBlank() &&
+                egg.chickId.isBlank() &&
+                egg.id !in hatchedEggIds &&
+                (BreedingAnalytics.daysBetween(today, egg.expectedHatchDate) ?: 99L) in -2L..2L
+        }
+        if (hatchDue.isNotEmpty()) {
+            val sample = hatchDue.take(3).joinToString(", ") { "Egg ${it.eggNumber}" }
+            list += SmartDailyCandidate(
+                signature = "hatch_$today",
+                title = "Hatch Watch · ${hatchDue.size} Egg(s) Due",
+                message = "$sample nearing hatch window. Verify nest moisture, lockdown humidity, and avoid disturbing sitting parents.",
+                category = "Smart Daily",
+                priority = "High"
+            )
+        }
+
+        val candlingDue = data.eggs.filter { egg ->
+            val st = egg.status.trim().lowercase()
+            val pendingCandle = egg.candlingResult.isBlank() ||
+                egg.candlingResult.equals("Pending", ignoreCase = true) ||
+                egg.candlingResult.equals("Not Checked", ignoreCase = true)
+            st in setOf("incubation", "incubating", "newly laid", "uncertain") &&
+                pendingCandle &&
+                egg.candlingDate.isBlank() &&
+                egg.actualHatchDate.isBlank() &&
+                egg.chickId.isBlank() &&
+                egg.id !in hatchedEggIds &&
+                (BreedingAnalytics.daysBetween(egg.layingDate, today) ?: 0L) >= 6L
+        }
+        if (candlingDue.isNotEmpty()) {
+            val sample = candlingDue.take(3).joinToString(", ") { "Egg ${it.eggNumber}" }
+            list += SmartDailyCandidate(
+                signature = "candle_$today",
+                title = "Candling Due · ${candlingDue.size} Egg(s)",
+                message = "Check fertility for $sample to confirm vein development and clear out infertile eggs.",
+                category = "Smart Daily",
+                priority = "Medium"
+            )
+        }
+
+        val ringDue = data.chicks.filter { chick ->
+            val ageDays = BreedingAnalytics.daysBetween(chick.hatchDate, today) ?: -1L
+            chick.ringNumber.isBlank() &&
+                chick.status !in listOf("Deceased", "Sold", "Promoted to Bird") &&
+                ageDays in 6L..15L
+        }
+        if (ringDue.isNotEmpty()) {
+            val sample = ringDue.take(3).joinToString(", ") { it.chickCode }
+            list += SmartDailyCandidate(
+                signature = "ring_$today",
+                title = "Leg Ringing Window · ${ringDue.size} Chick(s)",
+                message = "$sample aged 6–15 days are ready for closed leg ringing before legs grow too large.",
+                category = "Smart Daily",
+                priority = "High"
+            )
+        }
+
+        val weanDue = data.chicks.filter { chick ->
+            val ageDays = BreedingAnalytics.daysBetween(chick.hatchDate, today) ?: -1L
+            chick.status in listOf("Chick", "Hand-feeding", "Hand Feeding", "Hatchling") &&
+                ageDays in 27L..45L
+        }
+        if (weanDue.isNotEmpty()) {
+            val sample = weanDue.take(3).joinToString(", ") { it.chickCode }
+            list += SmartDailyCandidate(
+                signature = "wean_$today",
+                title = "Weaning Check · ${weanDue.size} Chick(s)",
+                message = "$sample are in weaning stage (27–45d). Offer soaked seed, millet sprays, and monitor weight.",
+                category = "Smart Daily",
+                priority = "Medium"
+            )
+        }
+
+        val careCount = data.metrics.birdsRequiringAttention + data.metrics.quarantinedCount
+        if (careCount > 0) {
+            list += SmartDailyCandidate(
+                signature = "health_$today",
+                title = "Health & Quarantine Follow-Up",
+                message = "$careCount bird(s) are flagged for treatment, observation, or quarantine. Review medication schedule and droppings.",
+                category = "Smart Daily",
+                priority = "High"
+            )
+        }
+
+        if (data.metrics.lowStockItems.isNotEmpty()) {
+            val names = data.metrics.lowStockItems.take(3).joinToString(", ") { it.productName }
+            list += SmartDailyCandidate(
+                signature = "stock_$today",
+                title = "Low Aviary Stock · ${data.metrics.lowStockItems.size} Item(s)",
+                message = "Restock $names soon to avoid seed, calcium, or hand-feeding formula shortages.",
+                category = "Smart Daily",
+                priority = "Medium"
+            )
+        }
+
+        if (weatherInfo != null) {
+            val tempC = weatherInfo.temperatureC
+            val hum = weatherInfo.humidityPct
+            when {
+                tempC >= 34.0 -> list += SmartDailyCandidate(
+                    signature = "weather_heat_$today",
+                    title = "Warm Weather Care · ${weatherInfo.locationName}",
+                    message = "Outdoor temperature is ${"%.1f".format(tempC)}°C. Refresh cool drinking water, add shade, and check aviary airflow.",
+                    category = "Smart Daily",
+                    priority = "High"
+                )
+                tempC <= 14.0 -> list += SmartDailyCandidate(
+                    signature = "weather_cold_$today",
+                    title = "Cool Weather Care · ${weatherInfo.locationName}",
+                    message = "Outdoor temperature is ${"%.1f".format(tempC)}°C. Shield breeding cages from cold drafts and check brooder warmth.",
+                    category = "Smart Daily",
+                    priority = "High"
+                )
+                hum < 35 -> list += SmartDailyCandidate(
+                    signature = "weather_dry_$today",
+                    title = "Dry Air Guidance · ${weatherInfo.humidityPct}% Humidity",
+                    message = "Air is dry (${weatherInfo.humidityPct}% RH). Provide bathing dishes or mist lightly for incubating nests.",
+                    category = "Smart Daily",
+                    priority = "Medium"
+                )
+            }
+        }
+
+        if (data.metrics.todaysTasksCount > 0) {
+            list += SmartDailyCandidate(
+                signature = "tasks_$today",
+                title = "Daily Aviary Tasks (${data.metrics.todaysTasksCount})",
+                message = "$aviaryName has ${data.metrics.todaysTasksCount} scheduled task(s) today across ${data.metrics.activeEggs} active egg(s) and ${data.metrics.activePairs} pair(s).",
+                category = "Smart Daily",
+                priority = "Low"
+            )
+        }
+
+        list += SmartDailyCandidate(
+            signature = "checkin_$today",
+            title = "$aviaryName · Daily Aviary Check-In",
+            message = "Active eggs: ${data.metrics.activeEggs} · Total birds: ${data.metrics.totalBirds} · Aviary health score: ${data.metrics.aviaryHealthScore}%.",
+            category = "Smart Daily",
+            priority = "Low"
+        )
+
+        return list.distinctBy { it.signature }
+    }
 
     private fun todayKey(): String {
         val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())

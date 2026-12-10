@@ -202,32 +202,76 @@ fun SmartMateFinderScreen(
                                         }
                                     )
 
-                                    if (focalBird != null && availableTraits.isNotEmpty()) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(
-                                                "Target Chick Color / Trait (Optional)",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    if (focalBird != null) {
+                                        val focalGenetics = remember(focalBird) {
+                                            AvianGeneticsEngine.extractGenetics(
+                                                focalBird,
+                                                isMale = focalBird.gender.equals("Male", ignoreCase = true)
                                             )
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .horizontalScroll(rememberScrollState()),
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        }
+                                        val hasFocalGenetics = focalGenetics.visualGenes.isNotEmpty() || focalGenetics.splitGenes.isNotEmpty()
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = ext.secondarySurface,
+                                            border = BorderStroke(0.75.dp, ext.divider),
+                                            modifier = Modifier.fillMaxWidth().testTag("focal_genetics_summary_box")
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
                                             ) {
-                                                FilterChip(
-                                                    selected = targetTrait.isBlank(),
-                                                    onClick = { targetTrait = "" },
-                                                    label = { Text("All Morphs", fontWeight = FontWeight.Bold) },
-                                                    modifier = Modifier.testTag("mate_filter_all")
+                                                Text(
+                                                    "Focal Uploaded Genetics",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary
                                                 )
-                                                availableTraits.forEach { trait ->
+                                                Text(
+                                                    text = if (hasFocalGenetics) {
+                                                        val vis = focalGenetics.visualGenes.joinToString(" + ").ifBlank { "Normal" }
+                                                        val spl = focalGenetics.splitGenes.joinToString(", ")
+                                                        if (spl.isNotBlank()) "Visual: $vis · Split: $spl" else "Visual: $vis"
+                                                    } else {
+                                                        "No genetics uploaded on ${focalBird.displayTitle()} yet. Edit bird profile to rank mates producing identical genetics."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+
+                                        if (availableTraits.isNotEmpty()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(
+                                                    "Filter by Specific Offspring Trait (Optional)",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .horizontalScroll(rememberScrollState()),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
                                                     FilterChip(
-                                                        selected = targetTrait == trait,
-                                                        onClick = { targetTrait = if (targetTrait == trait) "" else trait },
-                                                        label = { Text(trait, fontWeight = FontWeight.Bold) }
+                                                        selected = targetTrait.isBlank(),
+                                                        onClick = { targetTrait = "" },
+                                                        label = {
+                                                            Text(
+                                                                if (hasFocalGenetics) "Match Same Genetics" else "All Morphs",
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        },
+                                                        modifier = Modifier.testTag("mate_filter_all")
                                                     )
+                                                    availableTraits.forEach { trait ->
+                                                        FilterChip(
+                                                            selected = targetTrait == trait,
+                                                            onClick = { targetTrait = if (targetTrait == trait) "" else trait },
+                                                            label = { Text(trait, fontWeight = FontWeight.Bold) }
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -488,6 +532,52 @@ private fun MateMatchCard(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+                    }
+                }
+            }
+
+            if (match.candidateGeneticsSummary.isNotBlank() || match.geneticsMatchReason.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Uploaded Genetics: ${match.candidateGeneticsSummary.ifBlank { "Normal" }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (match.sameGeneticsMatchPct > 0.0) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "${match.sameGeneticsMatchPct.toInt()}% Same",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                        if (match.geneticsMatchReason.isNotBlank()) {
+                            Text(
+                                match.geneticsMatchReason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

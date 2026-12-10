@@ -124,7 +124,7 @@ fun RemindersScreen(
             topBar = {
                 AvibreedTopBar(
                     title = "Reminders & Alerts",
-                    subtitle = "${data.alarms.count { it.enabled }} active reminders · ${sentToday}/${EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS} smart alerts today",
+                    subtitle = "${data.alarms.count { it.enabled }} active reminders · Smart daily monitoring",
                     onBack = onBack
                 )
             },
@@ -264,7 +264,7 @@ fun RemindersScreen(
                                                 fontWeight = FontWeight.Bold
                                             )
                                             Text(
-                                                "Every 3–4 hrs · Max 5 essential alerts/day",
+                                                "Background daily aviary monitoring",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -297,8 +297,8 @@ fun RemindersScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     StatusPill(
-                                        text = "$sentToday / ${EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS} sent today",
-                                        tone = if (sentToday >= EssentialAlertManager.MAX_DAILY_ESSENTIAL_ALERTS) PillTone.WARNING else PillTone.SUCCESS
+                                        text = if (essentialEnabled) "Smart Alerts Active" else "Paused",
+                                        tone = if (essentialEnabled) PillTone.SUCCESS else PillTone.NEUTRAL
                                     )
                                     OutlinedButton(
                                         onClick = {
@@ -308,7 +308,6 @@ fun RemindersScreen(
                                                 notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                             }
                                             onRunEssentialCheckNow()
-                                            sentToday = EssentialAlertManager.getDailyEssentialCountToday(context)
                                         },
                                         enabled = essentialEnabled,
                                         modifier = Modifier.testTag("essential_alerts_check_now_btn")

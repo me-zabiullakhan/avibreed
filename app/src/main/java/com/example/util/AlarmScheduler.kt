@@ -15,6 +15,57 @@ object AlarmScheduler {
     private const val TAG = "AlarmScheduler"
     private const val PREFS_NAME = "avibreed_alarms_cache"
     private const val KEY_ALARMS_JSON = "cached_alarms_json"
+    private const val KEY_DELETED_IDS = "deleted_alarm_ids"
+    private const val KEY_FIRED_ONCE_IDS = "fired_once_alarm_ids"
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun getIdSet(context: Context, key: String): Set<String> =
+        prefs(context).getStringSet(key, emptySet())?.toSet().orEmpty()
+
+    private fun addIdToSet(context: Context, key: String, id: String) {
+        if (id.isBlank()) return
+        val next = getIdSet(context, key).toMutableSet().apply { add(id) }
+        prefs(context).edit().putStringSet(key, next).apply()
+    }
+
+    private fun removeIdFromSet(context: Context, key: String, id: String) {
+        if (id.isBlank()) return
+        val current = getIdSet(context, key)
+        if (id !in current) return
+        val next = current.toMutableSet().apply { remove(id) }
+        prefs(context).edit().putStringSet(key, next).apply()
+    }
+
+    fun isAlarmDeleted(context: Context, alarmId: String): Boolean =
+        alarmId.isNotBlank() && alarmId in getIdSet(context, KEY_DELETED_IDS)
+
+    fun wasOnceAlarmFired(context: Context, alarmId: String): Boolean =
+        alarmId.isNotBlank() && alarmId in getIdSet(context, KEY_FIRED_ONCE_IDS)
+
+    fun filterOutDeleted(context: Context, alarms: List<AviaryAlarm>): List<AviaryAlarm> {
+        val deleted = getIdSet(context, KEY_DELETED_IDS)
+        if (deleted.isEmpty()) return alarms
+        return alarms.filterNot { it.id in deleted }
+    }
+
+    fun markAlarmDeleted(context: Context, alarmId: String) {
+        addIdToSet(context, KEY_DELETED_IDS, alarmId)
+        removeIdFromSet(context, KEY_FIRED_ONCE_IDS, alarmId)
+        cancelAlarm(context, alarmId, removeFromCache = true)
+    }
+
+    fun markOnceAlarmFired(context: Context, alarmId: String) {
+        addIdToSet(context, KEY_FIRED_ONCE_IDS, alarmId)
+        disableOnceAlarmInCache(context, alarmId)
+        cancelAlarm(context, alarmId, removeFromCache = false)
+    }
+
+    fun unblockAlarm(context: Context, alarmId: String) {
+        removeIdFromSet(context, KEY_DELETED_IDS, alarmId)
+        removeIdFromSet(context, KEY_FIRED_ONCE_IDS, alarmId)
+    }
 
     fun canScheduleExactAlarms(context: Context): Boolean {
         val mgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -27,15 +78,24 @@ object AlarmScheduler {
 
     fun scheduleAlarm(context: Context, alarm: AviaryAlarm, persistToCache: Boolean = true) {
         val idKey = alarm.id.ifBlank { "${alarm.title}_${alarm.hour}_${alarm.minute}" }
+        if (isAlarmDeleted(context, idKey)) {
+            cancelAlarm(context, idKey, removeFromCache = true)
+            return
+        }
+        val mode = alarm.scheduleMode()
+        if (mode == "Once" && wasOnceAlarmFired(context, idKey)) {
+            disableOnceAlarmInCache(context, idKey)
+            cancelAlarm(context, idKey, removeFromCache = false)
+            return
+        }
         val normalized = alarm.copy(id = idKey)
         if (persistToCache) {
             upsertCachedAlarm(context, normalized)
         }
         if (!normalized.enabled) {
-            cancelAlarm(context, idKey, removeFromCache = persistToCache)
+            cancelAlarm(context, idKey, removeFromCache = false)
             return
         }
-        val mode = normalized.scheduleMode()
         val intervalHours = normalized.intervalHours()
         val triggerAtMillis = computeNextTriggerMillis(
             hour = normalized.hour.toInt().coerceIn(0, 23),
@@ -92,17 +152,41 @@ object AlarmScheduler {
     }
 
     fun syncAlarms(context: Context, alarms: List<AviaryAlarm>) {
-        saveCachedAlarms(context, alarms)
-        alarms.forEach { alarm ->
+        val previous = loadCachedAlarms(context)
+        val deletedIds = getIdSet(context, KEY_DELETED_IDS)
+        val activeList = alarms
+            .filterNot { it.id in deletedIds }
+            .map { alarm ->
+                if (alarm.scheduleMode() == "Once" && wasOnceAlarmFired(context, alarm.id)) {
+                    alarm.copy(enabled = false)
+                } else {
+                    alarm
+                }
+            }
+        val incomingIds = activeList.map { it.id }.toSet()
+        previous.forEach { old ->
+            if (old.id.isNotBlank() && (old.id !in incomingIds || old.id in deletedIds)) {
+                cancelAlarm(context, old.id, removeFromCache = false)
+            }
+        }
+        saveCachedAlarms(context, activeList)
+        activeList.forEach { alarm ->
             if (alarm.enabled) scheduleAlarm(context, alarm, persistToCache = false)
             else cancelAlarm(context, alarm.id, removeFromCache = false)
         }
     }
 
     fun rescheduleAllFromCache(context: Context) {
-        loadCachedAlarms(context).filter { it.enabled }.forEach { alarm ->
-            scheduleAlarm(context, alarm, persistToCache = false)
-        }
+        val deletedIds = getIdSet(context, KEY_DELETED_IDS)
+        loadCachedAlarms(context)
+            .filter {
+                it.enabled &&
+                    it.id !in deletedIds &&
+                    !(it.scheduleMode() == "Once" && wasOnceAlarmFired(context, it.id))
+            }
+            .forEach { alarm ->
+                scheduleAlarm(context, alarm, persistToCache = false)
+            }
     }
 
     fun disableOnceAlarmInCache(context: Context, alarmId: String) {
@@ -131,14 +215,14 @@ object AlarmScheduler {
                 }
             )
         }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs(context)
             .edit()
             .putString(KEY_ALARMS_JSON, arr.toString())
             .apply()
     }
 
     private fun loadCachedAlarms(context: Context): List<AviaryAlarm> {
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs(context)
             .getString(KEY_ALARMS_JSON, null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)

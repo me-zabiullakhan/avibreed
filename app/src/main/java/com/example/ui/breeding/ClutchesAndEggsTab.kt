@@ -112,24 +112,24 @@ fun ClutchesAndEggsTab(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                            Text("${m.totalEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-                            Text("Total", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            Text("${m.activeEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFDE68A))
+                            Text("Active", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                            Text("${m.incubatingEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFDE68A))
-                            Text("Incubating", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            Text("${m.totalEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            Text("Total", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                             Text("${m.fertileEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF93C5FD))
-                            Text("Fertile", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            Text("Fertile", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                             Text("${m.hatchedEggs}", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF6EE7B7))
-                            Text("Hatched", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            Text("Hatched", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
                         }
                     }
                     Text(
-                        "Fertility: ${"%.0f".format(m.fertilityRatePct)}% • Hatchability: ${"%.0f".format(m.hatchabilityRatePct)}% • Infertile: ${m.infertileEggs} • Failed: ${m.failedEggs}",
+                        "Fertility: ${"%.0f".format(m.fertilityRatePct)}% • Hatchability: ${"%.0f".format(m.hatchabilityRatePct)}% • Dead in shell: ${m.deadInShellEggs} • Infertile: ${m.infertileEggs}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White.copy(alpha = 0.92f)
@@ -195,61 +195,18 @@ fun ClutchesAndEggsTab(
                         }
 
                         clutchEggs.forEach { egg ->
-                            val today = BreedingAnalytics.todayIso()
-                            val daysSince = BreedingAnalytics.daysBetween(egg.layingDate, today)
-                            val daysRem = BreedingAnalytics.daysBetween(today, egg.expectedHatchDate)
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(containerColor = ext.secondarySurface),
-                                border = BorderStroke(0.75.dp, ext.divider),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        PhotoThumbnail(egg.candlingPhotoPath.ifBlank { egg.photoPath }, "Egg ${egg.eggNumber}", size = 44.dp)
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("Egg #${egg.eggNumber} (${egg.condition})", style = MaterialTheme.typography.titleSmall)
-                                            Text(
-                                                "Laid ${egg.layingDate} (${daysSince ?: 0}d ago) • Hatch ${egg.expectedHatchDate} (${daysRem ?: "?"}d left)",
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            Text(
-                                                "Weight: ${BreedingAnalytics.formatWeight(egg.weightGrams, data.useMetricUnits)} • Candling: ${egg.candlingResult} • Turns: ${egg.turningLogs.size}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        StatusPill(egg.status, toneForStatus(egg.status))
-                                    }
-                                    if (data.canManageBreeding) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    val newLog = mapOf("timestamp" to "${BreedingAnalytics.todayIso()} turned")
-                                                    onSaveEgg(egg.copy(turningLogs = (egg.turningLogs + newLog).takeLast(200)))
-                                                },
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Icon(Icons.Rounded.RotateRight, contentDescription = null)
-                                                Spacer(Modifier.width(2.dp))
-                                                Text("Turn")
-                                            }
-                                            OutlinedButton(onClick = { candlingEgg = egg }, modifier = Modifier.weight(1f)) {
-                                                Text("Candle")
-                                            }
-                                            if (egg.status != "Hatched" && egg.chickId.isBlank()) {
-                                                Button(onClick = { hatchingEgg = egg }, modifier = Modifier.weight(1f)) {
-                                                    Text("Hatch")
-                                                }
-                                            } else {
-                                                OutlinedButton(onClick = { editingEgg = egg }, modifier = Modifier.weight(1f)) {
-                                                    Text("Edit")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            AvibreedEggCard3D(
+                                egg = egg,
+                                useMetric = data.useMetricUnits,
+                                canManage = data.canManageBreeding,
+                                onTurn = {
+                                    val newLog = mapOf("timestamp" to "${BreedingAnalytics.todayIso()} turned")
+                                    onSaveEgg(egg.copy(turningLogs = (egg.turningLogs + newLog).takeLast(200)))
+                                },
+                                onCandle = { candlingEgg = egg },
+                                onHatch = { hatchingEgg = egg },
+                                onEdit = { editingEgg = egg }
+                            )
                         }
                     }
                 }
@@ -350,7 +307,7 @@ fun ClutchesAndEggsTab(
             Text("Expected Hatch (${incDays}d): $expectedHatch", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Weight (grams)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), shape = AvibreedFieldShape, colors = avibreedFieldColors(), modifier = Modifier.fillMaxWidth())
             DropdownSelector("Condition", condition, listOf("Normal", "Thin Shell", "Slightly Cracked", "Dirty", "Double Yolk"), onSelect = { condition = it })
-            DropdownSelector("Status", status, listOf("Newly Laid", "Incubating", "Fertile", "Infertile", "Hatched", "Failed to Hatch", "Broken", "Removed"), onSelect = { status = it })
+            DropdownSelector("Status", status, listOf("Newly Laid", "Incubating", "Fertile", "Infertile", "Dead in shell", "Hatched", "Failed to Hatch", "Broken", "Removed"), onSelect = { status = it })
             DropdownSelector("Incubation Mode", mode, listOf("Natural", "Incubator"), onSelect = { mode = it })
             if (mode == "Incubator" && data.incubators.isNotEmpty()) {
                 DropdownSelector("Incubator", incName, data.incubators.map { it.name }, onSelect = { incName = it })

@@ -78,6 +78,10 @@ data class MateCandidateScore(
     val alreadyPairedElsewhere: Boolean,
     val readinessNote: String,
     val overallScore: Int,
+    val focalGeneticsSummary: String = "",
+    val candidateGeneticsSummary: String = "",
+    val sameGeneticsMatchPct: Double = 0.0,
+    val geneticsMatchReason: String = "",
 )
 
 object PedigreeAnalyzer {
@@ -333,9 +337,70 @@ object PedigreeAnalyzer {
         return null
     }
 
+    private fun formatGeneticsSummary(g: ParentGenetics): String {
+        val vis = g.visualGenes.joinToString(" + ").ifBlank { "Normal / Wild Type" }
+        val spl = g.splitGenes.joinToString(", ")
+        return if (spl.isNotBlank()) "$vis (split $spl)" else vis
+    }
+
+    private fun computeSameGeneticsMatchPct(
+        focalGenetics: ParentGenetics,
+        candidateGenetics: ParentGenetics,
+        allOutcomes: List<ChickOutcome>,
+    ): Double {
+        val focalVisual = focalGenetics.visualGenes.map { it.trim().lowercase() }.filter { it.isNotBlank() }
+        val focalSplit = focalGenetics.splitGenes.map { it.trim().lowercase() }.filter { it.isNotBlank() }
+        if (focalVisual.isEmpty() && focalSplit.isEmpty()) return 0.0
+
+        val totalTraitWeight = focalVisual.size + focalSplit.size * 0.65
+        if (totalTraitWeight <= 0.0) return 0.0
+
+        if (allOutcomes.isNotEmpty()) {
+            val weighted = allOutcomes.sumOf { out ->
+                val outVis = (out.visualTraits + out.compoundName).map { it.trim().lowercase() }
+                val outSpl = out.splitTraits.map { it.trim().lowercase() }
+
+                val visScore = focalVisual.sumOf { trait ->
+                    val exactVis = outVis.any { it == trait || it.contains(trait) || trait.contains(it) }
+                    val inSpl = outSpl.any { it == trait || it.contains(trait) || trait.contains(it) }
+                    when {
+                        exactVis -> 1.0
+                        inSpl -> 0.35
+                        else -> 0.0
+                    }
+                }
+                val splScore = focalSplit.sumOf { trait ->
+                    val exactVis = outVis.any { it == trait || it.contains(trait) || trait.contains(it) }
+                    val inSpl = outSpl.any { it == trait || it.contains(trait) || trait.contains(it) }
+                    when {
+                        exactVis -> 0.65
+                        inSpl -> 0.5
+                        else -> 0.0
+                    }
+                }
+                val fraction = ((visScore + splScore) / totalTraitWeight).coerceIn(0.0, 1.0)
+                out.percentage * fraction
+            }
+            // maleOutcomes (~100%) + femaleOutcomes (~100%) -> divide by 2.0
+            val offspringPct = (weighted / 2.0).coerceIn(0.0, 100.0)
+            if (offspringPct > 0.0) return offspringPct
+        }
+
+        // Direct fallback comparison when custom genetics names are entered
+        val candPool = (candidateGenetics.visualGenes + candidateGenetics.splitGenes)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotBlank() }
+        if (candPool.isEmpty()) return 0.0
+        val shared = (focalVisual + focalSplit).count { fTrait ->
+            candPool.any { cTrait -> cTrait == fTrait || cTrait.contains(fTrait) || fTrait.contains(cTrait) }
+        }
+        return ((shared.toDouble() / (focalVisual.size + focalSplit.size).coerceAtLeast(1)) * 100.0)
+            .coerceIn(0.0, 100.0)
+    }
+
     /**
      * Ranks opposite-sex compatible birds in the aviary for [focalBird], combining
-     * Wright's COI %, breeding availability, active pair status, and predicted offspring match.
+     * Wright's COI %, breeding availability, active pair status, uploaded genetics match, and target trait match.
      */
     fun rankMatesForBird(
         focalBird: Bird,
@@ -363,10 +428,20 @@ object PedigreeAnalyzer {
                 (desiredGender.isBlank() || candidate.gender.equals(desiredGender, ignoreCase = true) || candidate.gender == "Unknown")
         }
 
+        val focalIsMale = focalBird.gender.equals("Male", ignoreCase = true)
+        val focalGenetics = AvianGeneticsEngine.extractGenetics(focalBird, isMale = focalIsMale)
+        val hasFocalGenetics = focalGenetics.visualGenes.isNotEmpty() || focalGenetics.splitGenes.isNotEmpty()
+        val focalGeneticsSummary = formatGeneticsSummary(focalGenetics)
+
         val cleanFilter = targetTraitFilter.trim()
         return candidates.map { candidate ->
             val male = if (focalBird.gender.equals("Female", ignoreCase = true) || candidate.gender.equals("Male", ignoreCase = true)) candidate else focalBird
             val female = if (male.id == candidate.id) focalBird else candidate
+            val candIsMale = candidate.gender.equals("Male", ignoreCase = true) ||
+                (!candidate.gender.equals("Female", ignoreCase = true) && !focalIsMale)
+            val candidateGenetics = AvianGeneticsEngine.extractGenetics(candidate, isMale = candIsMale)
+            val candidateGeneticsSummary = formatGeneticsSummary(candidateGenetics)
+
             val coi = analyzeInbreeding(male, female, allBirds)
             val spName = focalSpecies.ifBlank { candidate.speciesName }
             val forecast = runCatching {
@@ -398,6 +473,20 @@ object PedigreeAnalyzer {
                 (weighted / 2.0).coerceIn(0.0, 100.0) // average across 50% M / 50% F pools
             }
 
+            val sameGeneticsPct = computeSameGeneticsMatchPct(
+                focalGenetics = focalGenetics,
+                candidateGenetics = candidateGenetics,
+                allOutcomes = allOutcomes
+            )
+            val hasCandidateGenetics = candidateGenetics.visualGenes.isNotEmpty() || candidateGenetics.splitGenes.isNotEmpty()
+            val reason = when {
+                !hasFocalGenetics -> "Add genetics on ${focalBird.displayTitle()} to rank same-morph matches"
+                sameGeneticsPct >= 50.0 -> "${sameGeneticsPct.toInt()}% chicks match your bird's genetics"
+                sameGeneticsPct > 0.0 -> "${sameGeneticsPct.toInt()}% chance of reproducing ${focalGenetics.visualGenes.firstOrNull() ?: focalGenetics.splitGenes.firstOrNull() ?: "same"}"
+                !hasCandidateGenetics -> "No genetics saved on candidate yet — produces Normal/split offspring"
+                else -> "Different genetics ($candidateGeneticsSummary) · 0% direct morph match"
+            }
+
             val isAlreadyPaired = candidate.id in activePairedIds
             val isHealthy = candidate.healthStatus == "Healthy"
             val isResting = candidate.availabilityStatus == "Resting"
@@ -408,7 +497,9 @@ object PedigreeAnalyzer {
                 isResting = isResting,
                 exactGenderMatch = desiredGender.isBlank() || candidate.gender.equals(desiredGender, ignoreCase = true),
                 targetMatchPct = targetPct,
-                hasTargetFilter = cleanFilter.isNotBlank()
+                hasTargetFilter = cleanFilter.isNotBlank(),
+                sameGeneticsMatchPct = sameGeneticsPct,
+                hasFocalGenetics = hasFocalGenetics
             )
             val readiness = when {
                 !isHealthy -> "${candidate.healthStatus} · Needs care"
@@ -426,10 +517,15 @@ object PedigreeAnalyzer {
                 targetMatchPct = targetPct,
                 alreadyPairedElsewhere = isAlreadyPaired,
                 readinessNote = readiness,
-                overallScore = score
+                overallScore = score,
+                focalGeneticsSummary = focalGeneticsSummary,
+                candidateGeneticsSummary = candidateGeneticsSummary,
+                sameGeneticsMatchPct = sameGeneticsPct,
+                geneticsMatchReason = reason
             )
         }.sortedWith(
             compareByDescending<MateCandidateScore> { it.overallScore }
+                .thenByDescending { it.sameGeneticsMatchPct }
                 .thenBy { it.inbreeding.coiPercent }
         )
     }
@@ -442,6 +538,8 @@ object PedigreeAnalyzer {
         exactGenderMatch: Boolean,
         targetMatchPct: Double,
         hasTargetFilter: Boolean,
+        sameGeneticsMatchPct: Double = 0.0,
+        hasFocalGenetics: Boolean = false,
     ): Int {
         var score = 100.0
         // Heavily penalize inbreeding overlap
@@ -450,8 +548,16 @@ object PedigreeAnalyzer {
         if (!isHealthy) score -= 30.0
         if (isResting) score -= 10.0
         if (!exactGenderMatch) score -= 12.0
-        if (hasTargetFilter) {
-            score = (score * 0.65) + (targetMatchPct.coerceIn(0.0, 100.0) * 0.35)
+        when {
+            hasTargetFilter && hasFocalGenetics -> {
+                score = (score * 0.55) + (targetMatchPct.coerceIn(0.0, 100.0) * 0.35) + (sameGeneticsMatchPct.coerceIn(0.0, 100.0) * 0.10)
+            }
+            hasTargetFilter -> {
+                score = (score * 0.65) + (targetMatchPct.coerceIn(0.0, 100.0) * 0.35)
+            }
+            hasFocalGenetics -> {
+                score = (score * 0.52) + (sameGeneticsMatchPct.coerceIn(0.0, 100.0) * 0.48)
+            }
         }
         return score.toInt().coerceIn(0, 100)
     }

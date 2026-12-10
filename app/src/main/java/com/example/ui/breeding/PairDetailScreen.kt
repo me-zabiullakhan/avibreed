@@ -1883,55 +1883,15 @@ private fun PairEggCard(
     onHatch: () -> Unit,
     onEdit: () -> Unit,
 ) {
-    val today = BreedingAnalytics.todayIso()
-    val daysSince = BreedingAnalytics.daysBetween(egg.layingDate, today)
-    val daysRem = BreedingAnalytics.daysBetween(today, egg.expectedHatchDate)
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PhotoThumbnail(egg.candlingPhotoPath.ifBlank { egg.photoPath }, "Egg ${egg.eggNumber}", size = 42.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Egg #${egg.eggNumber} (${egg.condition})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Laid ${egg.layingDate} (${daysSince ?: 0}d ago) • Hatch ${egg.expectedHatchDate} (${daysRem ?: "?"}d left)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        "Weight: ${BreedingAnalytics.formatWeight(egg.weightGrams, useMetric)} • Candling: ${egg.candlingResult} • Turns: ${egg.turningLogs.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                StatusPill(egg.status, toneForStatus(egg.status))
-            }
-            if (canManage) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onTurn, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("Turn", maxLines = 1)
-                    }
-                    OutlinedButton(onClick = onCandle, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
-                        Text("Candle", maxLines = 1)
-                    }
-                    if (egg.status != "Hatched" && egg.chickId.isBlank()) {
-                        Button(onClick = onHatch, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("Hatch", maxLines = 1)
-                        }
-                    } else {
-                        OutlinedButton(onClick = onEdit, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("Edit", maxLines = 1)
-                        }
-                    }
-                }
-            }
-        }
-    }
+    AvibreedEggCard3D(
+        egg = egg,
+        useMetric = useMetric,
+        canManage = canManage,
+        onTurn = onTurn,
+        onCandle = onCandle,
+        onHatch = onHatch,
+        onEdit = onEdit
+    )
 }
 
 @Composable

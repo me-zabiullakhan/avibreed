@@ -16,6 +16,11 @@ object QrPayloadCodec {
     fun encodeBirdPayload(bird: Bird): String =
         "AVIBREED|${bird.birdCode.trim()}|${bird.ringNumber.trim()}|${bird.speciesName.trim()}|${bird.id.trim()}"
 
+    private fun syntheticPublicCode(bird: Bird): String {
+        val clean = bird.birdCode.replace(" ", "").trim()
+        return if (clean.isNotBlank()) "AVM-${clean.take(10).uppercase()}" else ""
+    }
+
     fun resolvePayload(
         rawPayload: String,
         birds: List<Bird>,
@@ -44,17 +49,22 @@ object QrPayloadCodec {
             val ring = parts.getOrNull(2).orEmpty().trim()
             val birdId = parts.getOrNull(4).orEmpty().trim()
             val matchedBird = birds.firstOrNull { b ->
+                val synth = syntheticPublicCode(b)
                 (birdId.isNotBlank() && b.id.equals(birdId, ignoreCase = true)) ||
                     (code.isNotBlank() && b.birdCode.equals(code, ignoreCase = true)) ||
+                    (code.isNotBlank() && b.publicCode.equals(code, ignoreCase = true)) ||
+                    (code.isNotBlank() && synth.equals(code, ignoreCase = true)) ||
                     (ring.isNotBlank() && b.ringNumber.equals(ring, ignoreCase = true))
             }
             if (matchedBird != null) return QrScanMatch.BirdMatch(matchedBird)
             return QrScanMatch.Unmatched(raw)
         }
 
-        // 3. Direct match on bird publicCode, birdCode, ringNumber, or id
+        // 3. Direct match on bird publicCode, synthetic AVM code, birdCode, ringNumber, or id
         val directBird = birds.firstOrNull { b ->
+            val synth = syntheticPublicCode(b)
             (b.publicCode.isNotBlank() && b.publicCode.equals(raw, ignoreCase = true)) ||
+                (synth.isNotBlank() && synth.equals(raw, ignoreCase = true)) ||
                 (b.birdCode.isNotBlank() && b.birdCode.equals(raw, ignoreCase = true)) ||
                 (b.ringNumber.isNotBlank() && b.ringNumber.equals(raw, ignoreCase = true)) ||
                 (b.id.isNotBlank() && b.id.equals(raw, ignoreCase = true))
@@ -72,7 +82,10 @@ object QrPayloadCodec {
         val embeddedPublicCode = Regex("AVM-[A-Z0-9-]+", RegexOption.IGNORE_CASE)
             .find(raw)?.value
         if (!embeddedPublicCode.isNullOrBlank()) {
-            birds.firstOrNull { it.publicCode.equals(embeddedPublicCode, ignoreCase = true) }?.let {
+            birds.firstOrNull {
+                it.publicCode.equals(embeddedPublicCode, ignoreCase = true) ||
+                    syntheticPublicCode(it).equals(embeddedPublicCode, ignoreCase = true)
+            }?.let {
                 return QrScanMatch.BirdMatch(it)
             }
         }

@@ -118,6 +118,7 @@ import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
 import com.example.util.PhotoStorageHelper
 import com.example.util.QrCodeGenerator
+import com.example.util.QrPayloadCodec
 import com.example.viewmodel.AviaryWorkspaceData
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -192,9 +193,12 @@ fun AdvancedBirdDetailContent(
     val resolvedPublicCode = remember(bird.publicCode, bird.birdCode) {
         bird.publicCode.ifBlank { "AVM-${bird.birdCode.replace(" ", "").take(10).uppercase()}" }
     }
-    val qrBitmap = remember(resolvedPublicCode) {
+    val qrPayload = remember(bird.id, bird.birdCode, bird.ringNumber, bird.speciesName) {
+        QrPayloadCodec.encodeBirdPayload(bird)
+    }
+    val qrBitmap = remember(qrPayload) {
         runCatching {
-            QrCodeGenerator.encodeToBitmap(resolvedPublicCode, 200).asImageBitmap()
+            QrCodeGenerator.encodeToBitmap(qrPayload, 200).asImageBitmap()
         }.getOrNull()
     }
 

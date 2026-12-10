@@ -137,7 +137,10 @@ data class DashboardMetrics(
     val weeklyActivityCount: Int = 0,
     val aviaryHealthScore: Int = 100,
     val aviaryHealthStatus: String = "Optimal",
-)
+) {
+    val activeEggs: Int
+        get() = incubatingEggs + activeFertileEggs
+}
 
 object BreedingAnalytics {
     private val isoFormat get() = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }

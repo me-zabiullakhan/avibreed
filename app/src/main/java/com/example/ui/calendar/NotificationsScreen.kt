@@ -77,9 +77,8 @@ import java.util.Locale
 @Composable
 fun NotificationsScreen(
     data: AviaryWorkspaceData,
-    aiChecklistLoading: Boolean,
     onBack: () -> Unit,
-    onGenerateAiChecklist: () -> Unit,
+    onRefreshSmartAlerts: () -> Unit,
     onMarkRead: (String) -> Unit,
     onMarkAllRead: () -> Unit,
     onConvertToTask: (NotificationItem) -> Unit,
@@ -100,7 +99,7 @@ fun NotificationsScreen(
                 when (selectedFilter) {
                     "Unread" -> !item.read
                     "Breeding" -> item.category in listOf("Breeding", "Reminder", "Health", "Inventory")
-                    "AI Checklist" -> item.category == "AI Checklist"
+                    "Smart Daily" -> item.category == "Smart Daily"
                     "Account" -> item.category == "Account"
                     else -> true
                 }
@@ -129,7 +128,7 @@ fun NotificationsScreen(
                 }
             )
 
-            // Filter pills + AI Checklist & Reminders shortcuts
+            // Filter pills + Smart Daily & Reminders shortcuts
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -174,30 +173,22 @@ fun NotificationsScreen(
                     border = BorderStroke(0.75.dp, ext.divider),
                     shadowElevation = 2.dp,
                     modifier = Modifier
-                        .clickable(enabled = !aiChecklistLoading, onClick = onGenerateAiChecklist)
-                        .testTag("generate_ai_checklist_button")
+                        .clickable(onClick = onRefreshSmartAlerts)
+                        .testTag("refresh_smart_alerts_button")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        if (aiChecklistLoading) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        } else {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
+                        Icon(
+                            Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
                         Text(
-                            text = if (aiChecklistLoading) "Generating..." else "AI Checklist",
+                            text = "Smart Alerts",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -208,8 +199,8 @@ fun NotificationsScreen(
                 val chips = listOf(
                     "All" to null,
                     "Unread" to unreadCount,
+                    "Smart Daily" to null,
                     "Breeding" to null,
-                    "AI Checklist" to null,
                     "Account" to null
                 )
                 chips.forEach { (key, badgeCount) ->
@@ -351,19 +342,19 @@ fun NotificationsScreen(
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(40.dp)
                                 )
-                                Text("No notifications in this view", style = MaterialTheme.typography.titleMedium)
+                                Text("All caught up", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(
-                                    "Generate a Gemini AI daily checklist tailored to your active birds, clutches, chicks, and local weather.",
+                                    "Smart daily alerts refresh automatically from your active eggs, chick ringing & weaning windows, stock, and weather.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Button(
-                                    onClick = onGenerateAiChecklist,
-                                    enabled = !aiChecklistLoading
+                                    onClick = onRefreshSmartAlerts,
+                                    modifier = Modifier.testTag("empty_refresh_smart_alerts_btn")
                                 ) {
                                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (aiChecklistLoading) "Generating..." else "Generate AI Checklist")
+                                    Text("Load Latest Smart Alerts", fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -507,7 +498,7 @@ private fun NotificationRowItem(
         } else "Today"
     }
     val icon = when (notif.category) {
-        "AI Checklist" -> Icons.Rounded.AutoAwesome
+        "Smart Daily", "AI Checklist" -> Icons.Rounded.AutoAwesome
         "Account" -> Icons.Rounded.AccountCircle
         "Breeding" -> Icons.Rounded.Eco
         else -> Icons.Rounded.Notifications

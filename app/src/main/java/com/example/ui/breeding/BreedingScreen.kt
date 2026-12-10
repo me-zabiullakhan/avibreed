@@ -70,6 +70,7 @@ fun BreedingScreen(
     data: AviaryWorkspaceData,
     initialTab: Int = 0,
     tabSelectionSeq: Int = 0,
+    openCreatePairSeq: Int = 0,
     isSimpleMode: Boolean = false,
     weatherState: WeatherUiState = WeatherUiState.Idle,
     useMetricUnits: Boolean = true,
@@ -107,6 +108,14 @@ fun BreedingScreen(
         selectedTab = if (isSimpleMode) 1 else initialTab
         if (isSimpleMode) {
             simpleShowClutches = false
+        }
+    }
+
+    LaunchedEffect(openCreatePairSeq) {
+        if (openCreatePairSeq > 0 && data.canManageBreeding) {
+            selectedTab = 1
+            simpleShowClutches = false
+            triggerCreatePair = true
         }
     }
 

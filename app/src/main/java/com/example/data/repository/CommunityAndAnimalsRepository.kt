@@ -5,7 +5,7 @@ import com.example.data.model.AviaryAlarm
 import com.example.data.model.AviaryShowcase
 import com.example.data.model.NotificationItem
 import com.example.data.model.PetAnimal
-import com.example.util.AiChecklistItem
+import com.example.util.SmartDailyCandidate
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -385,9 +385,10 @@ class CommunityAndAnimalsRepository(
         }
     }
 
-    // -------------------- NOTIFICATIONS & AI CHECKLIST --------------------
+    // -------------------- NOTIFICATIONS & SMART DAILY ALERTS --------------------
 
-    suspend fun saveAiChecklistNotifications(aviary: Aviary, items: List<AiChecklistItem>): Result<Int> {
+    suspend fun saveSmartDailyNotifications(aviary: Aviary, items: List<SmartDailyCandidate>): Result<Int> {
+        if (items.isEmpty()) return Result.success(0)
         return try {
             val uid = requireUserId()
             val col = db.collection("aviaries").document(aviary.id).collection("notifications")
@@ -397,9 +398,9 @@ class CommunityAndAnimalsRepository(
                 val notif = NotificationItem(
                     aviaryId = aviary.id,
                     memberUids = aviary.memberUids,
-                    title = "${item.title} (${item.priority})",
-                    message = "${item.actionCategory}: ${item.message}",
-                    category = "AI Checklist",
+                    title = item.title.take(120),
+                    message = item.message.take(500),
+                    category = item.category.ifBlank { "Smart Daily" },
                     read = false,
                     createdBy = uid
                 )
@@ -411,6 +412,26 @@ class CommunityAndAnimalsRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, "aviaries/${aviary.id}/notifications")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteNotifications(aviaryId: String, notificationIds: List<String>): Result<Unit> {
+        val cleanIds = notificationIds.filter { it.isNotBlank() }.distinct()
+        if (cleanIds.isEmpty()) return Result.success(Unit)
+        return try {
+            requireUserId()
+            val col = db.collection("aviaries").document(aviaryId).collection("notifications")
+            cleanIds.chunked(400).forEach { chunk ->
+                val batch = db.batch()
+                chunk.forEach { id -> batch.delete(col.document(id)) }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "aviaries/$aviaryId/notifications")
             Result.failure(e)
         }
     }

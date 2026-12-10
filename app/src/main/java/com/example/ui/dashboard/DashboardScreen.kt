@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChildCare
@@ -100,6 +102,8 @@ fun DashboardScreen(
     onOpenBirdDetail: (String) -> Unit,
     onOpenBreeding: () -> Unit,
     onOpenPairs: () -> Unit = onOpenBreeding,
+    onQuickAddBird: () -> Unit = onOpenBirds,
+    onQuickAddPair: () -> Unit = onOpenPairs,
     onOpenCalendar: () -> Unit,
     onOpenNotifications: () -> Unit = onOpenCalendar,
     onOpenProfile: () -> Unit = {},
@@ -358,6 +362,48 @@ fun DashboardScreen(
                 }
             }
 
+            if (data.canManageBirds || data.canManageBreeding) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (data.canManageBirds) {
+                            Button(
+                                onClick = onQuickAddBird,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("dashboard_quick_add_bird")
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Bird", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                        if (data.canManageBreeding) {
+                            Button(
+                                onClick = onQuickAddPair,
+                                shape = RoundedCornerShape(16.dp),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.secondary,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("dashboard_quick_add_pair")
+                            ) {
+                                Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add Pair", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
             if (data.aviaries.size > 1) {
                 item {
                     Card(
@@ -463,7 +509,7 @@ fun DashboardScreen(
                         label = { Text("Reminders (${data.alarms.count { it.enabled }})", fontWeight = FontWeight.Bold) },
                         modifier = Modifier.testTag("quick_reminders_btn")
                     )
-                    FilterChip(selected = false, onClick = onOpenNotifications, label = { Text("AI Checklist", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_notifications_btn"))
+                    FilterChip(selected = false, onClick = onOpenNotifications, label = { Text("Smart Alerts", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_notifications_btn"))
                     FilterChip(selected = false, onClick = onOpenSpecies, label = { Text("${s.speciesCatalog.substringBefore(" ")} (${data.species.size})", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_species_btn"))
                     FilterChip(selected = false, onClick = onOpenCages, label = { Text("${s.cagesHousing.substringBefore(" ")} (${data.cages.size})", fontWeight = FontWeight.Bold) })
                     FilterChip(selected = false, onClick = onOpenCalendar, label = { Text("Calendar (${metrics.todaysTasksCount})", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_calendar_btn"))

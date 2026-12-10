@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -65,6 +66,9 @@ import com.example.data.model.BreedingPair
 import com.example.data.model.Clutch
 import com.example.data.model.Egg
 import com.example.domain.BreedingAnalytics
+import com.example.ui.components.PhotoThumbnail
+import com.example.ui.components.StatusPill
+import com.example.ui.components.toneForStatus
 import com.example.ui.theme.LocalAviBreedColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -979,3 +983,213 @@ private fun StatusTimelineNode(
         }
     }
 }
+
+@Composable
+fun AvibreedEggCard3D(
+    egg: Egg,
+    useMetric: Boolean,
+    canManage: Boolean,
+    onTurn: () -> Unit,
+    onCandle: () -> Unit,
+    onHatch: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ext = LocalAviBreedColors.current
+    val statusType = EggStatusType.from(egg.status)
+    val today = remember { BreedingAnalytics.todayIso() }
+    val daysRem = remember(egg.expectedHatchDate, today) {
+        BreedingAnalytics.daysBetween(today, egg.expectedHatchDate)
+    }
+    val normStatus = egg.status.trim().lowercase()
+    val isTerminal = egg.chickId.isNotBlank() ||
+        egg.actualHatchDate.isNotBlank() ||
+        normStatus in setOf("infertile", "dead in shell", "dis", "hatched", "broken", "failed to hatch", "removed")
+
+    val cleanEggLabel = remember(egg.eggNumber) {
+        val raw = egg.eggNumber.trim()
+        val stripped = raw.removePrefix("#").removePrefix("EGG-").ifBlank { raw }
+        if (stripped.isBlank()) "Egg" else "Egg #$stripped"
+    }
+    val conditionSuffix = if (egg.condition.isNotBlank() && !egg.condition.equals("Normal", ignoreCase = true)) {
+        " · ${egg.condition}"
+    } else ""
+
+    val subtitleText = remember(egg, isTerminal, daysRem) {
+        if (isTerminal) {
+            if (normStatus == "hatched" || egg.actualHatchDate.isNotBlank()) {
+                val hDate = egg.actualHatchDate.ifBlank { egg.expectedHatchDate.ifBlank { egg.layingDate } }
+                "Hatched ${BreedingAnalytics.formatBirthDateDisplay(hDate)}"
+            } else {
+                val recDate = egg.candlingDate.ifBlank { egg.expectedHatchDate.ifBlank { egg.layingDate } }
+                "Laid ${BreedingAnalytics.formatBirthDateDisplay(egg.layingDate)} · ${BreedingAnalytics.formatBirthDateDisplay(recDate)}"
+            }
+        } else {
+            val countdown = when {
+                daysRem == null -> "Incubating"
+                daysRem > 0L -> "Due in ${daysRem}d"
+                daysRem == 0L -> "Due today"
+                else -> "Overdue ${-daysRem}d"
+            }
+            "Laid ${BreedingAnalytics.formatBirthDateDisplay(egg.layingDate)} · $countdown"
+        }
+    }
+
+    val detailParts = remember(egg, isTerminal, useMetric) {
+        buildList {
+            if (egg.weightGrams > 0.0) add(BreedingAnalytics.formatWeight(egg.weightGrams, useMetric))
+            if (!isTerminal && egg.turningLogs.isNotEmpty()) add("${egg.turningLogs.size} turns")
+            if (!isTerminal && egg.candlingResult.isNotBlank() && !egg.candlingResult.equals("Pending", ignoreCase = true)) {
+                add(egg.candlingResult)
+            }
+        }
+    }
+
+    val photoPath = egg.candlingPhotoPath.ifBlank { egg.photoPath }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("egg_card_3d_${egg.id}")
+    ) {
+        // Subtle 3D extruded plinth tinted by egg stage
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 5.dp, start = 2.dp, end = 2.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(statusType.badgeColor.copy(alpha = 0.24f))
+        )
+
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, statusType.badgeColor.copy(alpha = 0.34f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 5.dp)
+                .clickable(onClick = onEdit)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (photoPath.isNotBlank()) {
+                        PhotoThumbnail(photoPath, cleanEggLabel, size = 50.dp)
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(statusType.badgeColor.copy(alpha = 0.14f))
+                                .border(1.dp, statusType.badgeColor.copy(alpha = 0.28f), RoundedCornerShape(14.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            EggStatusGraphic(status = egg.status, size = 34.dp)
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "$cleanEggLabel$conditionSuffix",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = subtitleText,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (detailParts.isNotEmpty()) {
+                            Text(
+                                text = detailParts.joinToString(" · "),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = statusType.badgeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    StatusPill(egg.status, toneForStatus(egg.status))
+                }
+
+                if (canManage) {
+                    HorizontalDivider(color = ext.divider.copy(alpha = 0.65f))
+                    if (isTerminal) {
+                        OutlinedButton(
+                            onClick = onEdit,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("egg_edit_btn_${egg.id}")
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Edit Record", fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    } else {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = onTurn,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("egg_turn_btn_${egg.id}")
+                            ) {
+                                Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Turn", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onCandle,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("egg_candle_btn_${egg.id}")
+                            ) {
+                                Text("Candle", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                            Button(
+                                onClick = onHatch,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("egg_hatch_btn_${egg.id}")
+                            ) {
+                                Text("Hatch", fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

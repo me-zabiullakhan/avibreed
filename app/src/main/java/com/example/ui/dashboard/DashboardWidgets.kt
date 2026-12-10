@@ -285,7 +285,7 @@ fun DashboardGreetingHeader(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Rounded.Notifications,
-                            contentDescription = "Notifications & AI Checklist",
+                            contentDescription = "Notifications & Smart Alerts",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
@@ -802,7 +802,7 @@ fun InsightsRingsCard(data: AviaryWorkspaceData, onOpenBreeding: () -> Unit, onO
                 centerIcon = Icons.Rounded.Egg,
                 label = "${s.hatchRate} · ${s.lifetime}",
                 primaryValue = "${"%.0f".format(m.hatchabilityRatePct)}%",
-                subtitle = "${m.totalEggs} · ${m.hatchedEggs}",
+                subtitle = "${m.activeEggs} active · ${m.hatchedEggs}/${m.totalEggs} hatched",
                 barValues = m.monthlySeries.map { it.eggsHatched.toFloat() },
                 barColor = MaterialTheme.colorScheme.primary,
                 onClick = onOpenBreeding
@@ -1080,7 +1080,7 @@ fun AviaryStatisticsCard(
                         Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                         PipelineStageDot(SkyMaleBlue, m.totalEggs.toString(), s.eggs)
                         Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
-                        PipelineStageDot(MaterialTheme.colorScheme.primary, (m.incubatingEggs + m.activeFertileEggs).toString(), s.incubating)
+                        PipelineStageDot(MaterialTheme.colorScheme.primary, m.activeEggs.toString(), "Active eggs")
                         Text("›", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                         PipelineStageDot(ext.success, m.totalChicks.toString(), s.chicks)
                     }

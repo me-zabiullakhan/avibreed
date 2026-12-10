@@ -177,9 +177,7 @@ fun ReportsScreen(
                     data.cages.map { c ->
                         val occ = BreedingAnalytics.resolveCageOccupancy(c, data.birds, data.pairs).totalCount
                         listOf(c.cageNumber, c.sectionName, c.cageType, c.capacity.toString(), occ.toString(), c.quarantineZone.toString())
-                    }),
-                ReportPayload("14. Task & Activity Audit", listOf("Action", "Entity", "Actor", "Summary"),
-                    data.activityLogs.take(50).map { listOf(it.action, it.entityType, it.actorName, it.summary) })
+                    })
             )
         }
     }
@@ -188,7 +186,7 @@ fun ReportsScreen(
     AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
-            topBar = { AvibreedTopBar("14 Aviary Reports", "PDF, CSV & Excel (.xls) exports", onBack = onBack) }
+            topBar = { AvibreedTopBar("13 Aviary Reports", "PDF, CSV & Excel (.xls) exports", onBack = onBack) }
         ) { innerPadding ->
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
@@ -651,21 +649,6 @@ fun TeamAndAviaryScreen(
                             }
                         }
                     }
-
-                    item { SectionHeader("Immutable Activity Logs (${data.activityLogs.size})") }
-                    items(data.activityLogs.take(30), key = { it.id }) { log ->
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = ext.secondarySurface.copy(alpha = 0.72f)),
-                            border = BorderStroke(0.75.dp, ext.divider),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Text("${log.action} ${log.entityType} • ${log.actorName}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                                Text(log.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -740,6 +723,8 @@ fun SettingsScreen(
     onUpdatePreferences: (String, Boolean, Boolean) -> Unit,
     onExportBackup: ((String) -> Unit) -> Unit,
     onRestoreBackup: (String) -> Unit,
+    onOpenTermsOfService: () -> Unit = {},
+    onOpenPrivacyPolicy: () -> Unit = {},
     onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -926,6 +911,36 @@ fun SettingsScreen(
                                         Icon(Icons.Rounded.Restore, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
                                         Text("Restore JSON")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(0.75.dp, ext.divider),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Legal & Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        onClick = onOpenTermsOfService,
+                                        modifier = Modifier.weight(1f).testTag("settings_terms_btn")
+                                    ) {
+                                        Text("Terms of Service")
+                                    }
+                                    OutlinedButton(
+                                        shape = RoundedCornerShape(14.dp),
+                                        onClick = onOpenPrivacyPolicy,
+                                        modifier = Modifier.weight(1f).testTag("settings_privacy_btn")
+                                    ) {
+                                        Text("Privacy Policy")
                                     }
                                 }
                             }

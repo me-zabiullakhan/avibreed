@@ -199,7 +199,7 @@ fun MoreHubScreen(
                         val pendingTransfers = data.incomingTransfers.count { it.status == "Pending" }
                         HubMenuItem(
                             title = s.notificationsAndTransfers,
-                            subtitle = "$unread unread • $pendingTransfers incoming bird transfers • AI checklist",
+                            subtitle = "$unread unread • $pendingTransfers incoming bird transfers • Smart daily alerts",
                             icon = Icons.Rounded.NotificationsActive,
                             testTag = "hub_notifications_btn",
                             onClick = onOpenNotifications
@@ -230,7 +230,7 @@ fun MoreHubScreen(
                     item {
                         HubMenuItem(
                             title = "Reminders & Smart Alerts",
-                            subtitle = "${data.alarms.count { it.enabled }} active reminders • Frequent, Daily & 5/day alerts",
+                            subtitle = "${data.alarms.count { it.enabled }} active reminders • Frequent, Daily & Smart alerts",
                             icon = Icons.Rounded.Alarm,
                             testTag = "hub_reminders_btn",
                             onClick = onOpenReminders

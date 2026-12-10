@@ -96,9 +96,9 @@ fun BreedingOverviewTab(
                         modifier = Modifier.weight(1f)
                     )
                     BreedingGradientStatCard(
-                        value = m.incubatingEggs.toString(),
-                        label = "Incubating Eggs",
-                        subtitle = "${m.totalEggs} total eggs",
+                        value = m.activeEggs.toString(),
+                        label = "Active Eggs",
+                        subtitle = "${m.totalEggs} total · ${m.hatchedEggs} hatched",
                         icon = Icons.Rounded.Egg,
                         accentColor = MaterialTheme.colorScheme.secondary,
                         onClick = onOpenClutchesTab,

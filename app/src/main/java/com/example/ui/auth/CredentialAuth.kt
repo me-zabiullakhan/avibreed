@@ -106,6 +106,8 @@ import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.SUPPORTED_LANGUAGES
 import com.example.ui.i18n.languageDisplayLabel
 import com.example.ui.i18n.normalizeLanguageKey
+import com.example.ui.more.AVIBREED_PRIVACY_SECTIONS
+import com.example.ui.more.AVIBREED_TERMS_SECTIONS
 import com.example.ui.theme.LocalAviBreedColors
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -1653,6 +1655,78 @@ fun AuthScreen(
                             Icon(Icons.Rounded.Badge, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(s.staffMemberPrompt, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        var showAuthLegalTitle by remember { mutableStateOf<String?>(null) }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = { showAuthLegalTitle = "Terms of Service" },
+                                modifier = Modifier.testTag("auth_terms_btn")
+                            ) {
+                                Text(
+                                    "Terms of Service",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Text(
+                                "·",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            TextButton(
+                                onClick = { showAuthLegalTitle = "Privacy Policy" },
+                                modifier = Modifier.testTag("auth_privacy_btn")
+                            ) {
+                                Text(
+                                    "Privacy Policy",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (showAuthLegalTitle != null) {
+                            val sections = if (showAuthLegalTitle == "Terms of Service") {
+                                AVIBREED_TERMS_SECTIONS
+                            } else {
+                                AVIBREED_PRIVACY_SECTIONS
+                            }
+                            AlertDialog(
+                                onDismissRequest = { showAuthLegalTitle = null },
+                                title = { Text(showAuthLegalTitle.orEmpty(), fontWeight = FontWeight.Bold) },
+                                text = {
+                                    Column(
+                                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        sections.forEach { sec ->
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(
+                                                    sec.heading,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    sec.body,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                confirmButton = {
+                                    Button(onClick = { showAuthLegalTitle = null }) {
+                                        Text("Close", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            )
                         }
                     }
                 }

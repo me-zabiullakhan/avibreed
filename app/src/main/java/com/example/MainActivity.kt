@@ -133,12 +133,14 @@ import com.example.ui.more.FinanceScreen
 import com.example.ui.more.HealthScreen
 import com.example.ui.more.InventoryScreen
 import com.example.ui.more.MoreHubScreen
+import com.example.ui.more.PrivacyPolicyScreen
 import com.example.ui.more.ProfileAndSettingsScreen
 import com.example.ui.more.QrScannerScreen
 import com.example.ui.more.RemindersScreen
 import com.example.ui.more.ReportsScreen
 import com.example.ui.more.ShowcaseScreen
 import com.example.ui.more.TeamAndAviaryScreen
+import com.example.ui.more.TermsOfServiceScreen
 import com.example.ui.species.SpeciesScreen
 import com.example.ui.theme.AvibreedTheme
 import com.example.ui.theme.LocalAviBreedColors
@@ -192,6 +194,8 @@ sealed interface AppDestination {
     data object Reports : AppDestination
     data object Team : AppDestination
     data object Settings : AppDestination
+    data object TermsOfService : AppDestination
+    data object PrivacyPolicy : AppDestination
 }
 
 private data class TopTab(
@@ -596,7 +600,6 @@ private fun AvibreedWorkspaceShell(
 ) {
     val s = LocalAppStrings.current
     val uiState by vm.uiState.collectAsStateWithLifecycle()
-    val aiChecklistLoading by vm.aiChecklistLoading.collectAsStateWithLifecycle()
     val weatherState by vm.weatherState.collectAsStateWithLifecycle()
     val birdPhotoAnalysisState by vm.birdPhotoAnalysisState.collectAsStateWithLifecycle()
     val eggCandlingAnalysisState by vm.eggCandlingAnalysisState.collectAsStateWithLifecycle()
@@ -676,6 +679,8 @@ private fun AvibreedWorkspaceShell(
 
     var breedingInitialTab by remember { mutableIntStateOf(0) }
     var breedingTabSeq by remember { mutableIntStateOf(0) }
+    var openCreateBirdSeq by remember { mutableIntStateOf(0) }
+    var openCreatePairSeq by remember { mutableIntStateOf(0) }
     var isSavingMode by remember { mutableStateOf(false) }
 
     val backstack = remember { mutableStateListOf<AppDestination>(AppDestination.Dashboard) }
@@ -723,6 +728,8 @@ private fun AvibreedWorkspaceShell(
                 AppDestination.Reminders,
                 AppDestination.Profile,
                 AppDestination.Settings,
+                AppDestination.TermsOfService,
+                AppDestination.PrivacyPolicy,
                 AppDestination.Team
             ) && currentDest !is AppDestination.BirdDetail && currentDest !is AppDestination.PairDetail && currentDest !is AppDestination.ChickDetail && currentDest !is AppDestination.GeneticsCalculator
         ) {
@@ -872,6 +879,16 @@ private fun AvibreedWorkspaceShell(
                                     onOpenBirdDetail = { id -> navigateTo(AppDestination.BirdDetail(id)) },
                                     onOpenBreeding = { openBreedingOverview() },
                                     onOpenPairs = { openPairs() },
+                                    onQuickAddBird = {
+                                        openCreateBirdSeq++
+                                        switchTab(AppDestination.Birds)
+                                    },
+                                    onQuickAddPair = {
+                                        breedingInitialTab = 1
+                                        breedingTabSeq++
+                                        openCreatePairSeq++
+                                        switchTab(AppDestination.Breeding)
+                                    },
                                     onOpenCalendar = { navigateTo(AppDestination.Calendar) },
                                     onOpenNotifications = { navigateTo(AppDestination.Notifications) },
                                     onOpenProfile = { navigateTo(AppDestination.Profile) },
@@ -894,6 +911,7 @@ private fun AvibreedWorkspaceShell(
                                 )
                                 AppDestination.Birds -> BirdsScreen(
                                     data = data,
+                                    openCreateBirdSeq = openCreateBirdSeq,
                                     onOpenProfile = if (isSimpleMode) ({ navigateTo(AppDestination.Profile) }) else null,
                                     onOpenShowcase = if (isSimpleMode) ({ navigateTo(AppDestination.Showcase) }) else null,
                                     onOpenNotifications = if (isSimpleMode) ({ navigateTo(AppDestination.Notifications) }) else null,
@@ -937,6 +955,7 @@ private fun AvibreedWorkspaceShell(
                                     data = data,
                                     initialTab = breedingInitialTab,
                                     tabSelectionSeq = breedingTabSeq,
+                                    openCreatePairSeq = openCreatePairSeq,
                                     isSimpleMode = isSimpleMode,
                                     weatherState = weatherState,
                                     useMetricUnits = data.useMetricUnits,
@@ -1021,9 +1040,8 @@ private fun AvibreedWorkspaceShell(
                                 )
                                 AppDestination.Notifications -> NotificationsScreen(
                                     data = data,
-                                    aiChecklistLoading = aiChecklistLoading,
                                     onBack = { navigateBack() },
-                                    onGenerateAiChecklist = vm::generateAiChecklist,
+                                    onRefreshSmartAlerts = vm::refreshSmartDailyNotifications,
                                     onMarkRead = vm::markNotificationRead,
                                     onMarkAllRead = vm::markAllNotificationsRead,
                                     onConvertToTask = vm::convertNotificationToTask,
@@ -1192,7 +1210,15 @@ private fun AvibreedWorkspaceShell(
                                     onDeleteAccount = vm::deleteUserAccount,
                                     onUpdateAviary = vm::updateActiveAviary,
                                     onCreateAviary = vm::createNewAviary,
+                                    onOpenTermsOfService = { navigateTo(AppDestination.TermsOfService) },
+                                    onOpenPrivacyPolicy = { navigateTo(AppDestination.PrivacyPolicy) },
                                     onSignOut = onSignOut,
+                                )
+                                AppDestination.TermsOfService -> TermsOfServiceScreen(
+                                    onBack = { navigateBack() }
+                                )
+                                AppDestination.PrivacyPolicy -> PrivacyPolicyScreen(
+                                    onBack = { navigateBack() }
                                 )
                                     }
                                 }

@@ -51,6 +51,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +87,7 @@ import com.example.viewmodel.AviaryWorkspaceData
 @Composable
 fun BirdsScreen(
     data: AviaryWorkspaceData,
+    openCreateBirdSeq: Int = 0,
     onOpenProfile: (() -> Unit)? = null,
     onOpenShowcase: (() -> Unit)? = null,
     onOpenNotifications: (() -> Unit)? = null,
@@ -114,6 +116,12 @@ fun BirdsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showBulkDialog by remember { mutableStateOf(false) }
     var showCsvImportDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openCreateBirdSeq) {
+        if (openCreateBirdSeq > 0 && data.canManageBirds) {
+            showCreateDialog = true
+        }
+    }
 
     val filtered = remember(data.birds, search, statusFilter, genderFilter, ageFilter, speciesFilter, sortBy) {
         val q = search.trim().lowercase()

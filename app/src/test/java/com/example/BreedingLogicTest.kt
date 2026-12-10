@@ -518,4 +518,139 @@ class BreedingLogicTest {
         assertEquals(1, occ3.singleBirds.size)
         assertEquals(1, occ3.totalCount)
     }
+
+    @Test
+    fun `qr payload codec resolves bird profile qr even when publicCode is blank`() {
+        val bird = Bird(
+            id = "b_qr_1",
+            birdCode = "ZF-42",
+            ringNumber = "R-42",
+            speciesName = "Zebra Finch",
+            publicCode = ""
+        )
+        val payload = com.example.util.QrPayloadCodec.encodeBirdPayload(bird)
+        val resolved = com.example.util.QrPayloadCodec.resolvePayload(payload, listOf(bird), emptyList())
+        assertTrue(resolved is com.example.util.QrScanMatch.BirdMatch)
+        assertEquals("b_qr_1", (resolved as com.example.util.QrScanMatch.BirdMatch).bird.id)
+
+        val resolvedSynthetic = com.example.util.QrPayloadCodec.resolvePayload("AVM-ZF-42", listOf(bird), emptyList())
+        assertTrue(resolvedSynthetic is com.example.util.QrScanMatch.BirdMatch)
+        assertEquals("b_qr_1", (resolvedSynthetic as com.example.util.QrScanMatch.BirdMatch).bird.id)
+    }
+
+    @Test
+    fun `smart mate finder ranks candidate matching focal uploaded genetics above non-matching candidate`() {
+        val focalMale = Bird(
+            id = "m_focal",
+            birdCode = "ZF-M1",
+            gender = "Male",
+            speciesName = "Zebra Finch",
+            mutation = "Black Cheek",
+            availabilityStatus = "Available"
+        )
+        val matchingHen = Bird(
+            id = "f_match",
+            birdCode = "ZF-F1",
+            gender = "Female",
+            speciesName = "Zebra Finch",
+            mutation = "Black Cheek",
+            availabilityStatus = "Available"
+        )
+        val differentHen = Bird(
+            id = "f_diff",
+            birdCode = "ZF-F2",
+            gender = "Female",
+            speciesName = "Zebra Finch",
+            mutation = "Normal",
+            availabilityStatus = "Available"
+        )
+
+        val ranked = PedigreeAnalyzer.rankMatesForBird(
+            focalBird = focalMale,
+            allBirds = listOf(focalMale, matchingHen, differentHen),
+            allPairs = emptyList(),
+            targetTraitFilter = ""
+        )
+        assertEquals(2, ranked.size)
+        assertEquals("f_match", ranked.first().candidate.id)
+        assertTrue(ranked.first().sameGeneticsMatchPct > ranked.last().sameGeneticsMatchPct)
+        assertTrue(ranked.first().overallScore > ranked.last().overallScore)
+    }
+
+    @Test
+    fun `dashboard metrics exposes activeEggs separately while counting totalEggs for rates`() {
+        val eggs = listOf(
+            Egg(id = "e1", status = "Incubating", candlingResult = "Pending"),
+            Egg(id = "e2", status = "Fertile", candlingResult = "Fertile"),
+            Egg(id = "e3", status = "Hatched", candlingResult = "Fertile"),
+            Egg(id = "e4", status = "Infertile", candlingResult = "Infertile"),
+            Egg(id = "e5", status = "Dead in shell", candlingResult = "Fertile"),
+        )
+        val metrics = BreedingAnalytics.computeDashboardMetrics(
+            birds = emptyList(),
+            speciesList = emptyList(),
+            pairs = emptyList(),
+            clutches = emptyList(),
+            eggs = eggs,
+            chicks = emptyList(),
+            cages = emptyList(),
+            inventory = emptyList(),
+            healthRecords = emptyList(),
+            sales = emptyList(),
+            income = emptyList(),
+            expenses = emptyList(),
+            tasks = emptyList()
+        )
+        assertEquals(5, metrics.totalEggs)
+        assertEquals(2, metrics.activeEggs)
+        assertEquals(60.0, metrics.fertilityRatePct, 0.01)
+        assertEquals(20.0, metrics.hatchabilityRatePct, 0.01)
+    }
+
+    @Test
+    fun `smart daily alerts builder emits weather and milestone alerts without ai checklist`() {
+        val today = BreedingAnalytics.todayIso()
+        val sixDaysAgo = BreedingAnalytics.addDaysIso(today, -6)
+        val workspace = com.example.viewmodel.AviaryWorkspaceData(
+            activeAviary = com.example.data.model.Aviary(id = "av1", name = "Skyline Aviary"),
+            eggs = listOf(Egg(id = "e1", layingDate = sixDaysAgo, status = "Incubating", candlingResult = "Pending")),
+            metrics = BreedingAnalytics.computeDashboardMetrics(
+                birds = listOf(Bird(id = "b1", healthStatus = "Healthy")),
+                speciesList = emptyList(),
+                pairs = emptyList(),
+                clutches = emptyList(),
+                eggs = listOf(Egg(id = "e1", layingDate = sixDaysAgo, status = "Incubating", candlingResult = "Pending")),
+                chicks = emptyList(),
+                cages = emptyList(),
+                inventory = emptyList(),
+                healthRecords = emptyList(),
+                sales = emptyList(),
+                income = emptyList(),
+                expenses = emptyList(),
+                tasks = emptyList()
+            )
+        )
+        val weather = com.example.util.WeatherAirInfo(
+            locationName = "Bengaluru",
+            temperatureC = 36.0,
+            feelsLikeC = 37.0,
+            highC = 37.0,
+            lowC = 24.0,
+            conditionLabel = "Clear",
+            weatherCode = 0,
+            humidityPct = 30,
+            nightLowC = 23.0,
+            rainChancePct = 5,
+            daylightText = "12h",
+            aqiValue = 40,
+            aqiLabel = "Good",
+            advisory = "Hot afternoon",
+            hourly = emptyList()
+        )
+        val alerts = com.example.util.EssentialAlertManager.buildSmartDailyAlerts(workspace, weather)
+        assertTrue(alerts.isNotEmpty())
+        assertTrue(alerts.all { it.category == "Smart Daily" })
+        assertTrue(alerts.any { it.title.contains("Warm Weather Care") })
+        assertTrue(alerts.any { it.title.contains("Check-In") })
+    }
 }

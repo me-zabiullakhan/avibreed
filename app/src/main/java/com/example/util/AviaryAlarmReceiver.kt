@@ -8,6 +8,10 @@ import com.example.data.model.AviaryAlarm
 class AviaryAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val alarmId = intent.getStringExtra(EXTRA_ALARM_ID) ?: return
+        if (AlarmScheduler.isAlarmDeleted(context, alarmId)) {
+            AlarmScheduler.cancelAlarm(context, alarmId, removeFromCache = true)
+            return
+        }
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Aviary Reminder" }
         val category = intent.getStringExtra(EXTRA_CATEGORY).orEmpty().ifBlank { "Reminder" }
         val hour = intent.getIntExtra(EXTRA_HOUR, 8)
@@ -16,15 +20,6 @@ class AviaryAlarmReceiver : BroadcastReceiver() {
         val scheduleLabel = intent.getStringExtra(EXTRA_SCHEDULE_LABEL).orEmpty()
         val soundEnabled = intent.getBooleanExtra(EXTRA_SOUND, true)
         val vibrateEnabled = intent.getBooleanExtra(EXTRA_VIBRATE, true)
-
-        NotificationHelper.showAlarmNotification(
-            context = context,
-            notificationId = alarmId.hashCode(),
-            title = title,
-            category = category,
-            soundEnabled = soundEnabled,
-            vibrateEnabled = vibrateEnabled
-        )
 
         val firedAlarm = AviaryAlarm(
             id = alarmId,
@@ -38,10 +33,24 @@ class AviaryAlarmReceiver : BroadcastReceiver() {
             vibrateEnabled = vibrateEnabled,
             linkedEntityLabel = scheduleLabel
         )
+        val isOnce = firedAlarm.scheduleMode() == "Once"
+        if (isOnce && AlarmScheduler.wasOnceAlarmFired(context, alarmId)) {
+            AlarmScheduler.cancelAlarm(context, alarmId, removeFromCache = false)
+            return
+        }
 
-        if (firedAlarm.scheduleMode() == "Once") {
-            AlarmScheduler.disableOnceAlarmInCache(context, alarmId)
-        } else {
+        NotificationHelper.showAlarmNotification(
+            context = context,
+            notificationId = alarmId.hashCode(),
+            title = title,
+            category = category,
+            soundEnabled = soundEnabled,
+            vibrateEnabled = vibrateEnabled
+        )
+
+        if (isOnce) {
+            AlarmScheduler.markOnceAlarmFired(context, alarmId)
+        } else if (!AlarmScheduler.isAlarmDeleted(context, alarmId)) {
             AlarmScheduler.scheduleAlarm(context, firedAlarm, persistToCache = false)
         }
     }
