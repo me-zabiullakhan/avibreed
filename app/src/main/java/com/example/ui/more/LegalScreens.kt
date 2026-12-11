@@ -50,8 +50,12 @@ val AVIBREED_TERMS_SECTIONS = listOf(
         body = "Aviary owners control team member permissions and may revoke staff access at any time. Initiating a bird transfer shares the selected bird's record and pedigree metadata with the destination aviary."
     ),
     LegalSection(
-        heading = "5. Account Data & Termination",
-        body = "You retain ownership of your aviary data and may export a JSON backup or delete your account at any time from Profile -> Data & privacy."
+        heading = "5. Subscriptions & Billing",
+        body = "Optional AVIBREED Pro subscriptions are billed through Google Play and automatically renew unless canceled at least 24 hours before the end of the current billing period. Manage or cancel anytime in Google Play Store -> Subscriptions. Active subscribers receive an ad-free experience."
+    ),
+    LegalSection(
+        heading = "6. Account Data & Termination",
+        body = "You retain ownership of your aviary data and may export a JSON backup or delete your account at any time from Profile -> Data & privacy, or by contacting help.avibreed@gmail.com."
     )
 )
 
@@ -69,8 +73,16 @@ val AVIBREED_PRIVACY_SECTIONS = listOf(
         body = "Your records are stored securely in your authenticated Firebase workspace so they persist across sessions and shared team members. Aviary Showcase sharing is strictly opt-in ('Off' by default) and only shares featured listings when you set visibility to Private or Public."
     ),
     LegalSection(
-        heading = "4. Data Portability & Deletion",
-        body = "You can export a complete JSON backup of your active aviary or restore from a backup inside Profile settings. Deleting your account removes your user profile and access credentials."
+        heading = "4. Advertising & Subscriptions",
+        body = "Free-tier users may see ads served by Google AdMob, which may use the Android Advertising ID in accordance with Google's privacy policy and your device's ad settings. Active AVIBREED Pro subscribers (managed via Google Play Billing) do not see ads."
+    ),
+    LegalSection(
+        heading = "5. Data Portability & Deletion",
+        body = "You can export a complete JSON backup of your active aviary or restore from a backup inside Profile settings. Deleting your account removes your user profile and access credentials. You may also request data or account deletion by emailing help.avibreed@gmail.com."
+    ),
+    LegalSection(
+        heading = "6. Contact Us",
+        body = "For privacy questions, support, or data deletion requests, contact us at help.avibreed@gmail.com."
     )
 )
 

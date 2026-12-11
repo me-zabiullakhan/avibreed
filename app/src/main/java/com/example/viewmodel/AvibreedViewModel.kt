@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -101,6 +102,12 @@ class AvibreedViewModel(
                 _weatherState.value = WeatherService.fetchWeatherByCity("Bengaluru")
             }
         }
+    }
+
+    private val _retryTrigger = MutableStateFlow(0)
+
+    fun retryWorkspaceLoad() {
+        _retryTrigger.value += 1
     }
 
     private val _optimisticWidgets = MutableStateFlow<List<String>?>(
@@ -185,15 +192,17 @@ class AvibreedViewModel(
         }
     }
 
-    val uiState: StateFlow<UiState<AviaryWorkspaceData>> = profileAndAviaries
-        .flatMapLatest { (profile, aviaries, active) ->
-            if (active == null) {
-                flowOf<UiState<AviaryWorkspaceData>>(
-                    UiState.Success(
-                        AviaryWorkspaceData(userProfile = profile, aviaries = aviaries, activeAviary = null)
-                    )
-                )
-            } else {
+    val uiState: StateFlow<UiState<AviaryWorkspaceData>> = _retryTrigger
+        .flatMapLatest {
+            profileAndAviaries
+                .flatMapLatest { (profile, aviaries, active) ->
+                    if (active == null) {
+                        flowOf<UiState<AviaryWorkspaceData>>(
+                            UiState.Success(
+                                AviaryWorkspaceData(userProfile = profile, aviaries = aviaries, activeAviary = null)
+                            )
+                        )
+                    } else {
                 val id = active.id
                 val coreStreams = combine(
                     coreRepo.observeMembers(id, userId),
@@ -405,9 +414,11 @@ class AvibreedViewModel(
                     UiState.Success(workspaceData)
                 }
             }
-        }
-        .catch { error ->
-            emit(UiState.Error(error.toUserFriendlyMessage()))
+                }
+                .onStart<UiState<AviaryWorkspaceData>> { emit(UiState.Loading) }
+                .catch { error ->
+                    emit(UiState.Error(error.toUserFriendlyMessage()))
+                }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 

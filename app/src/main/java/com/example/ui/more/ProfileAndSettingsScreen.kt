@@ -1,8 +1,13 @@
 package com.example.ui.more
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -66,11 +71,10 @@ import com.example.ui.auth.parsePhoneWithCountry
 import com.example.ui.auth.validatePhoneForCountry
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,7 +95,6 @@ import com.example.domain.BreedingAnalytics
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
-import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
 import com.example.ui.components.DropdownSelector
@@ -99,23 +102,25 @@ import com.example.ui.components.FormDialog
 import com.example.ui.components.JoinAviaryAsStaffDialog
 import com.example.ui.components.MinimalScreenHeader
 import com.example.ui.components.avibreedFieldColors
-import com.example.ui.components.rememberAppUpdateController
 import com.example.ui.dashboard.AccentSectionHeader
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.SUPPORTED_LANGUAGES
 import com.example.ui.i18n.languageDisplayLabel
 import com.example.ui.i18n.normalizeLanguageKey
+import com.example.ui.monetization.ProSubscriptionSummaryCard
 import com.example.ui.theme.LocalAviBreedColors
-import com.example.util.AlarmScheduler
-import com.example.util.ApkUpdateManager
-import com.example.util.ApkUpdateInfo
 import com.example.util.NotificationHelper
 import com.example.util.PhotoStorageHelper
 import com.example.util.WeatherService
 import com.example.viewmodel.AviaryWorkspaceData
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.InstallStateUpdatedListener
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.InstallStatus
+import com.google.android.play.core.install.model.UpdateAvailability
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
-import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileAndSettingsScreen(
@@ -144,6 +149,8 @@ fun ProfileAndSettingsScreen(
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onOpenTermsOfService: () -> Unit = {},
     onOpenPrivacyPolicy: () -> Unit = {},
+    isProSubscribed: Boolean = false,
+    onOpenSubscription: () -> Unit = {},
     onSignOut: () -> Unit,
 ) {
     val s = LocalAppStrings.current
@@ -170,16 +177,37 @@ fun ProfileAndSettingsScreen(
     var showEditAviaryDialog by remember { mutableStateOf(false) }
     var pendingInviteToJoin by remember { mutableStateOf<StaffInvite?>(null) }
     var pendingBackupJson by remember { mutableStateOf<String?>(null) }
-    var updateInfo by remember { mutableStateOf<ApkUpdateInfo?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
-    var isCheckingForUpdate by remember { mutableStateOf(false) }
-    val updateScope = rememberCoroutineScope()
-    val appUpdateController = rememberAppUpdateController()
+    var updateDownloadedReady by remember { mutableStateOf(false) }
+    val appUpdateManager = remember(context) { AppUpdateManagerFactory.create(context) }
 
-    LaunchedEffect(Unit) {
-        isCheckingForUpdate = true
-        updateInfo = runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()
-        isCheckingForUpdate = false
+    DisposableEffect(appUpdateManager) {
+        val listener = InstallStateUpdatedListener { state ->
+            when (state.installStatus()) {
+                InstallStatus.DOWNLOADING -> {
+                    updateStatus = "Downloading update from Google Play..."
+                }
+                InstallStatus.DOWNLOADED -> {
+                    updateDownloadedReady = true
+                    updateStatus = "Update downloaded. Tap above to restart and install."
+                }
+                InstallStatus.FAILED -> {
+                    updateStatus = "Update failed. Please try again on Google Play."
+                }
+                else -> Unit
+            }
+        }
+        appUpdateManager.registerListener(listener)
+        onDispose { appUpdateManager.unregisterListener(listener) }
+    }
+
+    val playUpdateLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) {
+            updateStatus = "Update cancelled"
+        }
     }
 
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -218,8 +246,7 @@ fun ProfileAndSettingsScreen(
 
     val notifGranted = NotificationHelper.hasNotificationPermission(context)
     val locGranted = WeatherService.hasLocationPermission(context)
-    val exactAlarmGranted = AlarmScheduler.canScheduleExactAlarms(context)
-    val grantedDots = listOf(true, notifGranted, locGranted, exactAlarmGranted).count { it }
+    val grantedDots = listOf(true, notifGranted, locGranted).count { it }
     val ext = LocalAviBreedColors.current
 
     AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
@@ -398,6 +425,14 @@ fun ProfileAndSettingsScreen(
                                 )
                             }
                         }
+                    }
+
+                    // AVIBREED Pro Subscription Card
+                    item {
+                        ProSubscriptionSummaryCard(
+                            isProSubscribed = isProSubscribed,
+                            onClick = onOpenSubscription
+                        )
                     }
 
                     // Preferences Section
@@ -608,7 +643,7 @@ fun ProfileAndSettingsScreen(
                                     Spacer(Modifier.width(12.dp))
                                     Text(s.managePermissions, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        repeat(4) { i ->
+                                        repeat(3) { i ->
                                             Box(
                                                 modifier = Modifier
                                                     .size(6.dp)
@@ -617,7 +652,7 @@ fun ProfileAndSettingsScreen(
                                             )
                                         }
                                         Spacer(Modifier.width(6.dp))
-                                        Text("$grantedDots of 4", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("$grantedDots of 3", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
@@ -774,25 +809,58 @@ fun ProfileAndSettingsScreen(
                                 .versionName
                             OutlinedButton(
                                 onClick = {
-                                    val existingUpdate = updateInfo
-                                    if (existingUpdate != null) {
-                                        appUpdateController.openForUpdate(existingUpdate)
-                                    } else {
-                                        updateScope.launch {
-                                            isCheckingForUpdate = true
-                                            updateStatus = null
-                                            val checked = runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()
-                                            updateInfo = checked
-                                            isCheckingForUpdate = false
-                                            if (checked != null) {
-                                                appUpdateController.openForUpdate(checked)
-                                            } else {
-                                                updateStatus = "You are using the latest version"
+                                    if (updateDownloadedReady) {
+                                        appUpdateManager.completeUpdate()
+                                        return@OutlinedButton
+                                    }
+                                    isCheckingUpdate = true
+                                    updateStatus = null
+                                    appUpdateManager.appUpdateInfo
+                                        .addOnSuccessListener { info ->
+                                            isCheckingUpdate = false
+                                            when {
+                                                info.installStatus() == InstallStatus.DOWNLOADED -> {
+                                                    updateDownloadedReady = true
+                                                    updateStatus = "Update downloaded. Tap above to restart and install."
+                                                }
+                                                info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
+                                                    info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS -> {
+                                                    val updateType = when {
+                                                        info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE) -> AppUpdateType.IMMEDIATE
+                                                        info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE) -> AppUpdateType.FLEXIBLE
+                                                        else -> null
+                                                    }
+                                                    if (updateType != null) {
+                                                        val launched = runCatching {
+                                                            appUpdateManager.startUpdateFlowForResult(
+                                                                info,
+                                                                playUpdateLauncher,
+                                                                AppUpdateOptions.newBuilder(updateType).build()
+                                                            )
+                                                        }.getOrDefault(false)
+                                                        if (!launched) {
+                                                            openPlayStoreListing(context)
+                                                        }
+                                                    } else {
+                                                        openPlayStoreListing(context)
+                                                    }
+                                                }
+                                                else -> {
+                                                    updateStatus = "You are using the latest version"
+                                                }
                                             }
                                         }
-                                    }
+                                        .addOnFailureListener {
+                                            isCheckingUpdate = false
+                                            val opened = openPlayStoreListing(context)
+                                            updateStatus = if (opened) {
+                                                "Opened Google Play Store to check for updates"
+                                            } else {
+                                                "Google Play Services unavailable on this device"
+                                            }
+                                        }
                                 },
-                                enabled = !isCheckingForUpdate,
+                                enabled = !isCheckingUpdate,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.testTag("check_app_update_button")
                             ) {
@@ -803,9 +871,11 @@ fun ProfileAndSettingsScreen(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    if (isCheckingForUpdate) s.checking
-                                    else if (updateInfo != null) "Update to ${updateInfo!!.versionName}"
-                                    else s.checkForUpdate
+                                    when {
+                                        isCheckingUpdate -> s.checking
+                                        updateDownloadedReady -> "Restart to Install Update"
+                                        else -> s.checkForUpdate
+                                    }
                                 )
                             }
                             updateStatus?.let {
@@ -922,8 +992,6 @@ fun ProfileAndSettingsScreen(
         )
     }
 
-    AppUpdateDialog(controller = appUpdateController)
-
     if (showCurrencyDialog) {
         var cur by remember(data.currencyCode) { mutableStateOf(data.currencyCode) }
         AlertDialog(
@@ -976,7 +1044,6 @@ fun ProfileAndSettingsScreen(
                     PermissionStatusLine("Approximate Location", if (locGranted) "Allowed for live weather" else "Tap to grant", locGranted) {
                         locLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
-                    PermissionStatusLine("Exact Alarms", if (exactAlarmGranted) "Allowed" else "Best-effort active", exactAlarmGranted)
                 }
             },
             confirmButton = {
@@ -990,12 +1057,34 @@ fun ProfileAndSettingsScreen(
             onDismissRequest = { showSupportDialog = false },
             title = { Text("AVIBREED Support") },
             text = {
-                Text(
-                    "Your aviary records sync securely to Cloud Firestore across your devices. Use JSON Backup anytime before major flock transfers, or reach out to aviary support inside Team & Settings.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Your aviary records sync securely to Cloud Firestore across your devices. Use JSON Backup anytime before major flock transfers.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Support Email: help.avibreed@gmail.com",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             },
             confirmButton = {
+                Button(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:help.avibreed@gmail.com"))
+                            )
+                        }
+                        showSupportDialog = false
+                    }
+                ) {
+                    Text("Email Support")
+                }
+            },
+            dismissButton = {
                 TextButton(onClick = { showSupportDialog = false }) { Text("Close") }
             }
         )
@@ -1269,4 +1358,20 @@ private fun PermissionStatusLine(
                 .background(if (granted) ext.success else ext.warning)
         )
     }
+}
+
+private fun openPlayStoreListing(context: Context): Boolean {
+    val pkg = context.packageName
+    val marketIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("market://details?id=$pkg")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { context.startActivity(marketIntent) }.isSuccess) {
+        return true
+    }
+    val webIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("https://play.google.com/store/apps/details?id=$pkg")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching { context.startActivity(webIntent) }.isSuccess
 }

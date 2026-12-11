@@ -86,6 +86,7 @@ import com.example.ui.components.PillTone
 import com.example.ui.components.SearchFilterBar
 import com.example.ui.components.StatusPill
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.monetization.AdMobBannerCard
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.TerracottaAlert
@@ -122,6 +123,8 @@ fun DashboardScreen(
     onOpenSmartMate: () -> Unit = {},
     onOpenAiPhotoCheck: () -> Unit = {},
     onOpenQrScanner: () -> Unit = {},
+    isProSubscribed: Boolean = false,
+    onOpenSubscription: () -> Unit = {},
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val s = LocalAppStrings.current
@@ -513,6 +516,15 @@ fun DashboardScreen(
                     FilterChip(selected = false, onClick = onOpenSpecies, label = { Text("${s.speciesCatalog.substringBefore(" ")} (${data.species.size})", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_species_btn"))
                     FilterChip(selected = false, onClick = onOpenCages, label = { Text("${s.cagesHousing.substringBefore(" ")} (${data.cages.size})", fontWeight = FontWeight.Bold) })
                     FilterChip(selected = false, onClick = onOpenCalendar, label = { Text("Calendar (${metrics.todaysTasksCount})", fontWeight = FontWeight.Bold) }, modifier = Modifier.testTag("quick_calendar_btn"))
+                }
+            }
+
+            if (!isProSubscribed) {
+                item {
+                    AdMobBannerCard(
+                        isProSubscribed = isProSubscribed,
+                        onUpgradeClick = onOpenSubscription
+                    )
                 }
             }
 

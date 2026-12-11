@@ -31,6 +31,9 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -42,8 +45,37 @@ class AviaryCoreRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
 ) {
+    private val tokenRefreshMutex = Mutex()
+    @Volatile
+    private var lastForcedTokenRefreshMs = 0L
+
     private fun requireUserId(): String =
         auth.currentUser?.uid ?: throw IllegalStateException("Sign in required.")
+
+    private fun extractFirestoreException(error: Throwable): FirebaseFirestoreException? =
+        generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+
+    private fun isTransientAuthPermissionError(error: Throwable): Boolean {
+        val code = extractFirestoreException(error)?.code ?: return false
+        return code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
+            code == FirebaseFirestoreException.Code.UNAUTHENTICATED
+    }
+
+    private suspend fun refreshAuthTokenThrottled(uid: String, force: Boolean = true) {
+        val user = auth.currentUser ?: return
+        if (user.uid != uid) return
+        tokenRefreshMutex.withLock {
+            val now = System.currentTimeMillis()
+            if (!force || now - lastForcedTokenRefreshMs > 2_000L) {
+                runCatching { user.getIdToken(force).await() }
+                if (force) {
+                    lastForcedTokenRefreshMs = System.currentTimeMillis()
+                }
+            }
+        }
+    }
 
     private suspend fun DocumentReference.getServerFirst(): DocumentSnapshot = try {
         get(Source.SERVER).await()
@@ -82,10 +114,17 @@ class AviaryCoreRepository(
                 .map { snap ->
                     snap.toObjects(T::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
+                .retryWhen { cause, attempt ->
+                    if (isTransientAuthPermissionError(cause) && attempt < 4 && auth.currentUser?.uid == uid) {
+                        refreshAuthTokenThrottled(uid, force = true)
+                        delay(350L * (attempt + 1))
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .catch { error ->
-                    val fsError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
+                    val fsError = extractFirestoreException(error)
                     if (fsError == null && error is CancellationException) throw error
                     val toLog = fsError ?: (error as? Exception)
                     if (toLog != null && auth.currentUser?.uid == uid) {
@@ -110,10 +149,17 @@ class AviaryCoreRepository(
                         snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                     } else null
                 }
+                .retryWhen { cause, attempt ->
+                    if (isTransientAuthPermissionError(cause) && attempt < 4 && auth.currentUser?.uid == uid) {
+                        refreshAuthTokenThrottled(uid, force = true)
+                        delay(350L * (attempt + 1))
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .catch { error ->
-                    val fsError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
+                    val fsError = extractFirestoreException(error)
                     if (fsError == null && error is CancellationException) throw error
                     val toLog = fsError ?: (error as? Exception)
                     if (toLog != null && auth.currentUser?.uid == uid) {
@@ -136,10 +182,17 @@ class AviaryCoreRepository(
                 .map { snap ->
                     snap.toObjects(Aviary::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
+                .retryWhen { cause, attempt ->
+                    if (isTransientAuthPermissionError(cause) && attempt < 4 && auth.currentUser?.uid == uid) {
+                        refreshAuthTokenThrottled(uid, force = true)
+                        delay(350L * (attempt + 1))
+                        true
+                    } else {
+                        false
+                    }
+                }
                 .catch { error ->
-                    val fsError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
+                    val fsError = extractFirestoreException(error)
                     if (fsError == null && error is CancellationException) throw error
                     val toLog = fsError ?: (error as? Exception)
                     if (toLog != null && auth.currentUser?.uid == uid) {
@@ -200,10 +253,12 @@ class AviaryCoreRepository(
                 }
 
                 if (!forceTokenRefresh && (!userSnap.exists() || aviariesSnap.isEmpty)) {
-                    runCatching { user.getIdToken(true).await() }
+                    refreshAuthTokenThrottled(uid, force = true)
+                    delay(150)
                 }
 
                 var activeAviaryId = (userSnap.get("activeAviaryId") as? String).orEmpty()
+                var pendingSpeciesSeed: Pair<DocumentReference, List<Pair<String, Species>>>? = null
                 if (aviariesSnap.isEmpty) {
                     createdNewAviaryAcrossAttempts = true
                     val aviaryRef = db.collection("aviaries").document()
@@ -254,16 +309,7 @@ class AviaryCoreRepository(
                     currentPath = "aviaries/$aviaryId/members/$uid"
                     aviaryRef.collection("members").document(uid).set(ownerMember.toCreateMap()).await()
 
-                    runCatching {
-                        val allSpecies = PredefinedSpeciesSeeder.buildDefaultSpecies(aviaryId, uid, listOf(uid))
-                        allSpecies.chunked(4).forEach { chunk ->
-                            val batch = db.batch()
-                            chunk.forEach { (speciesDocId, species) ->
-                                batch.set(aviaryRef.collection("species").document(speciesDocId), species.toCreateMap())
-                            }
-                            batch.commit().await()
-                        }
-                    }
+                    pendingSpeciesSeed = aviaryRef to PredefinedSpeciesSeeder.buildDefaultSpecies(aviaryId, uid, listOf(uid))
                     activeAviaryId = aviaryId
                 } else {
                     if (activeAviaryId.isBlank() || aviariesSnap.documents.none { it.id == activeAviaryId }) {
@@ -280,7 +326,7 @@ class AviaryCoreRepository(
                                 val hasAnySpecies = !spCol.whereArrayContains("memberUids", uid).limit(1).get().await().isEmpty
                                 if (!hasAnySpecies) {
                                     PredefinedSpeciesSeeder.buildDefaultSpecies(doc.id, uid, existingAviary.memberUids.ifEmpty { listOf(uid) })
-                                        .chunked(4)
+                                        .chunked(400)
                                         .forEach { chunk ->
                                             val batch = db.batch()
                                             chunk.forEach { (spId, sp) ->
@@ -347,6 +393,19 @@ class AviaryCoreRepository(
                                     userRef.set(sanitized).await()
                                 }
                             }
+                        }
+                    }
+                }
+
+                if (pendingSpeciesSeed != null) {
+                    val (aviaryRef, allSpecies) = pendingSpeciesSeed
+                    runCatching {
+                        allSpecies.chunked(400).forEach { chunk ->
+                            val batch = db.batch()
+                            chunk.forEach { (speciesDocId, species) ->
+                                batch.set(aviaryRef.collection("species").document(speciesDocId), species.toCreateMap())
+                            }
+                            batch.commit().await()
                         }
                     }
                 }
@@ -1615,7 +1674,7 @@ class AviaryCoreRepository(
             val catalog = PredefinedSpeciesSeeder.buildDefaultSpecies(aviary.id, uid, aviary.memberUids)
             val missing = catalog.filter { (id, _) -> id !in existingIds }
 
-            missing.chunked(4).forEach { chunk ->
+            missing.chunked(400).forEach { chunk ->
                 val batch = db.batch()
                 chunk.forEach { (id, sp) ->
                     batch.set(col.document(id), sp.toCreateMap())

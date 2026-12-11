@@ -1,9 +1,7 @@
 package com.example.ui.more
 
 import android.Manifest
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -77,7 +75,6 @@ import com.example.ui.components.SectionHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.theme.LocalAviBreedColors
-import com.example.util.AlarmScheduler
 import com.example.util.EssentialAlertManager
 import com.example.util.NotificationHelper
 import com.example.viewmodel.AviaryWorkspaceData
@@ -189,32 +186,6 @@ fun RemindersScreen(
                                         )
                                     }
                                 }
-                            }
-                        }
-                    }
-
-                    if (!AlarmScheduler.canScheduleExactAlarms(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        item {
-                            Surface(
-                                color = ext.secondarySurface,
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(0.75.dp, ext.divider),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                        }
-                                    }
-                            ) {
-                                Text(
-                                    "Tap to allow Exact Alarms in Android Settings for down-to-the-minute feeding & incubation reminders.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(14.dp)
-                                )
                             }
                         }
                     }
@@ -501,30 +472,6 @@ fun AlarmsManagerDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!AlarmScheduler.canScheduleExactAlarms(context) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Surface(
-                        color = ext.secondarySurface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(0.75.dp, ext.divider),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            }
-                    ) {
-                        Text(
-                            "Tap to allow Exact Alarms in Android Settings for down-to-the-minute feeding & incubation reminders.",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-
                 if (alarms.isEmpty()) {
                     Text(
                         "Set custom reminders (Frequently every 3–12h, Daily, or Once) for chick hand-feeding, egg turning, misting, medication, or cage cleaning.",

@@ -16,8 +16,8 @@ android {
     applicationId = "com.avibreed.avibreed"
     minSdk = 24
     targetSdk = 36
-    versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 2
-    versionName = System.getenv("ANDROID_VERSION_NAME") ?: "2.0"
+    versionCode = 4
+    versionName = "4.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -123,6 +123,10 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   implementation(libs.play.services.location)
+  implementation(libs.play.app.update)
+  implementation(libs.play.app.update.ktx)
+  implementation(libs.play.billing.ktx)
+  implementation(libs.play.services.ads)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

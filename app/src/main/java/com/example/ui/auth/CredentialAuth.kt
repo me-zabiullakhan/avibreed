@@ -405,8 +405,9 @@ object CredentialAuthManager {
                 runCatching { user.updateProfile(profileUpdates).await() }
             }
 
-            // Dispatch verification email
+            // Dispatch verification email and ensure auth claims are settled
             runCatching { user.sendEmailVerification().await() }
+            runCatching { user.getIdToken(true).await() }
 
             AuthResult.Success(user)
         } catch (e: FirebaseAuthException) {

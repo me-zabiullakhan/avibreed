@@ -90,9 +90,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.model.UiState
@@ -117,10 +121,8 @@ import com.example.ui.breeding.PairDetailScreen
 import com.example.ui.breeding.SmartMateFinderScreen
 import com.example.ui.calendar.CalendarScreen
 import com.example.ui.calendar.NotificationsScreen
-import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AviBreedGradientBackground
-import com.example.ui.components.rememberAppUpdateController
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.appStringsFor
@@ -141,17 +143,19 @@ import com.example.ui.more.ReportsScreen
 import com.example.ui.more.ShowcaseScreen
 import com.example.ui.more.TeamAndAviaryScreen
 import com.example.ui.more.TermsOfServiceScreen
+import com.example.monetization.BillingSubscriptionManager
+import com.example.ui.monetization.SubscriptionScreen
 import com.example.ui.species.SpeciesScreen
 import com.example.ui.theme.AvibreedTheme
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.ManropeFontFamily
-import com.example.util.ApkUpdateManager
 import com.example.util.EssentialAlertManager
 import com.example.util.NotificationHelper
 import com.example.util.WeatherService
 import com.example.util.configureAppCheck
 import com.example.viewmodel.AviaryWorkspaceData
 import com.example.viewmodel.AvibreedViewModel
+import com.google.android.gms.ads.MobileAds
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -194,6 +198,7 @@ sealed interface AppDestination {
     data object Reports : AppDestination
     data object Team : AppDestination
     data object Settings : AppDestination
+    data object Subscription : AppDestination
     data object TermsOfService : AppDestination
     data object PrivacyPolicy : AppDestination
 }
@@ -211,6 +216,7 @@ class MainActivity : ComponentActivity() {
         configureAppCheck(this, intent)
         enableEdgeToEdge()
         NotificationHelper.ensureChannel(this)
+        runCatching { MobileAds.initialize(this) {} }
         setContent {
             AvibreedRoot()
         }
@@ -256,6 +262,8 @@ fun AvibreedRoot() {
     var signInLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var aviaryProvisionedUid by remember { mutableStateOf<String?>(null) }
+    var provisionError by remember { mutableStateOf<String?>(null) }
+    var provisionRetrySeq by remember { mutableIntStateOf(0) }
     var activeThemeMode by remember {
         mutableStateOf(prefs.getString("preferred_theme_mode", "White") ?: "White")
     }
@@ -271,13 +279,12 @@ fun AvibreedRoot() {
         mutableStateOf(!onboardingCompleted)
     }
 
-    val startupUpdateController = rememberAppUpdateController()
-
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             currentUser = auth.currentUser
             if (auth.currentUser == null) {
                 aviaryProvisionedUid = null
+                provisionError = null
                 activeThemeMode = "White"
             }
         }
@@ -286,27 +293,32 @@ fun AvibreedRoot() {
     }
 
     LaunchedEffect(Unit) {
-        launch {
-            runCatching { ApkUpdateManager.checkForUpdate(context) }.getOrNull()?.let { info ->
-                startupUpdateController.openForUpdate(info)
-            }
-        }
         if (currentUser == null) {
             currentUser = CredentialAuthManager.attemptAutoSignIn(context)
         }
         authChecked = true
     }
 
-    LaunchedEffect(currentUser?.uid, holdAuthScreenForFlow) {
+    LaunchedEffect(currentUser?.uid, holdAuthScreenForFlow, provisionRetrySeq) {
         val user = currentUser
         if (user != null && !holdAuthScreenForFlow && aviaryProvisionedUid != user.uid) {
+            provisionError = null
             val db = FirestoreProvider.getDatabase(context)
             val coreRepo = AviaryCoreRepository(db)
-            withTimeoutOrNull(12_000L) {
+            val provisionRes = withTimeoutOrNull(25_000L) {
                 coreRepo.ensureUserAndDefaultAviary(user, pendingPhoneNumber)
             }
-            aviaryProvisionedUid = user.uid
-            pendingPhoneNumber = ""
+            if (provisionRes == null) {
+                provisionError = "Workspace setup timed out. Please check your connection and try again."
+            } else {
+                provisionRes.onSuccess {
+                    aviaryProvisionedUid = user.uid
+                    pendingPhoneNumber = ""
+                    provisionError = null
+                }.onFailure { err ->
+                    provisionError = err.toUserFriendlyMessage()
+                }
+            }
         }
     }
 
@@ -462,10 +474,7 @@ fun AvibreedRoot() {
                                                     .onSuccess {
                                                         aviaryProvisionedUid = authUser.uid
                                                         pendingPhoneNumber = ""
-                                                    }
-                                                    .onFailure { _ ->
-                                                        aviaryProvisionedUid = authUser.uid
-                                                        pendingPhoneNumber = ""
+                                                        provisionError = null
                                                     }
                                                 currentUser = authUser
                                                 holdAuthScreenForFlow = false
@@ -511,10 +520,7 @@ fun AvibreedRoot() {
                                                     .onSuccess {
                                                         aviaryProvisionedUid = authUser.uid
                                                         pendingPhoneNumber = ""
-                                                    }
-                                                    .onFailure { _ ->
-                                                        aviaryProvisionedUid = authUser.uid
-                                                        pendingPhoneNumber = ""
+                                                        provisionError = null
                                                     }
                                                 currentUser = authUser
                                                 holdAuthScreenForFlow = false
@@ -544,15 +550,66 @@ fun AvibreedRoot() {
                     }
                     aviaryProvisionedUid != user.uid -> {
                         AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                                    Spacer(Modifier.height(12.dp))
-                                    Text(
-                                        "Preparing your AVIBREED workspace...",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onBackground
-                                    )
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val err = provisionError
+                                if (err == null) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(
+                                            "Preparing your AVIBREED workspace...",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+                                    }
+                                } else {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.widthIn(max = 360.dp)
+                                    ) {
+                                        Text(
+                                            "Could not prepare your workspace",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            err,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        CredentialAuthManager.signOut(context)
+                                                        currentUser = null
+                                                        aviaryProvisionedUid = null
+                                                        provisionError = null
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("provision_sign_out_btn")
+                                            ) {
+                                                Text("Sign Out")
+                                            }
+                                            Button(
+                                                onClick = {
+                                                    provisionError = null
+                                                    provisionRetrySeq++
+                                                },
+                                                modifier = Modifier.testTag("retry_provisioning_btn")
+                                            ) {
+                                                Text("Retry Setup")
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -584,8 +641,6 @@ fun AvibreedRoot() {
                         }
                     }
                 }
-
-                AppUpdateDialog(controller = startupUpdateController)
             }
         }
     }
@@ -643,6 +698,20 @@ private fun AvibreedWorkspaceShell(
     }
 
     val workspaceContext = LocalContext.current
+    val billingManager = remember(workspaceContext) {
+        BillingSubscriptionManager.getInstance(workspaceContext)
+    }
+    val subscriptionState by billingManager.state.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, billingManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                billingManager.refreshPurchasesAndProducts()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val workspacePrefs = remember(workspaceContext) {
         workspaceContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
     }
@@ -728,6 +797,7 @@ private fun AvibreedWorkspaceShell(
                 AppDestination.Reminders,
                 AppDestination.Profile,
                 AppDestination.Settings,
+                AppDestination.Subscription,
                 AppDestination.TermsOfService,
                 AppDestination.PrivacyPolicy,
                 AppDestination.Team
@@ -757,7 +827,8 @@ private fun AvibreedWorkspaceShell(
             TopTab(AppDestination.More, s.navMenu, Icons.Rounded.Menu, "nav_more"),
         )
     }
-    val isTopTab = !needsModeSelection && tabs.any { it.dest == currentDest }
+    val hasLoadedData = resolvedData != null
+    val isTopTab = hasLoadedData && !needsModeSelection && tabs.any { it.dest == currentDest }
     val useRail = LocalConfiguration.current.screenWidthDp >= 700
 
     Scaffold(
@@ -816,10 +887,37 @@ private fun AvibreedWorkspaceShell(
                         }
                         is UiState.Error -> {
                             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("Could not load aviary data", style = MaterialTheme.typography.titleMedium)
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(state.message, style = MaterialTheme.typography.bodySmall)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.widthIn(max = 360.dp)
+                                ) {
+                                    Text(
+                                        "Could not load aviary data",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        state.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        OutlinedButton(
+                                            onClick = onSignOut,
+                                            modifier = Modifier.testTag("error_sign_out_btn")
+                                        ) {
+                                            Text("Sign Out")
+                                        }
+                                        Button(
+                                            onClick = vm::retryWorkspaceLoad,
+                                            modifier = Modifier.testTag("retry_load_btn")
+                                        ) {
+                                            Text("Retry")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -907,6 +1005,8 @@ private fun AvibreedWorkspaceShell(
                                     onOpenSmartMate = { navigateTo(AppDestination.SmartMateFinder()) },
                                     onOpenAiPhotoCheck = { navigateTo(AppDestination.AiPhotoCheck()) },
                                     onOpenQrScanner = { navigateTo(AppDestination.QrScanner) },
+                                    isProSubscribed = subscriptionState.isProSubscribed,
+                                    onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                     onCreateAviary = vm::createNewAviary,
                                 )
                                 AppDestination.Birds -> BirdsScreen(
@@ -1124,6 +1224,8 @@ private fun AvibreedWorkspaceShell(
                                     onOpenSettings = { navigateTo(AppDestination.Profile) },
                                     onOpenReminders = { navigateTo(AppDestination.Reminders) },
                                     onOpenGenetics = { navigateTo(AppDestination.GeneticsCalculator()) },
+                                    isProSubscribed = subscriptionState.isProSubscribed,
+                                    onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                     onSwitchAviary = vm::switchAviary,
                                     onUpdateAviary = vm::updateActiveAviary,
                                     onCreateAviary = vm::createNewAviary,
@@ -1212,7 +1314,23 @@ private fun AvibreedWorkspaceShell(
                                     onCreateAviary = vm::createNewAviary,
                                     onOpenTermsOfService = { navigateTo(AppDestination.TermsOfService) },
                                     onOpenPrivacyPolicy = { navigateTo(AppDestination.PrivacyPolicy) },
+                                    isProSubscribed = subscriptionState.isProSubscribed,
+                                    onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                     onSignOut = onSignOut,
+                                )
+                                AppDestination.Subscription -> SubscriptionScreen(
+                                    state = subscriptionState,
+                                    onRefreshPlans = billingManager::refreshPurchasesAndProducts,
+                                    onPurchaseOffer = { offer ->
+                                        workspaceContext.findActivity()?.let { activity ->
+                                            billingManager.launchPurchase(activity, offer)
+                                        }
+                                    },
+                                    onRestorePurchases = billingManager::restorePurchases,
+                                    onManageSubscriptions = { billingManager.openManageSubscriptions(workspaceContext) },
+                                    onOpenTermsOfService = { navigateTo(AppDestination.TermsOfService) },
+                                    onOpenPrivacyPolicy = { navigateTo(AppDestination.PrivacyPolicy) },
+                                    onBack = { navigateBack() }
                                 )
                                 AppDestination.TermsOfService -> TermsOfServiceScreen(
                                     onBack = { navigateBack() }

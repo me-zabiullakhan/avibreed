@@ -4,7 +4,6 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.util.Log
 import com.example.data.model.AviaryAlarm
 import org.json.JSONArray
@@ -67,15 +66,6 @@ object AlarmScheduler {
         removeIdFromSet(context, KEY_FIRED_ONCE_IDS, alarmId)
     }
 
-    fun canScheduleExactAlarms(context: Context): Boolean {
-        val mgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            mgr.canScheduleExactAlarms()
-        } else {
-            true
-        }
-    }
-
     fun scheduleAlarm(context: Context, alarm: AviaryAlarm, persistToCache: Boolean = true) {
         val idKey = alarm.id.ifBlank { "${alarm.title}_${alarm.hour}_${alarm.minute}" }
         if (isAlarmDeleted(context, idKey)) {
@@ -123,11 +113,7 @@ object AlarmScheduler {
         )
         val mgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         runCatching {
-            if (canScheduleExactAlarms(context)) {
-                mgr.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
-            } else {
-                mgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
-            }
+            mgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
         }.onFailure { err ->
             Log.e(TAG, "Failed scheduling alarm ${normalized.title}", err)
         }

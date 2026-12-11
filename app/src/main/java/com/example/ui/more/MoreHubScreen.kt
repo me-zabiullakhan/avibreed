@@ -66,6 +66,8 @@ import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedTopBar
 import com.example.ui.dashboard.AccentSectionHeader
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.monetization.AdMobBannerCard
+import com.example.ui.monetization.ProSubscriptionSummaryCard
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -87,6 +89,8 @@ fun MoreHubScreen(
     onOpenSettings: () -> Unit,
     onOpenReminders: () -> Unit = {},
     onOpenGenetics: () -> Unit = {},
+    isProSubscribed: Boolean = false,
+    onOpenSubscription: () -> Unit = {},
     onSwitchAviary: (String) -> Unit = {},
     onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
     onCreateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -190,6 +194,22 @@ fun MoreHubScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    item {
+                        ProSubscriptionSummaryCard(
+                            isProSubscribed = isProSubscribed,
+                            onClick = onOpenSubscription
+                        )
+                    }
+
+                    if (!isProSubscribed) {
+                        item {
+                            AdMobBannerCard(
+                                isProSubscribed = isProSubscribed,
+                                onUpgradeClick = onOpenSubscription
+                            )
                         }
                     }
 
