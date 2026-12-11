@@ -106,8 +106,8 @@ import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.FemalePurple
-import com.example.ui.theme.FemalePurpleDark
+import com.example.ui.theme.FemalePink
+import com.example.ui.theme.FemalePinkDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -437,7 +437,7 @@ fun PairDetailScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                            val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
+                                            val femaleAccent = if (isDark) FemalePinkDark else FemalePink
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -727,7 +727,7 @@ fun PairDetailScreen(
                                         ParentGeneticsChipCard(
                                             label = "Female Genes ♀",
                                             bird = femaleBird,
-                                            accentColor = if (isDark) FemalePurpleDark else FemalePurple,
+                                            accentColor = if (isDark) FemalePinkDark else FemalePink,
                                             canEdit = data.canManageBreeding && femaleBird != null,
                                             onClick = { femaleBird?.let { editingGeneticsTarget = it to false } },
                                             modifier = Modifier.weight(1f).testTag("pair_set_female_genetics_btn")

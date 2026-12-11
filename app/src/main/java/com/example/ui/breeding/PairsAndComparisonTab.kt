@@ -84,8 +84,8 @@ import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
-import com.example.ui.theme.FemalePurple
-import com.example.ui.theme.FemalePurpleDark
+import com.example.ui.theme.FemalePink
+import com.example.ui.theme.FemalePinkDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -310,7 +310,7 @@ fun PairsAndComparisonTab(
                     val ext = LocalAviBreedColors.current
                     val isDark = isDarkTheme()
                     val maleAccent = if (isDark) SkyMaleBlueDark else SkyMaleBlue
-                    val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
+                    val femaleAccent = if (isDark) FemalePinkDark else FemalePink
 
                     Box(
                         modifier = Modifier

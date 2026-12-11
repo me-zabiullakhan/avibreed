@@ -101,10 +101,10 @@ import com.example.ui.components.PhotoPickerRow
 import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.theme.AmberGold
-import com.example.ui.theme.FemalePurple
-import com.example.ui.theme.FemalePurpleDark
-import com.example.ui.theme.FemalePurpleTopGradientDark
-import com.example.ui.theme.FemalePurpleTopGradientLight
+import com.example.ui.theme.FemalePink
+import com.example.ui.theme.FemalePinkDark
+import com.example.ui.theme.FemalePinkTopGradientDark
+import com.example.ui.theme.FemalePinkTopGradientLight
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.MaleBlueTopGradientDark
 import com.example.ui.theme.MaleBlueTopGradientLight
@@ -169,7 +169,7 @@ fun BirdDetailScreen(
     val bgColor = MaterialTheme.colorScheme.background
     val genderTopGradientStops = remember(bird?.gender, isDark, bgColor) {
         when (bird?.gender) {
-            "Female" -> (if (isDark) FemalePurpleTopGradientDark else FemalePurpleTopGradientLight) + bgColor
+            "Female" -> (if (isDark) FemalePinkTopGradientDark else FemalePinkTopGradientLight) + bgColor
             "Male" -> (if (isDark) MaleBlueTopGradientDark else MaleBlueTopGradientLight) + bgColor
             else -> null
         }
@@ -596,7 +596,7 @@ private fun SimplifiedBirdDetailCard(
             }
             Spacer(Modifier.height(14.dp))
 
-            val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
+            val femaleAccent = if (isDark) FemalePinkDark else FemalePink
             val maleAccent = if (isDark) SkyMaleBlueDark else SkyMaleBlue
             val heroBorder = when (bird.gender) {
                 "Female" -> femaleAccent
@@ -746,7 +746,7 @@ private fun SimplifiedBirdDetailCard(
                     }
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, speciesName = pedigree.mother?.speciesName ?: bird.speciesName, borderColor = if (isDark) FemalePurpleDark else FemalePurple)
+                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, speciesName = pedigree.mother?.speciesName ?: bird.speciesName, borderColor = if (isDark) FemalePinkDark else FemalePink)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(damSub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(damTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -892,14 +892,14 @@ private fun InPairDeleteBlockedSheet(
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(
-                                (if (isDark) FemalePurpleDark else FemalePurple).copy(alpha = 0.14f)
+                                (if (isDark) FemalePinkDark else FemalePink).copy(alpha = 0.14f)
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Favorite,
                             contentDescription = null,
-                            tint = if (isDark) FemalePurpleDark else FemalePurple,
+                            tint = if (isDark) FemalePinkDark else FemalePink,
                             modifier = Modifier.size(20.dp)
                         )
                     }

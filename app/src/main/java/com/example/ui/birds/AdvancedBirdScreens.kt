@@ -113,8 +113,8 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
-import com.example.ui.theme.FemalePurple
-import com.example.ui.theme.FemalePurpleDark
+import com.example.ui.theme.FemalePink
+import com.example.ui.theme.FemalePinkDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
@@ -151,7 +151,7 @@ fun AdvancedBirdDetailContent(
     val cardBorder = BorderStroke(0.75.dp, ext.divider)
 
     val isDark = isDarkTheme()
-    val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
+    val femaleAccent = if (isDark) FemalePinkDark else FemalePink
     val maleAccent = if (isDark) SkyMaleBlueDark else SkyMaleBlue
     val partnerPair = remember(bird.id, data.pairs) {
         data.pairs.firstOrNull {
@@ -1500,13 +1500,13 @@ private fun BirdPedigreeTree(
                         size = 54.dp,
                         circle = true,
                         speciesName = motherBird?.speciesName ?: bird.speciesName,
-                        borderColor = FemalePurple
+                        borderColor = FemalePink
                     )
                 } else {
                     DashedCircularNode(
                         label = "Add mother",
-                        borderColor = FemalePurple,
-                        badgeColor = FemalePurple
+                        borderColor = FemalePink,
+                        badgeColor = FemalePink
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1833,7 +1833,7 @@ fun AdvancedEditBirdScreen(
                     ) {
                         listOf(
                             Triple("Male", "♂ Male", SkyMaleBlue),
-                            Triple("Female", "♀ Female", FemalePurple),
+                            Triple("Female", "♀ Female", FemalePink),
                             Triple("Unknown", "? Other", MaterialTheme.colorScheme.onSurfaceVariant)
                         ).forEach { (gKey, gLabel, gColor) ->
                             val isSelected = gender == gKey

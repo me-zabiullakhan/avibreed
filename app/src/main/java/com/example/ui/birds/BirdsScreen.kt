@@ -78,8 +78,8 @@ import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.toneForStatus
 import com.example.ui.i18n.LocalAppStrings
-import com.example.ui.theme.FemalePurple
-import com.example.ui.theme.FemalePurpleDark
+import com.example.ui.theme.FemalePink
+import com.example.ui.theme.FemalePinkDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.MutedInk
 import com.example.ui.theme.PinkFemaleRose
@@ -440,16 +440,16 @@ private fun BirdDirectoryCard(
         "Male" -> BirdCardGenderPalette(
             glyph = "♂",
             accent = if (isDark) SkyMaleBlueDark else SkyMaleBlue,
-            surface = if (isDark) Color(0xFF1C2535) else Color(0xFFF3F8FF),
-            plinth = SkyMaleBlue.copy(alpha = if (isDark) 0.34f else 0.20f),
-            border = SkyMaleBlue.copy(alpha = if (isDark) 0.42f else 0.24f),
+            surface = if (isDark) Color(0xFF182B42) else Color(0xFFE0F0FF),
+            plinth = SkyMaleBlue.copy(alpha = if (isDark) 0.48f else 0.36f),
+            border = SkyMaleBlue.copy(alpha = if (isDark) 0.58f else 0.46f),
         )
         "Female" -> BirdCardGenderPalette(
             glyph = "♀",
-            accent = if (isDark) FemalePurpleDark else FemalePurple,
-            surface = if (isDark) Color(0xFF271F36) else Color(0xFFF7F3FF),
-            plinth = FemalePurple.copy(alpha = if (isDark) 0.36f else 0.20f),
-            border = FemalePurple.copy(alpha = if (isDark) 0.44f else 0.24f),
+            accent = if (isDark) FemalePinkDark else FemalePink,
+            surface = if (isDark) Color(0xFF3A1D2F) else Color(0xFFFCE7F3),
+            plinth = FemalePink.copy(alpha = if (isDark) 0.48f else 0.36f),
+            border = FemalePink.copy(alpha = if (isDark) 0.58f else 0.46f),
         )
         else -> BirdCardGenderPalette(
             glyph = "?",
@@ -485,7 +485,7 @@ private fun BirdDirectoryCard(
         Card(
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = palette.surface),
-            border = BorderStroke(1.dp, palette.border),
+            border = BorderStroke(1.2.dp, palette.border),
             elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -503,7 +503,7 @@ private fun BirdDirectoryCard(
                     height = 74.dp,
                     circle = false,
                     speciesName = bird.speciesName,
-                    borderColor = palette.accent.copy(alpha = 0.48f)
+                    borderColor = palette.accent.copy(alpha = 0.65f)
                 )
                 Spacer(Modifier.width(14.dp))
                 Column(
@@ -524,7 +524,7 @@ private fun BirdDirectoryCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(palette.accent.copy(alpha = 0.14f))
+                                .background(palette.accent.copy(alpha = 0.20f))
                                 .padding(horizontal = 7.dp, vertical = 1.dp),
                             contentAlignment = Alignment.Center
                         ) {
