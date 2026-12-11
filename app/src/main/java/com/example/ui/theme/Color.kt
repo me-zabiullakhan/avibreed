@@ -79,7 +79,36 @@ val SlateNeutral = Color(0xFF6B6574)
 val SlateContainer = Color(0xFFF2EFF6)
 
 val SkyMaleBlue = Color(0xFF0284C7)           // Male indicator
-val PinkFemaleRose = Color(0xFFF05B3D)        // Female indicator (coral-orange)
+val SkyMaleBlueDark = Color(0xFF38BDF8)       // Male indicator (dark surface contrast)
+val PinkFemaleRose = Color(0xFFF05B3D)        // Legacy coral accent
+val FemalePurple = Color(0xFF7C3AED)          // Female indicator (purple)
+val FemalePurpleDark = Color(0xFFA78BFA)      // Female indicator (dark surface contrast)
+
+val MaleBlueTopGradientLight = listOf(
+    Color(0xFF0369A1),
+    Color(0xFF0EA5E9),
+    Color(0xFFBAE6FD),
+    Color(0xFFF0F9FF),
+)
+
+val MaleBlueTopGradientDark = listOf(
+    Color(0xFF0B3B5C),
+    Color(0xFF102B42),
+    Color(0xFF16202C),
+)
+
+val FemalePurpleTopGradientLight = listOf(
+    Color(0xFF5B21B6),
+    Color(0xFF7C3AED),
+    Color(0xFFC4B5FD),
+    Color(0xFFF3EEFF),
+)
+
+val FemalePurpleTopGradientDark = listOf(
+    Color(0xFF4A1D7A),
+    Color(0xFF341957),
+    Color(0xFF211730),
+)
 
 // Backward-compatible semantic aliases harmonized to the new design system
 val CanopyGreen = LightAccent

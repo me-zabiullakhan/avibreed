@@ -135,10 +135,12 @@ private val LocalHeaderOnGradient = staticCompositionLocalOf { false }
 @Composable
 fun AviBreedGradientBackground(
     modifier: Modifier = Modifier,
+    customTopGradientStops: List<Color>? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val ext = LocalAviBreedColors.current
     val bg = MaterialTheme.colorScheme.background
+    val resolvedStops = customTopGradientStops ?: ext.topGradientStops
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -149,7 +151,7 @@ fun AviBreedGradientBackground(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(gradientHeight)
-                .background(Brush.verticalGradient(ext.topGradientStops))
+                .background(Brush.verticalGradient(resolvedStops))
         )
         content()
     }

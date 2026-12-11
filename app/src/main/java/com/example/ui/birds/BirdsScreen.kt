@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -77,10 +78,15 @@ import com.example.ui.components.SearchWithTuneBar
 import com.example.ui.components.StatusPill
 import com.example.ui.components.toneForStatus
 import com.example.ui.i18n.LocalAppStrings
+import com.example.ui.theme.FemalePurple
+import com.example.ui.theme.FemalePurpleDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.MutedInk
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
+import com.example.ui.theme.SkyMaleBlueDark
+import com.example.ui.theme.SlateNeutral
+import com.example.ui.theme.isDarkTheme
 import com.example.util.ReportExporter
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -415,16 +421,43 @@ fun BirdsScreen(
     }
 }
 
+private data class BirdCardGenderPalette(
+    val glyph: String,
+    val accent: Color,
+    val surface: Color,
+    val plinth: Color,
+    val border: Color,
+)
+
 @Composable
 private fun BirdDirectoryCard(
     bird: Bird,
     onClick: () -> Unit,
 ) {
     val ext = LocalAviBreedColors.current
-    val (sexGlyph, sexColor) = when (bird.gender) {
-        "Male" -> "♂" to SkyMaleBlue
-        "Female" -> "♀" to PinkFemaleRose
-        else -> "?" to MutedInk
+    val isDark = isDarkTheme()
+    val palette = when (bird.gender) {
+        "Male" -> BirdCardGenderPalette(
+            glyph = "♂",
+            accent = if (isDark) SkyMaleBlueDark else SkyMaleBlue,
+            surface = if (isDark) Color(0xFF1C2535) else Color(0xFFF3F8FF),
+            plinth = SkyMaleBlue.copy(alpha = if (isDark) 0.34f else 0.20f),
+            border = SkyMaleBlue.copy(alpha = if (isDark) 0.42f else 0.24f),
+        )
+        "Female" -> BirdCardGenderPalette(
+            glyph = "♀",
+            accent = if (isDark) FemalePurpleDark else FemalePurple,
+            surface = if (isDark) Color(0xFF271F36) else Color(0xFFF7F3FF),
+            plinth = FemalePurple.copy(alpha = if (isDark) 0.36f else 0.20f),
+            border = FemalePurple.copy(alpha = if (isDark) 0.44f else 0.24f),
+        )
+        else -> BirdCardGenderPalette(
+            glyph = "?",
+            accent = if (isDark) Color(0xFFB9B0C5) else SlateNeutral,
+            surface = MaterialTheme.colorScheme.surface,
+            plinth = ext.divider.copy(alpha = if (isDark) 0.75f else 0.90f),
+            border = ext.divider,
+        )
     }
     val ageMonths = remember(bird.birthDate, bird.estimatedAgeMonths) {
         val days = BreedingAnalytics.daysBetween(bird.birthDate, BreedingAnalytics.todayIso())
@@ -435,127 +468,144 @@ private fun BirdDirectoryCard(
         .joinToString(" · ")
     val titleText = bird.name.ifBlank { bird.birdCode }
 
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(0.75.dp, ext.divider),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
             .testTag("bird_card_${bird.id}")
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // 3D extruded bottom plinth subtly tinted by bird gender
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 5.dp, start = 2.dp, end = 2.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(palette.plinth)
+        )
+
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = palette.surface),
+            border = BorderStroke(1.dp, palette.border),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 5.dp)
+                .clickable(onClick = onClick)
         ) {
-            PhotoThumbnail(
-                path = bird.photoPaths.firstOrNull().orEmpty(),
-                contentDescription = bird.displayTitle(),
-                size = 56.dp,
-                height = 74.dp,
-                circle = false,
-                speciesName = bird.speciesName,
-                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = titleText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(sexColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 7.dp, vertical = 1.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = sexGlyph,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = sexColor
-                        )
-                    }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                PhotoThumbnail(
+                    path = bird.photoPaths.firstOrNull().orEmpty(),
+                    contentDescription = bird.displayTitle(),
+                    size = 56.dp,
+                    height = 74.dp,
+                    circle = false,
+                    speciesName = bird.speciesName,
+                    borderColor = palette.accent.copy(alpha = 0.48f)
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    if (bird.speciesName.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = titleText,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(ext.secondarySurface)
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .background(palette.accent.copy(alpha = 0.14f))
+                                .padding(horizontal = 7.dp, vertical = 1.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = bird.speciesName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                text = palette.glyph,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent
+                            )
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (bird.speciesName.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.65f else 0.90f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = bird.speciesName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (mutationText.isNotBlank()) {
+                            Text(
+                                text = mutationText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    if (mutationText.isNotBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = mutationText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "#${bird.ringNumber.ifBlank { "No ring" }}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text("·", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Rounded.Schedule,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(
-                            text = "${ageMonths}m",
+                            text = "#${bird.ringNumber.ifBlank { "No ring" }}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text("·", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = "${ageMonths}m",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                StatusPill(bird.availabilityStatus, toneForStatus(bird.availabilityStatus))
-                Icon(
-                    Icons.Rounded.ArrowOutward,
-                    contentDescription = "Open Bird Details",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Spacer(Modifier.width(8.dp))
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    StatusPill(bird.availabilityStatus, toneForStatus(bird.availabilityStatus))
+                    Icon(
+                        Icons.Rounded.ArrowOutward,
+                        contentDescription = "Open Bird Details",
+                        tint = palette.accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

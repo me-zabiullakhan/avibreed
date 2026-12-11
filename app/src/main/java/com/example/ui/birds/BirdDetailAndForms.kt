@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,12 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Female
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Male
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -44,14 +48,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,14 +66,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.Aviary
 import com.example.data.model.AviaryShowcase
 import com.example.data.model.Bird
@@ -76,6 +87,7 @@ import com.example.domain.BirdCatalogHelpers
 import com.example.domain.BreedingAnalytics
 import com.example.domain.PedigreeAnalyzer
 import com.example.domain.PedigreeSummary
+import com.example.ui.breeding.ConcentricRingsAvatar
 import com.example.ui.components.AviBirdVector
 import com.example.ui.components.AviBreedGradientBackground
 import com.example.ui.components.AvibreedFieldShape
@@ -89,9 +101,16 @@ import com.example.ui.components.PhotoPickerRow
 import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.theme.AmberGold
+import com.example.ui.theme.FemalePurple
+import com.example.ui.theme.FemalePurpleDark
+import com.example.ui.theme.FemalePurpleTopGradientDark
+import com.example.ui.theme.FemalePurpleTopGradientLight
 import com.example.ui.theme.LocalAviBreedColors
+import com.example.ui.theme.MaleBlueTopGradientDark
+import com.example.ui.theme.MaleBlueTopGradientLight
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
+import com.example.ui.theme.SkyMaleBlueDark
 import com.example.ui.theme.isDarkTheme
 import com.example.viewmodel.AviaryWorkspaceData
 
@@ -147,7 +166,19 @@ fun BirdDetailScreen(
         return
     }
 
-    AviBreedGradientBackground(modifier = Modifier.fillMaxSize()) {
+    val bgColor = MaterialTheme.colorScheme.background
+    val genderTopGradientStops = remember(bird?.gender, isDark, bgColor) {
+        when (bird?.gender) {
+            "Female" -> (if (isDark) FemalePurpleTopGradientDark else FemalePurpleTopGradientLight) + bgColor
+            "Male" -> (if (isDark) MaleBlueTopGradientDark else MaleBlueTopGradientLight) + bgColor
+            else -> null
+        }
+    }
+
+    AviBreedGradientBackground(
+        modifier = Modifier.fillMaxSize(),
+        customTopGradientStops = genderTopGradientStops
+    ) {
         Scaffold(
             containerColor = Color.Transparent,
             topBar = {
@@ -248,30 +279,58 @@ fun BirdDetailScreen(
         )
     }
 
+    val linkedPair = remember(bird?.id, data.pairs) {
+        if (bird == null) null
+        else data.pairs.firstOrNull { pair ->
+            (pair.maleBirdId == bird.id || pair.femaleBirdId == bird.id) &&
+                pair.status !in listOf("Separated", "Retired")
+        }
+    }
+
     if (showDeleteConfirm && bird != null) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete bird?") },
-            text = { Text("Are you sure you want to delete ${bird.displayTitle()}? This action cannot be undone.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteBird(bird)
-                        showDeleteConfirm = false
-                        onBack()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
-                    modifier = Modifier.testTag("confirm_delete_button")
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancel")
-                }
+        if (linkedPair != null) {
+            val pairMaleTitle = remember(linkedPair.maleBirdId, linkedPair.maleLabel, data.birds) {
+                data.birds.firstOrNull { it.id == linkedPair.maleBirdId }?.displayTitle()
+                    ?: linkedPair.maleLabel.ifBlank { "Male" }
             }
-        )
+            val pairFemaleTitle = remember(linkedPair.femaleBirdId, linkedPair.femaleLabel, data.birds) {
+                data.birds.firstOrNull { it.id == linkedPair.femaleBirdId }?.displayTitle()
+                    ?: linkedPair.femaleLabel.ifBlank { "Female" }
+            }
+            InPairDeleteBlockedSheet(
+                birdTitle = bird.displayTitle(),
+                pairTitle = "$pairMaleTitle × $pairFemaleTitle",
+                onOpenPair = {
+                    showDeleteConfirm = false
+                    onOpenPairDetail(linkedPair.id)
+                },
+                onDismiss = { showDeleteConfirm = false }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false },
+                title = { Text("Delete bird?") },
+                text = { Text("Are you sure you want to delete ${bird.displayTitle()}? This action cannot be undone.") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            onDeleteBird(bird)
+                            showDeleteConfirm = false
+                            onBack()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
+                        modifier = Modifier.testTag("confirm_delete_button")
+                    ) {
+                        Text("Delete")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirm = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 
     if (showParentsDialog && bird != null) {
@@ -537,6 +596,13 @@ private fun SimplifiedBirdDetailCard(
             }
             Spacer(Modifier.height(14.dp))
 
+            val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
+            val maleAccent = if (isDark) SkyMaleBlueDark else SkyMaleBlue
+            val heroBorder = when (bird.gender) {
+                "Female" -> femaleAccent
+                "Male" -> maleAccent
+                else -> MaterialTheme.colorScheme.primary
+            }
             Box(
                 modifier = Modifier
                     .size(114.dp)
@@ -548,7 +614,7 @@ private fun SimplifiedBirdDetailCard(
                     size = 110.dp,
                     circle = true,
                     speciesName = bird.speciesName,
-                    borderColor = MaterialTheme.colorScheme.primary,
+                    borderColor = heroBorder,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
@@ -572,7 +638,7 @@ private fun SimplifiedBirdDetailCard(
             )
             SimplifiedDetailItemRow(
                 icon = if (bird.gender == "Female") Icons.Rounded.Female else Icons.Rounded.Male,
-                iconTint = if (bird.gender == "Female") PinkFemaleRose else SkyMaleBlue,
+                iconTint = if (bird.gender == "Female") femaleAccent else maleAccent,
                 text = bird.gender.ifBlank { "Unknown" }
             )
             SimplifiedDetailItemRow(
@@ -592,12 +658,12 @@ private fun SimplifiedBirdDetailCard(
             )
             SimplifiedDetailItemRow(
                 icon = Icons.Rounded.Schedule,
-                iconTint = PinkFemaleRose,
+                iconTint = femaleAccent,
                 text = exactAge
             )
             SimplifiedDetailItemRow(
                 icon = Icons.Rounded.Info,
-                iconTint = SkyMaleBlue,
+                iconTint = maleAccent,
                 text = if (bird.healthStatus == "Healthy" && bird.availabilityStatus in listOf("Available", "Paired")) "Healthy & Active" else "${bird.healthStatus} · ${bird.availabilityStatus}"
             )
 
@@ -680,7 +746,7 @@ private fun SimplifiedBirdDetailCard(
                     }
                 ) {
                     Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, speciesName = pedigree.mother?.speciesName ?: bird.speciesName, borderColor = PinkFemaleRose)
+                        PhotoThumbnail(path = damPhoto, contentDescription = "Mother", size = 38.dp, circle = true, speciesName = pedigree.mother?.speciesName ?: bird.speciesName, borderColor = if (isDark) FemalePurpleDark else FemalePurple)
                         Column(modifier = Modifier.weight(1f)) {
                             Text(damSub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(damTitle, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -717,6 +783,167 @@ private fun SimplifiedBirdDetailCard(
                         Text("Delete Bird", style = MaterialTheme.typography.labelLarge)
                     }
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun InPairDeleteBlockedSheet(
+    birdTitle: String,
+    pairTitle: String,
+    onOpenPair: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ext = LocalAviBreedColors.current
+    val isDark = isDarkTheme()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val badgeGradient = remember(isDark, ext) {
+        if (isDark) {
+            listOf(Color(0xFF6D28D9), Color(0xFF93186C))
+        } else {
+            listOf(Color(0xFF3F1D8C), Color(0xFF8B1663))
+        }
+    }
+    val ringColor = if (isDark) Color(0xFFA78BFA) else Color(0xFF94A3B8)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.testTag("bird_in_pair_delete_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            ConcentricRingsAvatar(
+                statusColor = ringColor,
+                size = 110.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(badgeGradient)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "UNPAIR FIRST TO DELETE",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "$birdTitle is in a pair",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "A bird in a pair cannot be deleted — the pair keeps its clutches and eggs. Unpair it first, then delete the bird.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                lineHeight = 20.sp
+            )
+
+            Spacer(Modifier.height(22.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = ext.secondarySurface.copy(alpha = if (isDark) 0.55f else 0.42f),
+                border = BorderStroke(1.dp, ext.divider),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenPair)
+                    .testTag("in_pair_open_pair_btn")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                (if (isDark) FemalePurpleDark else FemalePurple).copy(alpha = 0.14f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Favorite,
+                            contentDescription = null,
+                            tint = if (isDark) FemalePurpleDark else FemalePurple,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = pairTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "Open the pair to unpair it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Open pair",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("in_pair_sheet_close_btn")
+            ) {
+                Text(
+                    text = "Close",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

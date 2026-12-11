@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Egg
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.RotateRight
@@ -105,9 +106,12 @@ import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.FemalePurple
+import com.example.ui.theme.FemalePurpleDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
+import com.example.ui.theme.SkyMaleBlueDark
 import com.example.ui.theme.isDarkTheme
 import com.example.util.AiVisionUiState
 import com.example.util.EggCandlingAnalysisResult
@@ -192,6 +196,7 @@ fun PairDetailScreen(
 
     var showEditPair by remember { mutableStateOf(false) }
     var showStatusDialog by remember { mutableStateOf(false) }
+    var showUnpairConfirm by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAddEggQuick by remember { mutableStateOf(false) }
     var showCreateClutch by remember { mutableStateOf(false) }
@@ -432,11 +437,12 @@ fun PairDetailScreen(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                            val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(2.dp)
-                                                    .background(PinkFemaleRose.copy(alpha = 0.6f))
+                                                    .background(femaleAccent.copy(alpha = 0.6f))
                                             )
                                             PhotoThumbnail(
                                                 path = femaleBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { pair.photoPath },
@@ -444,7 +450,7 @@ fun PairDetailScreen(
                                                 size = 82.dp,
                                                 circle = true,
                                                 speciesName = femaleBird?.speciesName ?: pair.speciesName,
-                                                borderColor = PinkFemaleRose
+                                                borderColor = femaleAccent
                                             )
                                             Spacer(Modifier.weight(1f))
                                         }
@@ -721,7 +727,7 @@ fun PairDetailScreen(
                                         ParentGeneticsChipCard(
                                             label = "Female Genes ♀",
                                             bird = femaleBird,
-                                            accentColor = PinkFemaleRose,
+                                            accentColor = if (isDark) FemalePurpleDark else FemalePurple,
                                             canEdit = data.canManageBreeding && femaleBird != null,
                                             onClick = { femaleBird?.let { editingGeneticsTarget = it to false } },
                                             modifier = Modifier.weight(1f).testTag("pair_set_female_genetics_btn")
@@ -1022,7 +1028,29 @@ fun PairDetailScreen(
                                         ) {
                                             Icon(Icons.Rounded.Edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Edit pair", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                                            Text("Edit pair", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                    if (pair.status !in listOf("Separated", "Retired")) {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = ext.secondarySurface,
+                                            border = BorderStroke(1.dp, ext.divider),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .defaultMinSize(minHeight = 50.dp)
+                                                .clickable { showUnpairConfirm = true }
+                                                .testTag("unpair_birds_button")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(vertical = 13.dp),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Rounded.LinkOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                                                Spacer(Modifier.width(8.dp))
+                                                Text("Unpair birds", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                            }
                                         }
                                     }
                                     Surface(
@@ -1042,7 +1070,7 @@ fun PairDetailScreen(
                                         ) {
                                             Icon(Icons.Rounded.Delete, contentDescription = null, tint = ext.alert, modifier = Modifier.size(18.dp))
                                             Spacer(Modifier.width(8.dp))
-                                            Text("Delete pair", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = ext.alert)
+                                            Text("Delete pair", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = ext.alert)
                                         }
                                     }
                                 }
@@ -1519,6 +1547,30 @@ fun PairDetailScreen(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+    }
+
+    if (showUnpairConfirm && pair != null) {
+        AlertDialog(
+            onDismissRequest = { showUnpairConfirm = false },
+            title = { Text("Unpair ${pair.pairCode}?") },
+            text = {
+                Text("Marks this pair as Separated while keeping all clutches and eggs intact. Both birds become Available so either can be deleted or re-paired.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onUpdatePairStatus(pair, "Separated", BreedingAnalytics.todayIso(), "Unpaired from pair details")
+                        showUnpairConfirm = false
+                    },
+                    modifier = Modifier.testTag("confirm_unpair_button")
+                ) {
+                    Text("Unpair")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnpairConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showDeleteConfirm && pair != null) {

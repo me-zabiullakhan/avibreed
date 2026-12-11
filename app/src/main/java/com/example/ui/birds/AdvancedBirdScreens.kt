@@ -113,9 +113,13 @@ import com.example.ui.components.PhotoThumbnail
 import com.example.ui.components.StatusPill
 import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
+import com.example.ui.theme.FemalePurple
+import com.example.ui.theme.FemalePurpleDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
+import com.example.ui.theme.SkyMaleBlueDark
+import com.example.ui.theme.isDarkTheme
 import com.example.util.PhotoStorageHelper
 import com.example.util.QrCodeGenerator
 import com.example.util.QrPayloadCodec
@@ -146,8 +150,14 @@ fun AdvancedBirdDetailContent(
     val cardShape = RoundedCornerShape(22.dp)
     val cardBorder = BorderStroke(0.75.dp, ext.divider)
 
+    val isDark = isDarkTheme()
+    val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
+    val maleAccent = if (isDark) SkyMaleBlueDark else SkyMaleBlue
     val partnerPair = remember(bird.id, data.pairs) {
-        data.pairs.firstOrNull { it.maleBirdId == bird.id || it.femaleBirdId == bird.id }
+        data.pairs.firstOrNull {
+            (it.maleBirdId == bird.id || it.femaleBirdId == bird.id) &&
+                it.status !in listOf("Separated", "Retired")
+        }
     }
     val partnerBird = remember(partnerPair, bird.id, data.birds) {
         partnerPair?.let { pair ->
@@ -235,13 +245,18 @@ fun AdvancedBirdDetailContent(
                 .clickable(onClick = onPhotoClick)
                 .testTag("bird_hero_photo_box")
         ) {
+            val heroBorderColor = when (bird.gender) {
+                "Female" -> femaleAccent
+                "Male" -> maleAccent
+                else -> MaterialTheme.colorScheme.primary
+            }
             PhotoThumbnail(
                 path = bird.photoPaths.firstOrNull().orEmpty(),
                 contentDescription = bird.displayTitle(),
                 size = 112.dp,
                 circle = true,
                 speciesName = bird.speciesName,
-                borderColor = MaterialTheme.colorScheme.primary,
+                borderColor = heroBorderColor,
                 modifier = Modifier.align(Alignment.Center)
             )
             Box(
@@ -295,8 +310,8 @@ fun AdvancedBirdDetailContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val (genderText, genderTone) = when (bird.gender) {
-                "Male" -> "♂ Male" to SkyMaleBlue
-                "Female" -> "♀ Female" to PinkFemaleRose
+                "Male" -> "♂ Male" to maleAccent
+                "Female" -> "♀ Female" to femaleAccent
                 else -> "? Other" to MaterialTheme.colorScheme.onSurfaceVariant
             }
             Surface(
@@ -478,7 +493,7 @@ fun AdvancedBirdDetailContent(
                                     size = 46.dp,
                                     circle = true,
                                     speciesName = partnerBird.speciesName,
-                                    borderColor = if (partnerBird.gender == "Female") PinkFemaleRose else SkyMaleBlue
+                                    borderColor = if (partnerBird.gender == "Female") femaleAccent else maleAccent
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -1485,13 +1500,13 @@ private fun BirdPedigreeTree(
                         size = 54.dp,
                         circle = true,
                         speciesName = motherBird?.speciesName ?: bird.speciesName,
-                        borderColor = PinkFemaleRose
+                        borderColor = FemalePurple
                     )
                 } else {
                     DashedCircularNode(
                         label = "Add mother",
-                        borderColor = PinkFemaleRose,
-                        badgeColor = PinkFemaleRose
+                        borderColor = FemalePurple,
+                        badgeColor = FemalePurple
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -1818,7 +1833,7 @@ fun AdvancedEditBirdScreen(
                     ) {
                         listOf(
                             Triple("Male", "♂ Male", SkyMaleBlue),
-                            Triple("Female", "♀ Female", PinkFemaleRose),
+                            Triple("Female", "♀ Female", FemalePurple),
                             Triple("Unknown", "? Other", MaterialTheme.colorScheme.onSurfaceVariant)
                         ).forEach { (gKey, gLabel, gColor) ->
                             val isSelected = gender == gKey

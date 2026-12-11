@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -83,9 +84,13 @@ import com.example.ui.components.avibreedFieldColors
 import com.example.ui.components.toneForStatus
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.EmeraldSuccess
+import com.example.ui.theme.FemalePurple
+import com.example.ui.theme.FemalePurpleDark
 import com.example.ui.theme.LocalAviBreedColors
 import com.example.ui.theme.PinkFemaleRose
 import com.example.ui.theme.SkyMaleBlue
+import com.example.ui.theme.SkyMaleBlueDark
+import com.example.ui.theme.isDarkTheme
 import com.example.util.ReportExporter
 import com.example.util.WeatherUiState
 import com.example.viewmodel.AviaryWorkspaceData
@@ -199,28 +204,40 @@ fun PairsAndComparisonTab(
             } else {
                 items(data.metrics.pairRankings, key = { "rank_${it.pair.id}" }) { rank ->
                     val ext = LocalAviBreedColors.current
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(0.75.dp, ext.divider),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${rank.pair.pairCode} • ${rank.pair.speciesName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                StatusPill("Score ${rank.productivityScore.toInt()}", PillTone.PRIMARY)
+                    val isDark = isDarkTheme()
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .padding(top = 5.dp, start = 2.dp, end = 2.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.30f else 0.16f))
+                        )
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 5.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${rank.pair.pairCode} • ${rank.pair.speciesName}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    StatusPill("Score ${rank.productivityScore.toInt()}", PillTone.PRIMARY)
+                                }
+                                Text("${rank.pair.maleLabel} × ${rank.pair.femaleLabel}", style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "Clutches: ${rank.clutches} • Eggs: ${rank.totalEggs} • Fertility: ${"%.0f".format(rank.fertilityPct)}% • Hatch: ${"%.0f".format(rank.hatchPct)}% • Surviving Chicks: ${rank.survivingChicks}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    "Revenue: ${BreedingAnalytics.formatCurrency(rank.revenue, data.currencyCode)} • Expenses: ${BreedingAnalytics.formatCurrency(rank.expenses, data.currencyCode)}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
-                            Text("${rank.pair.maleLabel} × ${rank.pair.femaleLabel}", style = MaterialTheme.typography.bodySmall)
-                            Text(
-                                "Clutches: ${rank.clutches} • Eggs: ${rank.totalEggs} • Fertility: ${"%.0f".format(rank.fertilityPct)}% • Hatch: ${"%.0f".format(rank.hatchPct)}% • Surviving Chicks: ${rank.survivingChicks}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                "Revenue: ${BreedingAnalytics.formatCurrency(rank.revenue, data.currencyCode)} • Expenses: ${BreedingAnalytics.formatCurrency(rank.expenses, data.currencyCode)}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
                         }
                     }
                 }
@@ -291,179 +308,202 @@ fun PairsAndComparisonTab(
                     val clutchesVal = (stat?.clutches ?: pair.clutchesCount.toInt()).toString()
                     val eggsVal = (stat?.totalEggs ?: pair.eggsLaidCount.toInt()).toString()
                     val ext = LocalAviBreedColors.current
+                    val isDark = isDarkTheme()
+                    val maleAccent = if (isDark) SkyMaleBlueDark else SkyMaleBlue
+                    val femaleAccent = if (isDark) FemalePurpleDark else FemalePurple
 
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(0.75.dp, ext.divider),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenPairDetail(pair.id) }
                             .testTag("pair_card_${pair.id}")
                     ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                StatusPill(pair.status, toneForStatus(pair.status))
-                                Text(
-                                    text = "$maleName × $femaleName",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Icon(
-                                    Icons.Rounded.ArrowOutward,
-                                    contentDescription = "Open Pair Actions",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                        // Subtle 3D extruded bottom plinth
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .padding(top = 5.dp, start = 2.dp, end = 2.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.32f else 0.16f))
+                        )
 
-                            // Connected Male <--> Heart <--> Female Portrait Diagram
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Spacer(Modifier.weight(1f))
-                                        PhotoThumbnail(
-                                            path = maleBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { pair.photoPath },
-                                            contentDescription = maleName,
-                                            size = 56.dp,
-                                            circle = true,
-                                            speciesName = maleBird?.speciesName ?: pair.speciesName,
-                                            borderColor = SkyMaleBlue
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(2.dp)
-                                                .background(SkyMaleBlue.copy(alpha = 0.55f))
-                                        )
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = "$maleName ♂",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = "# $maleRing",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(ext.heroGradientColors)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.Favorite,
-                                        contentDescription = "Paired",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(17.dp)
-                                    )
-                                }
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(2.dp)
-                                                .background(PinkFemaleRose.copy(alpha = 0.55f))
-                                        )
-                                        PhotoThumbnail(
-                                            path = femaleBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { pair.photoPath },
-                                            contentDescription = femaleName,
-                                            size = 56.dp,
-                                            circle = true,
-                                            speciesName = femaleBird?.speciesName ?: pair.speciesName,
-                                            borderColor = PinkFemaleRose
-                                        )
-                                        Spacer(Modifier.weight(1f))
-                                    }
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = "$femaleName ♀",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = "# $femaleRing",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-
-                            // 3-Column Metrics Strip: Box | Clutches | Eggs
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = ext.secondarySurface,
-                                border = BorderStroke(0.75.dp, ext.divider),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    PairMetricCell(boxLabel, "Box", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-                                    Box(Modifier.width(1.dp).height(32.dp).background(ext.divider))
-                                    PairMetricCell(clutchesVal, "Clutches", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                                    Box(Modifier.width(1.dp).height(32.dp).background(ext.divider))
-                                    PairMetricCell(eggsVal, "Eggs", ext.accent, Modifier.weight(1f))
-                                }
-                            }
-
-                            if (data.canManageBreeding) {
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.34f else 0.22f)),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 5.dp)
+                                .clickable { onOpenPairDetail(pair.id) }
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedButton(
-                                        onClick = { addEggPair = pair },
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                        modifier = Modifier.weight(1f).testTag("pair_add_egg_${pair.id}")
-                                    ) {
-                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("Add Egg", maxLines = 1, softWrap = false)
-                                    }
-                                    OutlinedButton(
-                                        onClick = { onOpenPairDetail(pair.id) },
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    StatusPill(pair.status, toneForStatus(pair.status))
+                                    Text(
+                                        text = "$maleName × $femaleName",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
+                                    )
+                                    Icon(
+                                        Icons.Rounded.ArrowOutward,
+                                        contentDescription = "Open Pair Actions",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+
+                                // Connected Male <--> Heart <--> Female Portrait Diagram
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Text("Open Details", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                            Spacer(Modifier.weight(1f))
+                                            PhotoThumbnail(
+                                                path = maleBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { pair.photoPath },
+                                                contentDescription = maleName,
+                                                size = 56.dp,
+                                                circle = true,
+                                                speciesName = maleBird?.speciesName ?: pair.speciesName,
+                                                borderColor = maleAccent
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(2.dp)
+                                                    .background(maleAccent.copy(alpha = 0.55f))
+                                            )
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = "$maleName ♂",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "# $maleRing",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(ext.heroGradientColors)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Favorite,
+                                            contentDescription = "Paired",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(17.dp)
+                                        )
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(2.dp)
+                                                    .background(femaleAccent.copy(alpha = 0.55f))
+                                            )
+                                            PhotoThumbnail(
+                                                path = femaleBird?.photoPaths?.firstOrNull().orEmpty().ifBlank { pair.photoPath },
+                                                contentDescription = femaleName,
+                                                size = 56.dp,
+                                                circle = true,
+                                                speciesName = femaleBird?.speciesName ?: pair.speciesName,
+                                                borderColor = femaleAccent
+                                            )
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = "$femaleName ♀",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Text(
+                                            text = "# $femaleRing",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                // 3-Column Metrics Strip: Box | Clutches | Eggs
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = ext.secondarySurface,
+                                    border = BorderStroke(0.75.dp, ext.divider),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 11.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        PairMetricCell(boxLabel, "Box", MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
+                                        Box(Modifier.width(1.dp).height(32.dp).background(ext.divider))
+                                        PairMetricCell(clutchesVal, "Clutches", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                                        Box(Modifier.width(1.dp).height(32.dp).background(ext.divider))
+                                        PairMetricCell(eggsVal, "Eggs", ext.accent, Modifier.weight(1f))
+                                    }
+                                }
+
+                                if (data.canManageBreeding) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { addEggPair = pair },
+                                            shape = RoundedCornerShape(14.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("pair_add_egg_${pair.id}")
+                                        ) {
+                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Add Egg", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onOpenPairDetail(pair.id) },
+                                            shape = RoundedCornerShape(14.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                        ) {
+                                            Text("Open Details", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
                                 }
                             }
@@ -748,45 +788,57 @@ private fun PairsSummaryPillCard(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val ext = LocalAviBreedColors.current
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(0.75.dp, ext.divider),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-    ) {
-        Column(
+    val isDark = isDarkTheme()
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(top = 4.dp, start = 2.dp, end = 2.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(accentColor.copy(alpha = if (isDark) 0.30f else 0.16f))
+        )
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, accentColor.copy(alpha = if (isDark) 0.34f else 0.24f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(bottom = 4.dp)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .width(24.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(accentColor)
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = value,
-                fontSize = 28.sp,
-                lineHeight = 30.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(24.dp)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(accentColor)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = value,
+                    fontSize = 28.sp,
+                    lineHeight = 30.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
