@@ -90,6 +90,9 @@ fun MoreHubScreen(
     onOpenReminders: () -> Unit = {},
     onOpenGenetics: () -> Unit = {},
     isProSubscribed: Boolean = false,
+    planName: String = "AVIBREED PRO · 60-Day Free Trial",
+    trialDaysRemaining: Int = 60,
+    isTrialActive: Boolean = true,
     onOpenSubscription: () -> Unit = {},
     onSwitchAviary: (String) -> Unit = {},
     onUpdateAviary: (String, String, String, String, String, Boolean, String) -> Unit = { _, _, _, _, _, _, _ -> },
@@ -200,6 +203,9 @@ fun MoreHubScreen(
                     item {
                         ProSubscriptionSummaryCard(
                             isProSubscribed = isProSubscribed,
+                            planName = planName,
+                            trialDaysRemaining = trialDaysRemaining,
+                            isTrialActive = isTrialActive,
                             onClick = onOpenSubscription
                         )
                     }

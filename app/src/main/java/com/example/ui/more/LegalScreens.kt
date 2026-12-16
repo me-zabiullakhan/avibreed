@@ -54,15 +54,15 @@ val AVIBREED_TERMS_SECTIONS = listOf(
         body = "Optional AVIBREED Pro subscriptions are billed through Google Play and automatically renew unless canceled at least 24 hours before the end of the current billing period. Manage or cancel anytime in Google Play Store -> Subscriptions. Active subscribers receive an ad-free experience."
     ),
     LegalSection(
-        heading = "6. Account Data & Termination",
-        body = "You retain ownership of your aviary data and may export a JSON backup or delete your account at any time from Profile -> Data & privacy, or by contacting help.avibreed@gmail.com."
+        heading = "6. Account Inactivity & Automatic Deletion",
+        body = "You retain ownership of your aviary data and may export a JSON backup or delete your account at any time. To maintain database security and cloud storage hygiene, any account with no active sign-in or aviary synchronization for 60 consecutive days will be automatically deleted."
     )
 )
 
 val AVIBREED_PRIVACY_SECTIONS = listOf(
     LegalSection(
         heading = "1. Information We Collect",
-        body = "We store your account profile (name, email, optional phone number, language and theme preferences) along with the aviary records you enter: species, birds, genetics, pairs, clutches, eggs, chicks, tasks, alarms, inventory, and ledger entries."
+        body = "We store your account profile (name, email, optional phone number, language and theme preferences) along with the aviary records you enter: species, birds, pairs, clutches, eggs, chicks, tasks, alarms, inventory, and ledger entries."
     ),
     LegalSection(
         heading = "2. Permissions & Device Features",
@@ -77,8 +77,8 @@ val AVIBREED_PRIVACY_SECTIONS = listOf(
         body = "Free-tier users may see ads served by Google AdMob, which may use the Android Advertising ID in accordance with Google's privacy policy and your device's ad settings. Active AVIBREED Pro subscribers (managed via Google Play Billing) do not see ads."
     ),
     LegalSection(
-        heading = "5. Data Portability & Deletion",
-        body = "You can export a complete JSON backup of your active aviary or restore from a backup inside Profile settings. Deleting your account removes your user profile and access credentials. You may also request data or account deletion by emailing help.avibreed@gmail.com."
+        heading = "5. Data Portability & 60-Day Inactivity Deletion",
+        body = "You can export a complete JSON backup of your active aviary or restore from a backup inside Profile settings. Deleting your account permanently removes your user profile and access credentials. Furthermore, accounts inactive for 60 consecutive days without user sign-in or synchronization are automatically deleted."
     ),
     LegalSection(
         heading = "6. Contact Us",

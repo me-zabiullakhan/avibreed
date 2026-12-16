@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,29 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
+
+private object AdMobLazyInitializer {
+    private val initStarted = AtomicBoolean(false)
+    @Volatile
+    var initializedSuccessfully: Boolean = false
+        private set
+
+    suspend fun ensureInitialized(context: android.content.Context): Boolean {
+        if (initStarted.compareAndSet(false, true)) {
+            initializedSuccessfully = withContext(Dispatchers.IO) {
+                runCatching {
+                    MobileAds.initialize(context.applicationContext) {}
+                    true
+                }.getOrDefault(false)
+            }
+        }
+        return initializedSuccessfully
+    }
+}
 
 /**
  * Renders an adaptive AdMob banner inside a clean card for free-tier users.
@@ -67,7 +91,17 @@ fun AdMobBannerCard(
 
     val context = LocalContext.current
     val ext = LocalAviBreedColors.current
+    var adsReady by remember { mutableStateOf(AdMobLazyInitializer.initializedSuccessfully) }
     var adLoadFailed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        val ok = AdMobLazyInitializer.ensureInitialized(context)
+        if (ok) {
+            adsReady = true
+        } else {
+            adLoadFailed = true
+        }
+    }
 
     if (adLoadFailed && !BuildConfig.DEBUG) return
 
@@ -139,37 +173,43 @@ fun AdMobBannerCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
+            } else if (adsReady) {
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
                     val adWidthDp = maxWidth.value.toInt().coerceIn(300, 728)
                     val adView = remember(adUnitId, adWidthDp) {
-                        AdView(context).apply {
-                            this.adUnitId = adUnitId
-                            val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
-                                context,
-                                adWidthDp
-                            )
-                            setAdSize(adaptiveSize)
-                            adListener = object : AdListener() {
-                                override fun onAdFailedToLoad(error: LoadAdError) {
-                                    adLoadFailed = true
+                        runCatching {
+                            AdView(context).apply {
+                                this.adUnitId = adUnitId
+                                val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+                                    context,
+                                    adWidthDp
+                                )
+                                setAdSize(adaptiveSize)
+                                adListener = object : AdListener() {
+                                    override fun onAdFailedToLoad(error: LoadAdError) {
+                                        adLoadFailed = true
+                                    }
                                 }
+                                loadAd(AdRequest.Builder().build())
                             }
-                            loadAd(AdRequest.Builder().build())
+                        }.onFailure {
+                            adLoadFailed = true
+                        }.getOrNull()
+                    }
+
+                    if (adView != null) {
+                        DisposableEffect(adView) {
+                            onDispose { runCatching { adView.destroy() } }
                         }
-                    }
 
-                    DisposableEffect(adView) {
-                        onDispose { adView.destroy() }
+                        AndroidView(
+                            factory = { adView },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-
-                    AndroidView(
-                        factory = { adView },
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         }
@@ -181,13 +221,16 @@ fun ProSubscriptionSummaryCard(
     isProSubscribed: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    planName: String = "AVIBREED PRO · 60-Day Free Trial",
+    trialDaysRemaining: Int = 60,
+    isTrialActive: Boolean = true,
 ) {
     val ext = LocalAviBreedColors.current
     val gradient = if (isProSubscribed) {
         Brush.horizontalGradient(
             listOf(
-                ext.successContainer,
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                ext.successContainer.copy(alpha = 0.85f),
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
             )
         )
     } else {
@@ -204,10 +247,10 @@ fun ProSubscriptionSummaryCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
             1.dp,
-            if (isProSubscribed) ext.success.copy(alpha = 0.4f)
-            else MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+            if (isProSubscribed) ext.success.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
@@ -222,16 +265,16 @@ fun ProSubscriptionSummaryCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(46.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)),
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isProSubscribed) Icons.Rounded.Verified else Icons.Rounded.WorkspacePremium,
                     contentDescription = null,
                     tint = if (isProSubscribed) ext.success else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(26.dp)
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -241,43 +284,38 @@ fun ProSubscriptionSummaryCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (isProSubscribed) "AVIBREED Pro Active" else "Upgrade to AVIBREED Pro",
+                        text = planName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (!isProSubscribed) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primary
+                }
+                if (isTrialActive && trialDaysRemaining > 0) {
+                    Spacer(Modifier.height(3.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                                Text(
-                                    text = "AD-FREE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
+                            Text(
+                                text = "TRIAL ACTIVE · $trialDaysRemaining DAYS LEFT",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = if (isProSubscribed) {
-                        "Ad-free experience & all Pro features unlocked · Tap to manage"
+                        "Unlimited birds, aviaries, PDF records & 100% ad-free experience · Tap to view plans"
                     } else {
-                        "Remove all ads & unlock priority AI flock tools via Google Play"
+                        "Upgrade to unlock unlimited flock size, team sync, PDF pedigree exports & remove all ads"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

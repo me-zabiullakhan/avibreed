@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.WbTwilight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -97,8 +98,11 @@ private data class ReportPayload(
 fun ReportsScreen(
     data: AviaryWorkspaceData,
     onBack: () -> Unit,
+    isProSubscribed: Boolean = true,
+    onOpenSubscription: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    var showProPdfDialog by remember { mutableStateOf(false) }
     val aviary = data.activeAviary
     val resolvedOwnerName = remember(data.members, aviary, data.userProfile) {
         data.members.firstOrNull { it.role == "Owner" || it.userId == aviary?.ownerId }?.displayName
@@ -299,20 +303,24 @@ fun ReportsScreen(
                                     OutlinedButton(
                                         shape = RoundedCornerShape(14.dp),
                                         onClick = {
-                                            ReportExporter.exportTablePdf(
-                                                context = context,
-                                                fileName = "${rep.title}.pdf",
-                                                title = rep.title,
-                                                subtitle = "Range: $startDate to $endDate",
-                                                headers = rep.headers,
-                                                rows = rep.rows,
-                                                aviaryName = letterAviaryName,
-                                                ownerName = letterOwnerName,
-                                                contactPhone = letterPhone,
-                                                contactEmail = letterEmail,
-                                                aviaryAddress = letterAddress,
-                                                aviaryLogoPath = aviary?.logoPath.orEmpty()
-                                            )
+                                            if (!isProSubscribed) {
+                                                showProPdfDialog = true
+                                            } else {
+                                                ReportExporter.exportTablePdf(
+                                                    context = context,
+                                                    fileName = "${rep.title}.pdf",
+                                                    title = rep.title,
+                                                    subtitle = "Range: $startDate to $endDate",
+                                                    headers = rep.headers,
+                                                    rows = rep.rows,
+                                                    aviaryName = letterAviaryName,
+                                                    ownerName = letterOwnerName,
+                                                    contactPhone = letterPhone,
+                                                    contactEmail = letterEmail,
+                                                    aviaryAddress = letterAddress,
+                                                    aviaryLogoPath = aviary?.logoPath.orEmpty()
+                                                )
+                                            }
                                         },
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -357,6 +365,31 @@ fun ReportsScreen(
             }
         }
     }
+
+    if (showProPdfDialog) {
+        AlertDialog(
+            onDismissRequest = { showProPdfDialog = false },
+            title = { Text("AVIBREED Pro Feature") },
+            text = {
+                Text("High-resolution branded PDF report exports are included in AVIBREED Pro. Upgrade to export unlimited PDF pedigrees, invoices, and aviary reports.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showProPdfDialog = false
+                        onOpenSubscription()
+                    }
+                ) {
+                    Text("View Pro Plans")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProPdfDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -389,8 +422,11 @@ fun TeamAndAviaryScreen(
         onDone: (Result<StaffInvite>) -> Unit,
     ) -> Unit = { _, _, _, _, _ -> },
     onSyncTeamAccess: () -> Unit = {},
+    isProSubscribed: Boolean = true,
+    onOpenSubscription: () -> Unit = {},
 ) {
     var showCreateAviary by remember { mutableStateOf(false) }
+    var showProMultiAviaryDialog by remember { mutableStateOf(false) }
     var showEditAviary by remember { mutableStateOf(false) }
     var showAddMember by remember { mutableStateOf(false) }
     var showJoinStaff by remember { mutableStateOf(false) }
@@ -453,7 +489,17 @@ fun TeamAndAviaryScreen(
 
                     item {
                         val clipboard = LocalClipboardManager.current
-                        SectionHeader("My Aviaries", actionLabel = "+ New Aviary", onAction = { showCreateAviary = true })
+                        SectionHeader(
+                            "My Aviaries",
+                            actionLabel = "+ New Aviary",
+                            onAction = {
+                                if (!isProSubscribed && data.aviaries.isNotEmpty()) {
+                                    showProMultiAviaryDialog = true
+                                } else {
+                                    showCreateAviary = true
+                                }
+                            }
+                        )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val currentUid = data.userProfile?.userId.orEmpty()
                             data.aviaries.forEach { av ->
@@ -711,6 +757,31 @@ fun TeamAndAviaryScreen(
                 preloadedJoinInvite = null
             },
             onJoin = onJoinAsStaff
+        )
+    }
+
+    if (showProMultiAviaryDialog) {
+        AlertDialog(
+            onDismissRequest = { showProMultiAviaryDialog = false },
+            title = { Text("Multi-Aviary Requires Pro") },
+            text = {
+                Text("Free tier includes 1 active aviary. Upgrade to AVIBREED Pro to create and manage unlimited aviaries with consolidated multi-aviary tracking and team roles.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showProMultiAviaryDialog = false
+                        onOpenSubscription()
+                    }
+                ) {
+                    Text("View Pro Plans")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProMultiAviaryDialog = false }) {
+                    Text("Cancel")
+                }
+            }
         )
     }
 }

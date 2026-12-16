@@ -21,20 +21,25 @@ object AlarmScheduler {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private fun getIdSet(context: Context, key: String): Set<String> =
-        prefs(context).getStringSet(key, emptySet())?.toSet().orEmpty()
+        runCatching { prefs(context).getStringSet(key, emptySet())?.toSet().orEmpty() }
+            .getOrDefault(emptySet())
 
     private fun addIdToSet(context: Context, key: String, id: String) {
         if (id.isBlank()) return
-        val next = getIdSet(context, key).toMutableSet().apply { add(id) }
-        prefs(context).edit().putStringSet(key, next).apply()
+        runCatching {
+            val next = getIdSet(context, key).toMutableSet().apply { add(id) }
+            prefs(context).edit().putStringSet(key, next).apply()
+        }
     }
 
     private fun removeIdFromSet(context: Context, key: String, id: String) {
         if (id.isBlank()) return
-        val current = getIdSet(context, key)
-        if (id !in current) return
-        val next = current.toMutableSet().apply { remove(id) }
-        prefs(context).edit().putStringSet(key, next).apply()
+        runCatching {
+            val current = getIdSet(context, key)
+            if (id !in current) return
+            val next = current.toMutableSet().apply { remove(id) }
+            prefs(context).edit().putStringSet(key, next).apply()
+        }
     }
 
     fun isAlarmDeleted(context: Context, alarmId: String): Boolean =
@@ -94,25 +99,25 @@ object AlarmScheduler {
             scheduleMode = mode,
             intervalHours = intervalHours
         )
-        val intent = Intent(context, AviaryAlarmReceiver::class.java).apply {
-            putExtra(AviaryAlarmReceiver.EXTRA_ALARM_ID, idKey)
-            putExtra(AviaryAlarmReceiver.EXTRA_TITLE, normalized.title)
-            putExtra(AviaryAlarmReceiver.EXTRA_CATEGORY, normalized.category)
-            putExtra(AviaryAlarmReceiver.EXTRA_HOUR, normalized.hour.toInt())
-            putExtra(AviaryAlarmReceiver.EXTRA_MINUTE, normalized.minute.toInt())
-            putExtra(AviaryAlarmReceiver.EXTRA_REPEAT_DAYS, normalized.repeatDays.toLongArray())
-            putExtra(AviaryAlarmReceiver.EXTRA_SCHEDULE_LABEL, normalized.linkedEntityLabel)
-            putExtra(AviaryAlarmReceiver.EXTRA_SOUND, normalized.soundEnabled)
-            putExtra(AviaryAlarmReceiver.EXTRA_VIBRATE, normalized.vibrateEnabled)
-        }
-        val pending = PendingIntent.getBroadcast(
-            context,
-            idKey.hashCode(),
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val mgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         runCatching {
+            val intent = Intent(context, AviaryAlarmReceiver::class.java).apply {
+                putExtra(AviaryAlarmReceiver.EXTRA_ALARM_ID, idKey)
+                putExtra(AviaryAlarmReceiver.EXTRA_TITLE, normalized.title)
+                putExtra(AviaryAlarmReceiver.EXTRA_CATEGORY, normalized.category)
+                putExtra(AviaryAlarmReceiver.EXTRA_HOUR, normalized.hour.toInt())
+                putExtra(AviaryAlarmReceiver.EXTRA_MINUTE, normalized.minute.toInt())
+                putExtra(AviaryAlarmReceiver.EXTRA_REPEAT_DAYS, normalized.repeatDays.toLongArray())
+                putExtra(AviaryAlarmReceiver.EXTRA_SCHEDULE_LABEL, normalized.linkedEntityLabel)
+                putExtra(AviaryAlarmReceiver.EXTRA_SOUND, normalized.soundEnabled)
+                putExtra(AviaryAlarmReceiver.EXTRA_VIBRATE, normalized.vibrateEnabled)
+            }
+            val pending = PendingIntent.getBroadcast(
+                context,
+                idKey.hashCode(),
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val mgr = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             mgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
         }.onFailure { err ->
             Log.e(TAG, "Failed scheduling alarm ${normalized.title}", err)
@@ -123,56 +128,62 @@ object AlarmScheduler {
         if (removeFromCache) {
             removeCachedAlarm(context, alarmId)
         }
-        val mgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(context, AviaryAlarmReceiver::class.java)
-        val pending = PendingIntent.getBroadcast(
-            context,
-            alarmId.hashCode(),
-            intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (pending != null) {
-            mgr.cancel(pending)
-            pending.cancel()
+        runCatching {
+            val mgr = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, AviaryAlarmReceiver::class.java)
+            val pending = PendingIntent.getBroadcast(
+                context,
+                alarmId.hashCode(),
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pending != null) {
+                mgr.cancel(pending)
+                pending.cancel()
+            }
         }
     }
 
     fun syncAlarms(context: Context, alarms: List<AviaryAlarm>) {
-        val previous = loadCachedAlarms(context)
-        val deletedIds = getIdSet(context, KEY_DELETED_IDS)
-        val activeList = alarms
-            .filterNot { it.id in deletedIds }
-            .map { alarm ->
-                if (alarm.scheduleMode() == "Once" && wasOnceAlarmFired(context, alarm.id)) {
-                    alarm.copy(enabled = false)
-                } else {
-                    alarm
+        runCatching {
+            val previous = loadCachedAlarms(context)
+            val deletedIds = getIdSet(context, KEY_DELETED_IDS)
+            val activeList = alarms
+                .filterNot { it.id in deletedIds }
+                .map { alarm ->
+                    if (alarm.scheduleMode() == "Once" && wasOnceAlarmFired(context, alarm.id)) {
+                        alarm.copy(enabled = false)
+                    } else {
+                        alarm
+                    }
+                }
+            val incomingIds = activeList.map { it.id }.toSet()
+            previous.forEach { old ->
+                if (old.id.isNotBlank() && (old.id !in incomingIds || old.id in deletedIds)) {
+                    cancelAlarm(context, old.id, removeFromCache = false)
                 }
             }
-        val incomingIds = activeList.map { it.id }.toSet()
-        previous.forEach { old ->
-            if (old.id.isNotBlank() && (old.id !in incomingIds || old.id in deletedIds)) {
-                cancelAlarm(context, old.id, removeFromCache = false)
+            saveCachedAlarms(context, activeList)
+            activeList.forEach { alarm ->
+                if (alarm.enabled) scheduleAlarm(context, alarm, persistToCache = false)
+                else cancelAlarm(context, alarm.id, removeFromCache = false)
             }
-        }
-        saveCachedAlarms(context, activeList)
-        activeList.forEach { alarm ->
-            if (alarm.enabled) scheduleAlarm(context, alarm, persistToCache = false)
-            else cancelAlarm(context, alarm.id, removeFromCache = false)
         }
     }
 
     fun rescheduleAllFromCache(context: Context) {
-        val deletedIds = getIdSet(context, KEY_DELETED_IDS)
-        loadCachedAlarms(context)
-            .filter {
-                it.enabled &&
-                    it.id !in deletedIds &&
-                    !(it.scheduleMode() == "Once" && wasOnceAlarmFired(context, it.id))
-            }
-            .forEach { alarm ->
-                scheduleAlarm(context, alarm, persistToCache = false)
-            }
+        runCatching {
+            val deletedIds = getIdSet(context, KEY_DELETED_IDS)
+            loadCachedAlarms(context)
+                .filter {
+                    it.enabled &&
+                        it.id !in deletedIds &&
+                        !(it.scheduleMode() == "Once" && wasOnceAlarmFired(context, it.id))
+                }
+                .forEach { alarm ->
+                    scheduleAlarm(context, alarm, persistToCache = false)
+                }
+        }
     }
 
     fun disableOnceAlarmInCache(context: Context, alarmId: String) {
@@ -183,34 +194,36 @@ object AlarmScheduler {
     }
 
     private fun saveCachedAlarms(context: Context, alarms: List<AviaryAlarm>) {
-        val arr = JSONArray()
-        alarms.forEach { a ->
-            arr.put(
-                JSONObject().apply {
-                    put("id", a.id)
-                    put("title", a.title)
-                    put("category", a.category)
-                    put("hour", a.hour)
-                    put("minute", a.minute)
-                    put("repeatDays", JSONArray(a.repeatDays))
-                    put("enabled", a.enabled)
-                    put("soundEnabled", a.soundEnabled)
-                    put("vibrateEnabled", a.vibrateEnabled)
-                    put("linkedEntityLabel", a.linkedEntityLabel)
-                    put("notes", a.notes)
-                }
-            )
+        runCatching {
+            val arr = JSONArray()
+            alarms.forEach { a ->
+                arr.put(
+                    JSONObject().apply {
+                        put("id", a.id)
+                        put("title", a.title)
+                        put("category", a.category)
+                        put("hour", a.hour)
+                        put("minute", a.minute)
+                        put("repeatDays", JSONArray(a.repeatDays))
+                        put("enabled", a.enabled)
+                        put("soundEnabled", a.soundEnabled)
+                        put("vibrateEnabled", a.vibrateEnabled)
+                        put("linkedEntityLabel", a.linkedEntityLabel)
+                        put("notes", a.notes)
+                    }
+                )
+            }
+            prefs(context)
+                .edit()
+                .putString(KEY_ALARMS_JSON, arr.toString())
+                .apply()
         }
-        prefs(context)
-            .edit()
-            .putString(KEY_ALARMS_JSON, arr.toString())
-            .apply()
     }
 
     private fun loadCachedAlarms(context: Context): List<AviaryAlarm> {
-        val raw = prefs(context)
-            .getString(KEY_ALARMS_JSON, null) ?: return emptyList()
         return runCatching {
+            val raw = prefs(context)
+                .getString(KEY_ALARMS_JSON, null) ?: return emptyList()
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {

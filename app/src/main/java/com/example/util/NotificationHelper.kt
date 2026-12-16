@@ -20,48 +20,51 @@ object NotificationHelper {
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (mgr.getNotificationChannel(CHANNEL_REMINDERS) == null) {
-                mgr.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL_REMINDERS,
-                        "Aviary Reminders & Alerts",
-                        NotificationManager.IMPORTANCE_DEFAULT
-                    ).apply {
-                        description = "Hatch dates, candling reminders, chick care, medications, and low stock alerts."
-                    }
-                )
-            }
-            if (mgr.getNotificationChannel(CHANNEL_AI) == null) {
-                mgr.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL_AI,
-                        "AI Daily Checklists",
-                        NotificationManager.IMPORTANCE_DEFAULT
-                    ).apply {
-                        description = "Automated daily care checklists generated from your aviary and weather data."
-                    }
-                )
-            }
-            if (mgr.getNotificationChannel(CHANNEL_ALARMS) == null) {
-                val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                mgr.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL_ALARMS,
-                        "Custom Aviary Alarms",
-                        NotificationManager.IMPORTANCE_HIGH
-                    ).apply {
-                        description = "Scheduled feeding, turning, medication, and custom aviary alarms."
-                        enableVibration(true)
-                        vibrationPattern = longArrayOf(0, 450, 250, 450)
-                        setSound(alarmUri, attrs)
-                    }
-                )
+            runCatching {
+                val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return
+                if (mgr.getNotificationChannel(CHANNEL_REMINDERS) == null) {
+                    mgr.createNotificationChannel(
+                        NotificationChannel(
+                            CHANNEL_REMINDERS,
+                            "Aviary Reminders & Alerts",
+                            NotificationManager.IMPORTANCE_DEFAULT
+                        ).apply {
+                            description = "Hatch dates, candling reminders, chick care, medications, and low stock alerts."
+                        }
+                    )
+                }
+                if (mgr.getNotificationChannel(CHANNEL_AI) == null) {
+                    mgr.createNotificationChannel(
+                        NotificationChannel(
+                            CHANNEL_AI,
+                            "AI Daily Checklists",
+                            NotificationManager.IMPORTANCE_DEFAULT
+                        ).apply {
+                            description = "Automated daily care checklists generated from your aviary and weather data."
+                        }
+                    )
+                }
+                if (mgr.getNotificationChannel(CHANNEL_ALARMS) == null) {
+                    val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    val attrs = AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    mgr.createNotificationChannel(
+                        NotificationChannel(
+                            CHANNEL_ALARMS,
+                            "Custom Aviary Alarms",
+                            NotificationManager.IMPORTANCE_HIGH
+                        ).apply {
+                            description = "Scheduled feeding, turning, medication, and custom aviary alarms."
+                            enableVibration(true)
+                            vibrationPattern = longArrayOf(0, 450, 250, 450)
+                            setSound(alarmUri, attrs)
+                        }
+                    )
+                }
             }
         }
     }

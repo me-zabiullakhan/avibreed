@@ -197,28 +197,36 @@ object EssentialAlertManager {
     }
 
     fun isEnabled(context: Context): Boolean {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED, true)
+        return runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_ENABLED, true)
+        }.getOrDefault(true)
     }
 
     fun setEnabled(context: Context, enabled: Boolean) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_ENABLED, enabled)
-            .apply()
+        runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_ENABLED, enabled)
+                .apply()
+        }
         if (enabled) scheduleNextRun(context) else cancel(context)
     }
 
     fun getDailyEssentialCountToday(context: Context): Int {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getInt(todayKey(), 0)
+        return runCatching {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt(todayKey(), 0)
+        }.getOrDefault(0)
     }
 
     private fun incrementDailyCount(context: Context) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val key = todayKey()
-        val next = (prefs.getInt(key, 0) + 1).coerceAtMost(MAX_DAILY_ESSENTIAL_ALERTS)
-        prefs.edit().putInt(key, next).apply()
+        runCatching {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val key = todayKey()
+            val next = (prefs.getInt(key, 0) + 1).coerceAtMost(MAX_DAILY_ESSENTIAL_ALERTS)
+            prefs.edit().putInt(key, next).apply()
+        }
     }
 
     fun updateAviarySnapshot(
@@ -283,11 +291,13 @@ object EssentialAlertManager {
             put("snapshotAtMs", nowMs)
         }
 
-        val editor = prefs.edit().putString(KEY_SNAPSHOT, snap.toString())
-        if (weatherInfo != null && !prefs.contains(KEY_LAST_TEMP_C)) {
-            editor.putFloat(KEY_LAST_TEMP_C, weatherInfo.temperatureC.toFloat())
+        runCatching {
+            val editor = prefs.edit().putString(KEY_SNAPSHOT, snap.toString())
+            if (weatherInfo != null && !prefs.contains(KEY_LAST_TEMP_C)) {
+                editor.putFloat(KEY_LAST_TEMP_C, weatherInfo.temperatureC.toFloat())
+            }
+            editor.apply()
         }
-        editor.apply()
 
         if (enabledByProfile && isEnabled(context)) {
             ensureScheduled(context)
@@ -296,43 +306,47 @@ object EssentialAlertManager {
 
     fun ensureScheduled(context: Context) {
         if (!isEnabled(context)) return
-        val existing = PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE,
-            Intent(context, EssentialAlertReceiver::class.java),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (existing == null) {
-            scheduleNextRun(context)
+        runCatching {
+            val existing = PendingIntent.getBroadcast(
+                context,
+                REQUEST_CODE,
+                Intent(context, EssentialAlertReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (existing == null) {
+                scheduleNextRun(context)
+            }
         }
     }
 
     fun scheduleNextRun(context: Context) {
         if (!isEnabled(context)) return
-        val triggerAt = System.currentTimeMillis() + INTERVAL_MILLIS
-        val pending = PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE,
-            Intent(context, EssentialAlertReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val mgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         runCatching {
+            val triggerAt = System.currentTimeMillis() + INTERVAL_MILLIS
+            val pending = PendingIntent.getBroadcast(
+                context,
+                REQUEST_CODE,
+                Intent(context, EssentialAlertReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val mgr = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
             mgr.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
         }
     }
 
     fun cancel(context: Context) {
-        val mgr = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pending = PendingIntent.getBroadcast(
-            context,
-            REQUEST_CODE,
-            Intent(context, EssentialAlertReceiver::class.java),
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (pending != null) {
-            mgr.cancel(pending)
-            pending.cancel()
+        runCatching {
+            val mgr = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pending = PendingIntent.getBroadcast(
+                context,
+                REQUEST_CODE,
+                Intent(context, EssentialAlertReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pending != null) {
+                mgr.cancel(pending)
+                pending.cancel()
+            }
         }
     }
 
@@ -346,12 +360,12 @@ object EssentialAlertManager {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (getDailyEssentialCountToday(context) >= MAX_DAILY_ESSENTIAL_ALERTS) return false
 
-        val lastSentAt = prefs.getLong(KEY_LAST_ALERT_AT, 0L)
+        val lastSentAt = runCatching { prefs.getLong(KEY_LAST_ALERT_AT, 0L) }.getOrDefault(0L)
         if (!forceCheck && System.currentTimeMillis() - lastSentAt < 2 * 3_600_000L) {
             return false
         }
 
-        val rawSnap = prefs.getString(KEY_SNAPSHOT, null) ?: return false
+        val rawSnap = runCatching { prefs.getString(KEY_SNAPSHOT, null) }.getOrNull() ?: return false
         val snap = runCatching { JSONObject(rawSnap) }.getOrNull() ?: return false
         if (!snap.optBoolean("profileNotificationsEnabled", true)) return false
 
@@ -375,7 +389,7 @@ object EssentialAlertManager {
             val state = runCatching { WeatherService.fetchCurrentLocationWeather(context) }.getOrNull()
             if (state is WeatherUiState.Ready) {
                 val nowC = state.info.temperatureC
-                val prevC = prefs.getFloat(KEY_LAST_TEMP_C, Float.NaN)
+                val prevC = runCatching { prefs.getFloat(KEY_LAST_TEMP_C, Float.NaN) }.getOrDefault(Float.NaN)
                 val delta = if (!prevC.isNaN()) abs(nowC - prevC.toDouble()) else 0.0
                 prefs.edit().putFloat(KEY_LAST_TEMP_C, nowC.toFloat()).apply()
                 when {
@@ -438,7 +452,7 @@ object EssentialAlertManager {
 
         if (candidates.isEmpty()) return false
 
-        val lastType = prefs.getString(KEY_LAST_ALERT_TYPE, "").orEmpty()
+        val lastType = runCatching { prefs.getString(KEY_LAST_ALERT_TYPE, "") }.getOrNull().orEmpty()
         val chosen = candidates.firstOrNull { it.first != lastType } ?: candidates.first()
 
         val notifId = 55_000 + getDailyEssentialCountToday(context)
@@ -449,23 +463,25 @@ object EssentialAlertManager {
             message = chosen.third
         )
         incrementDailyCount(context)
-        prefs.edit()
-            .putString(KEY_LAST_ALERT_TYPE, chosen.first)
-            .putLong(KEY_LAST_ALERT_AT, System.currentTimeMillis())
-            .apply()
+        runCatching {
+            prefs.edit()
+                .putString(KEY_LAST_ALERT_TYPE, chosen.first)
+                .putLong(KEY_LAST_ALERT_AT, System.currentTimeMillis())
+                .apply()
+        }
         return true
     }
 }
 
 class EssentialAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        EssentialAlertManager.scheduleNextRun(context)
+        runCatching { EssentialAlertManager.scheduleNextRun(context) }
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                EssentialAlertManager.evaluateAndNotify(context, forceCheck = false)
+                runCatching { EssentialAlertManager.evaluateAndNotify(context, forceCheck = false) }
             } finally {
-                pendingResult.finish()
+                runCatching { pendingResult.finish() }
             }
         }
     }

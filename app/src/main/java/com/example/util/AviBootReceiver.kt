@@ -8,8 +8,8 @@ class AviBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            AlarmScheduler.rescheduleAllFromCache(context)
-            EssentialAlertManager.ensureScheduled(context)
+            runCatching { AlarmScheduler.rescheduleAllFromCache(context) }
+            runCatching { EssentialAlertManager.ensureScheduled(context) }
         }
     }
 }

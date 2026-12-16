@@ -129,6 +129,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -169,12 +170,12 @@ object CredentialAuthManager {
         }
     }
 
-    suspend fun attemptAutoSignIn(context: Context): FirebaseUser? {
-        Firebase.auth.currentUser?.let { return it }
-        val activity = context.findActivity() ?: return null
-        val serverClientId = getServerClientId(activity)
-        if (serverClientId.isBlank()) return null
-        return try {
+    suspend fun attemptAutoSignIn(context: Context): FirebaseUser? = withTimeoutOrNull(2500L) {
+        try {
+            Firebase.auth.currentUser?.let { return@withTimeoutOrNull it }
+            val activity = context.findActivity() ?: return@withTimeoutOrNull null
+            val serverClientId = getServerClientId(activity)
+            if (serverClientId.isBlank()) return@withTimeoutOrNull null
             val option = GetGoogleIdOption.Builder()
                 .setFilterByAuthorizedAccounts(true)
                 .setAutoSelectEnabled(true)
@@ -184,12 +185,12 @@ object CredentialAuthManager {
                 .addCredentialOption(option)
                 .build()
             val response = CredentialManager.create(activity).getCredential(activity, request)
-            val idToken = extractGoogleIdToken(response.credential) ?: return null
+            val idToken = extractGoogleIdToken(response.credential) ?: return@withTimeoutOrNull null
             val firebaseCred = GoogleAuthProvider.getCredential(idToken, null)
             Firebase.auth.signInWithCredential(firebaseCred).await().user
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }

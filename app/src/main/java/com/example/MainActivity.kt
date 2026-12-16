@@ -2,6 +2,7 @@ package com.example
 
 import android.Manifest
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -155,7 +156,6 @@ import com.example.util.WeatherService
 import com.example.util.configureAppCheck
 import com.example.viewmodel.AviaryWorkspaceData
 import com.example.viewmodel.AvibreedViewModel
-import com.google.android.gms.ads.MobileAds
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -210,13 +210,18 @@ private data class TopTab(
     val tag: String,
 )
 
+private fun SharedPreferences.safeString(key: String, default: String): String =
+    runCatching { getString(key, default) }.getOrNull() ?: default
+
+private fun SharedPreferences.safeBoolean(key: String, default: Boolean): Boolean =
+    runCatching { getBoolean(key, default) }.getOrDefault(default)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
         enableEdgeToEdge()
-        NotificationHelper.ensureChannel(this)
-        runCatching { MobileAds.initialize(this) {} }
+        runCatching { NotificationHelper.ensureChannel(this) }
         setContent {
             AvibreedRoot()
         }
@@ -257,7 +262,9 @@ fun AvibreedRoot() {
 
     val prefs = remember(context) { context.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE) }
     val scope = rememberCoroutineScope()
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(Firebase.auth.currentUser) }
+    var currentUser by remember {
+        mutableStateOf<FirebaseUser?>(runCatching { Firebase.auth.currentUser }.getOrNull())
+    }
     var authChecked by remember { mutableStateOf(false) }
     var signInLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
@@ -265,15 +272,15 @@ fun AvibreedRoot() {
     var provisionError by remember { mutableStateOf<String?>(null) }
     var provisionRetrySeq by remember { mutableIntStateOf(0) }
     var activeThemeMode by remember {
-        mutableStateOf(prefs.getString("preferred_theme_mode", "White") ?: "White")
+        mutableStateOf(prefs.safeString("preferred_theme_mode", "White"))
     }
     var activeLanguage by remember {
-        mutableStateOf(normalizeLanguageKey(prefs.getString("preferred_language", "English")))
+        mutableStateOf(normalizeLanguageKey(prefs.safeString("preferred_language", "English")))
     }
     var pendingPhoneNumber by remember { mutableStateOf("") }
     var holdAuthScreenForFlow by remember { mutableStateOf(false) }
     var onboardingCompleted by remember {
-        mutableStateOf(prefs.getBoolean("onboarding_completed_v1", false))
+        mutableStateOf(prefs.safeBoolean("onboarding_completed_v1", false))
     }
     var showFeatureOnboarding by remember {
         mutableStateOf(!onboardingCompleted)
@@ -288,15 +295,22 @@ fun AvibreedRoot() {
                 activeThemeMode = "White"
             }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+        runCatching { Firebase.auth.addAuthStateListener(listener) }
+        onDispose { runCatching { Firebase.auth.removeAuthStateListener(listener) } }
     }
 
     LaunchedEffect(Unit) {
-        if (currentUser == null) {
-            currentUser = CredentialAuthManager.attemptAutoSignIn(context)
+        try {
+            if (currentUser == null) {
+                currentUser = withTimeoutOrNull(3000L) {
+                    CredentialAuthManager.attemptAutoSignIn(context)
+                }
+            }
+        } catch (_: Throwable) {
+            // Non-fatal: if auto sign-in throws or is unavailable, proceed to onboarding/auth
+        } finally {
+            authChecked = true
         }
-        authChecked = true
     }
 
     LaunchedEffect(currentUser?.uid, holdAuthScreenForFlow, provisionRetrySeq) {
@@ -706,7 +720,7 @@ private fun AvibreedWorkspaceShell(
     DisposableEffect(lifecycleOwner, billingManager) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                billingManager.refreshPurchasesAndProducts()
+                runCatching { billingManager.refreshPurchasesAndProducts() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -719,7 +733,7 @@ private fun AvibreedWorkspaceShell(
     val startupPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        workspacePrefs.edit().putBoolean("startup_permissions_prompted", true).apply()
+        runCatching { workspacePrefs.edit().putBoolean("startup_permissions_prompted", true).apply() }
         showStartupPermissions = false
         val locGranted = results[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             WeatherService.hasLocationPermission(workspaceContext)
@@ -736,7 +750,7 @@ private fun AvibreedWorkspaceShell(
             if (NotificationHelper.hasNotificationPermission(workspaceContext)) {
                 EssentialAlertManager.ensureScheduled(workspaceContext)
             }
-            val alreadyPrompted = workspacePrefs.getBoolean("startup_permissions_prompted", false)
+            val alreadyPrompted = workspacePrefs.safeBoolean("startup_permissions_prompted", false)
             val missingNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !NotificationHelper.hasNotificationPermission(workspaceContext)
             val missingLoc = !WeatherService.hasLocationPermission(workspaceContext)
@@ -1020,6 +1034,8 @@ private fun AvibreedWorkspaceShell(
                                     onSaveBirdWithMate = vm::saveBirdWithMate,
                                     onBulkSaveBirds = vm::bulkSaveBirds,
                                     onDeleteBird = vm::deleteBird,
+                                    isProSubscribed = subscriptionState.isProSubscribed,
+                                    onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                 )
                                 is AppDestination.BirdDetail -> BirdDetailScreen(
                                     birdId = dest.birdId,
@@ -1225,6 +1241,9 @@ private fun AvibreedWorkspaceShell(
                                     onOpenReminders = { navigateTo(AppDestination.Reminders) },
                                     onOpenGenetics = { navigateTo(AppDestination.GeneticsCalculator()) },
                                     isProSubscribed = subscriptionState.isProSubscribed,
+                                    planName = subscriptionState.planName,
+                                    trialDaysRemaining = subscriptionState.trialDaysRemaining,
+                                    isTrialActive = subscriptionState.isTrialActive,
                                     onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                     onSwitchAviary = vm::switchAviary,
                                     onUpdateAviary = vm::updateActiveAviary,
@@ -1271,6 +1290,8 @@ private fun AvibreedWorkspaceShell(
                                 AppDestination.Reports -> ReportsScreen(
                                     data = data,
                                     onBack = { navigateBack() },
+                                    isProSubscribed = subscriptionState.isProSubscribed,
+                                    onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                 )
                                 AppDestination.Team -> TeamAndAviaryScreen(
                                     data = data,
@@ -1284,6 +1305,8 @@ private fun AvibreedWorkspaceShell(
                                     onRevokeStaffInvite = vm::revokeStaffInvite,
                                     onJoinAsStaff = vm::joinAviaryAsStaff,
                                     onSyncTeamAccess = vm::syncTeamAccess,
+                                    isProSubscribed = subscriptionState.isProSubscribed,
+                                    onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                 )
                                 AppDestination.Profile,
                                 AppDestination.Settings -> ProfileAndSettingsScreen(
@@ -1315,6 +1338,9 @@ private fun AvibreedWorkspaceShell(
                                     onOpenTermsOfService = { navigateTo(AppDestination.TermsOfService) },
                                     onOpenPrivacyPolicy = { navigateTo(AppDestination.PrivacyPolicy) },
                                     isProSubscribed = subscriptionState.isProSubscribed,
+                                    planName = subscriptionState.planName,
+                                    trialDaysRemaining = subscriptionState.trialDaysRemaining,
+                                    isTrialActive = subscriptionState.isTrialActive,
                                     onOpenSubscription = { navigateTo(AppDestination.Subscription) },
                                     onSignOut = onSignOut,
                                 )
@@ -1330,7 +1356,13 @@ private fun AvibreedWorkspaceShell(
                                     onManageSubscriptions = { billingManager.openManageSubscriptions(workspaceContext) },
                                     onOpenTermsOfService = { navigateTo(AppDestination.TermsOfService) },
                                     onOpenPrivacyPolicy = { navigateTo(AppDestination.PrivacyPolicy) },
-                                    onBack = { navigateBack() }
+                                    onBack = { navigateBack() },
+                                    onApplyCoupon = billingManager::applyCoupon,
+                                    onRemoveCoupon = billingManager::removeCoupon,
+                                    onActivateTerm = billingManager::activateProTerm,
+                                    onClaimReferralReward = billingManager::claimReferralMonth,
+                                    onApplyFriendCode = billingManager::applyFriendReferralCode,
+                                    onSimulateFriendJoined = billingManager::simulateFriendJoinedPro,
                                 )
                                 AppDestination.TermsOfService -> TermsOfServiceScreen(
                                     onBack = { navigateBack() }

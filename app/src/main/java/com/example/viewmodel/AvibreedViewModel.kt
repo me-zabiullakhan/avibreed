@@ -111,10 +111,12 @@ class AvibreedViewModel(
     }
 
     private val _optimisticWidgets = MutableStateFlow<List<String>?>(
-        appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
-            .getString("dashboard_widgets_$userId", null)
-            ?.split("|")
-            ?.filter { it.isNotBlank() }
+        runCatching {
+            appContext.getSharedPreferences("avibreed_prefs", Context.MODE_PRIVATE)
+                .getString("dashboard_widgets_$userId", null)
+                ?.split("|")
+                ?.filter { it.isNotBlank() }
+        }.getOrNull()
     )
 
     private val profileAndAviaries = combine(
@@ -239,16 +241,18 @@ class AvibreedViewModel(
                 val communityStreams = combine(
                     communityRepo.observeAnimals(id, userId),
                     communityRepo.observeAlarms(id, userId).onEach { rawAlarms ->
-                        val filtered = AlarmScheduler.filterOutDeleted(appContext, rawAlarms)
-                        AlarmScheduler.syncAlarms(appContext, filtered)
-                        filtered.forEach { alarm ->
-                            if (alarm.enabled &&
-                                alarm.scheduleMode() == "Once" &&
-                                AlarmScheduler.wasOnceAlarmFired(appContext, alarm.id) &&
-                                autoDisabledOnceAlarmIds.add(alarm.id)
-                            ) {
-                                viewModelScope.launch {
-                                    communityRepo.toggleAlarm(id, alarm.id, false)
+                        runCatching {
+                            val filtered = AlarmScheduler.filterOutDeleted(appContext, rawAlarms)
+                            AlarmScheduler.syncAlarms(appContext, filtered)
+                            filtered.forEach { alarm ->
+                                if (alarm.enabled &&
+                                    alarm.scheduleMode() == "Once" &&
+                                    AlarmScheduler.wasOnceAlarmFired(appContext, alarm.id) &&
+                                    autoDisabledOnceAlarmIds.add(alarm.id)
+                                ) {
+                                    viewModelScope.launch {
+                                        communityRepo.toggleAlarm(id, alarm.id, false)
+                                    }
                                 }
                             }
                         }
@@ -399,11 +403,13 @@ class AvibreedViewModel(
                         metrics = metrics,
                         consolidated = consolidated
                     )
-                    EssentialAlertManager.updateAviarySnapshot(
-                        context = appContext,
-                        data = workspaceData,
-                        weatherInfo = (_weatherState.value as? WeatherUiState.Ready)?.info
-                    )
+                    runCatching {
+                        EssentialAlertManager.updateAviarySnapshot(
+                            context = appContext,
+                            data = workspaceData,
+                            weatherInfo = (_weatherState.value as? WeatherUiState.Ready)?.info
+                        )
+                    }
                     val todayKey = "${active.id}_${BreedingAnalytics.todayIso()}"
                     if (lastSmartDailyKey != todayKey && !smartDailySyncRunning) {
                         lastSmartDailyKey = todayKey

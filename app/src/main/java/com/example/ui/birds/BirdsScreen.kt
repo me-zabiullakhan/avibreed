@@ -47,9 +47,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,6 +105,8 @@ fun BirdsScreen(
     onSaveBirdWithMate: (Bird, Bird?) -> Unit = { b, _ -> onSaveBird(b) },
     onBulkSaveBirds: (List<Bird>) -> Unit,
     onDeleteBird: (Bird) -> Unit,
+    isProSubscribed: Boolean = true,
+    onOpenSubscription: () -> Unit = {},
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -122,10 +127,15 @@ fun BirdsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showBulkDialog by remember { mutableStateOf(false) }
     var showCsvImportDialog by remember { mutableStateOf(false) }
+    var showProUpgradeLimitDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(openCreateBirdSeq) {
         if (openCreateBirdSeq > 0 && data.canManageBirds) {
-            showCreateDialog = true
+            if (!isProSubscribed && data.birds.size >= 25) {
+                showProUpgradeLimitDialog = true
+            } else {
+                showCreateDialog = true
+            }
         }
     }
 
@@ -247,7 +257,13 @@ fun BirdsScreen(
                         HeaderCircleButton(
                             icon = Icons.Rounded.Add,
                             contentDescription = "Add Bird",
-                            onClick = { showCreateDialog = true },
+                            onClick = {
+                                if (!isProSubscribed && data.birds.size >= 25) {
+                                    showProUpgradeLimitDialog = true
+                                } else {
+                                    showCreateDialog = true
+                                }
+                            },
                             testTag = "add_bird_fab"
                         )
                     }
@@ -259,6 +275,15 @@ fun BirdsScreen(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (!isProSubscribed) {
+                    item {
+                        com.example.ui.monetization.AdMobBannerCard(
+                            isProSubscribed = false,
+                            onUpgradeClick = onOpenSubscription
+                        )
+                    }
+                }
+
                 item {
                     SearchWithTuneBar(
                         query = search,
@@ -416,6 +441,31 @@ fun BirdsScreen(
             onImport = { birds ->
                 onBulkSaveBirds(birds)
                 showCsvImportDialog = false
+            }
+        )
+    }
+
+    if (showProUpgradeLimitDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showProUpgradeLimitDialog = false },
+            title = { Text("Free Tier Bird Limit Reached") },
+            text = {
+                Text("Free tier allows tracking up to 25 active birds. Upgrade to AVIBREED Pro for unlimited birds, unlimited aviaries, multi-device sync, and a 100% ad-free experience.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showProUpgradeLimitDialog = false
+                        onOpenSubscription()
+                    }
+                ) {
+                    Text("View Pro Plans")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProUpgradeLimitDialog = false }) {
+                    Text("Cancel")
+                }
             }
         )
     }

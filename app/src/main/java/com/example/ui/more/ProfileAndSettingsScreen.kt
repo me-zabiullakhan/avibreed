@@ -150,6 +150,9 @@ fun ProfileAndSettingsScreen(
     onOpenTermsOfService: () -> Unit = {},
     onOpenPrivacyPolicy: () -> Unit = {},
     isProSubscribed: Boolean = false,
+    planName: String = "AVIBREED PRO · 60-Day Free Trial",
+    trialDaysRemaining: Int = 60,
+    isTrialActive: Boolean = true,
     onOpenSubscription: () -> Unit = {},
     onSignOut: () -> Unit,
 ) {
@@ -180,26 +183,33 @@ fun ProfileAndSettingsScreen(
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateStatus by remember { mutableStateOf<String?>(null) }
     var updateDownloadedReady by remember { mutableStateOf(false) }
-    val appUpdateManager = remember(context) { AppUpdateManagerFactory.create(context) }
+    val appUpdateManager = remember(context) {
+        runCatching { AppUpdateManagerFactory.create(context) }.getOrNull()
+    }
 
     DisposableEffect(appUpdateManager) {
-        val listener = InstallStateUpdatedListener { state ->
-            when (state.installStatus()) {
-                InstallStatus.DOWNLOADING -> {
-                    updateStatus = "Downloading update from Google Play..."
+        val mgr = appUpdateManager
+        if (mgr == null) {
+            onDispose { }
+        } else {
+            val listener = InstallStateUpdatedListener { state ->
+                when (state.installStatus()) {
+                    InstallStatus.DOWNLOADING -> {
+                        updateStatus = "Downloading update from Google Play..."
+                    }
+                    InstallStatus.DOWNLOADED -> {
+                        updateDownloadedReady = true
+                        updateStatus = "Update downloaded. Tap above to restart and install."
+                    }
+                    InstallStatus.FAILED -> {
+                        updateStatus = "Update failed. Please try again on Google Play."
+                    }
+                    else -> Unit
                 }
-                InstallStatus.DOWNLOADED -> {
-                    updateDownloadedReady = true
-                    updateStatus = "Update downloaded. Tap above to restart and install."
-                }
-                InstallStatus.FAILED -> {
-                    updateStatus = "Update failed. Please try again on Google Play."
-                }
-                else -> Unit
             }
+            runCatching { mgr.registerListener(listener) }
+            onDispose { runCatching { mgr.unregisterListener(listener) } }
         }
-        appUpdateManager.registerListener(listener)
-        onDispose { appUpdateManager.unregisterListener(listener) }
     }
 
     val playUpdateLauncher = rememberLauncherForActivityResult(
@@ -431,6 +441,9 @@ fun ProfileAndSettingsScreen(
                     item {
                         ProSubscriptionSummaryCard(
                             isProSubscribed = isProSubscribed,
+                            planName = planName,
+                            trialDaysRemaining = trialDaysRemaining,
+                            isTrialActive = isTrialActive,
                             onClick = onOpenSubscription
                         )
                     }
@@ -766,6 +779,42 @@ fun ProfileAndSettingsScreen(
                                     testTag = "open_privacy_policy_btn"
                                 )
                                 ProfileDivider()
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = ext.warningContainer.copy(alpha = 0.5f),
+                                    border = BorderStroke(1.dp, ext.warning.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                                        .testTag("inactivity_cleanup_policy_card")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Alarm,
+                                            contentDescription = null,
+                                            tint = ext.warning,
+                                            modifier = Modifier.size(20.dp).padding(top = 2.dp)
+                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = "Automatic Account Cleanup Policy",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Accounts with no active sign-in or aviary synchronization for 60 consecutive days will be automatically deleted to maintain database hygiene and protect dormant aviary records.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                                ProfileDivider()
                                 ProfileActionRow(
                                     icon = Icons.Rounded.DeleteForever,
                                     badgeBg = ext.alertContainer,
@@ -810,12 +859,22 @@ fun ProfileAndSettingsScreen(
                             OutlinedButton(
                                 onClick = {
                                     if (updateDownloadedReady) {
-                                        appUpdateManager.completeUpdate()
+                                        runCatching { appUpdateManager?.completeUpdate() }
+                                        return@OutlinedButton
+                                    }
+                                    val mgr = appUpdateManager
+                                    if (mgr == null) {
+                                        val opened = openPlayStoreListing(context)
+                                        updateStatus = if (opened) {
+                                            "Opened Google Play Store to check for updates"
+                                        } else {
+                                            "Google Play Services unavailable on this device"
+                                        }
                                         return@OutlinedButton
                                     }
                                     isCheckingUpdate = true
                                     updateStatus = null
-                                    appUpdateManager.appUpdateInfo
+                                    mgr.appUpdateInfo
                                         .addOnSuccessListener { info ->
                                             isCheckingUpdate = false
                                             when {
@@ -832,7 +891,7 @@ fun ProfileAndSettingsScreen(
                                                     }
                                                     if (updateType != null) {
                                                         val launched = runCatching {
-                                                            appUpdateManager.startUpdateFlowForResult(
+                                                            mgr.startUpdateFlowForResult(
                                                                 info,
                                                                 playUpdateLauncher,
                                                                 AppUpdateOptions.newBuilder(updateType).build()
@@ -1098,8 +1157,13 @@ fun ProfileAndSettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "This removes your user profile and signs you out. Type DELETE below to confirm.",
+                        "This permanently removes your user profile and signs you out. Type DELETE below to confirm.",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Note: Inactive accounts with no sign-in or aviary sync activity for 60 consecutive days are also automatically scheduled for permanent deletion.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = confirmText,

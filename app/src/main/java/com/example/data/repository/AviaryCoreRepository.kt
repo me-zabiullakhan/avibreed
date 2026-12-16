@@ -68,11 +68,11 @@ class AviaryCoreRepository(
         if (user.uid != uid) return
         tokenRefreshMutex.withLock {
             val now = System.currentTimeMillis()
-            if (!force || now - lastForcedTokenRefreshMs > 2_000L) {
+            // When force is true, allow refresh if at least 400ms passed; when not forced, throttle to 2000ms
+            val minInterval = if (force) 400L else 2_000L
+            if (now - lastForcedTokenRefreshMs >= minInterval) {
                 runCatching { user.getIdToken(force).await() }
-                if (force) {
-                    lastForcedTokenRefreshMs = System.currentTimeMillis()
-                }
+                lastForcedTokenRefreshMs = System.currentTimeMillis()
             }
         }
     }
@@ -115,9 +115,9 @@ class AviaryCoreRepository(
                     snap.toObjects(T::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
                 .retryWhen { cause, attempt ->
-                    if (isTransientAuthPermissionError(cause) && attempt < 4 && auth.currentUser?.uid == uid) {
+                    if (isTransientAuthPermissionError(cause) && attempt < 6 && auth.currentUser?.uid == uid) {
                         refreshAuthTokenThrottled(uid, force = true)
-                        delay(350L * (attempt + 1))
+                        delay(400L * (attempt + 1))
                         true
                     } else {
                         false
@@ -150,9 +150,9 @@ class AviaryCoreRepository(
                     } else null
                 }
                 .retryWhen { cause, attempt ->
-                    if (isTransientAuthPermissionError(cause) && attempt < 4 && auth.currentUser?.uid == uid) {
+                    if (isTransientAuthPermissionError(cause) && attempt < 6 && auth.currentUser?.uid == uid) {
                         refreshAuthTokenThrottled(uid, force = true)
-                        delay(350L * (attempt + 1))
+                        delay(400L * (attempt + 1))
                         true
                     } else {
                         false
@@ -183,9 +183,9 @@ class AviaryCoreRepository(
                     snap.toObjects(Aviary::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 }
                 .retryWhen { cause, attempt ->
-                    if (isTransientAuthPermissionError(cause) && attempt < 4 && auth.currentUser?.uid == uid) {
+                    if (isTransientAuthPermissionError(cause) && attempt < 6 && auth.currentUser?.uid == uid) {
                         refreshAuthTokenThrottled(uid, force = true)
-                        delay(350L * (attempt + 1))
+                        delay(400L * (attempt + 1))
                         true
                     } else {
                         false
@@ -424,6 +424,7 @@ class AviaryCoreRepository(
                     throw firstErr
                 }
             }
+            runCatching { user.getIdToken(true).await() }
             Result.success(resolvedId)
         } catch (e: CancellationException) {
             throw e
